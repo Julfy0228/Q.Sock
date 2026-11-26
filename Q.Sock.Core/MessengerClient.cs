@@ -29,8 +29,12 @@ public sealed class MessengerClient : IAsyncDisposable
 
     public static Uri NormalizeServer(string value)
     {
+        var address = value.Trim().TrimEnd('/');
+        if (!address.Contains("://", StringComparison.Ordinal))
+            address = $"https://{address}";
+
         if (
-            !Uri.TryCreate(value.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var uri)
+            !Uri.TryCreate(address, UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https")
             || uri.UserInfo != ""
             || uri.AbsolutePath != "/"
@@ -38,8 +42,6 @@ public sealed class MessengerClient : IAsyncDisposable
             || uri.Fragment != ""
         )
             throw new ArgumentException("Укажите адрес сервера: https://messenger.example.org");
-        if (uri.Scheme == "http" && !uri.IsLoopback)
-            throw new ArgumentException("Для удалённого сервера требуется HTTPS.");
         return uri;
     }
 
