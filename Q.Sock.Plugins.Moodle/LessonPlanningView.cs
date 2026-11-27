@@ -1,7 +1,12 @@
+using System.Globalization;
+using System.Net.Mail;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input.TextInput;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Q.Sock.Shared.Models;
 using Q.Sock.UI;
 using Q.Sock.UI.Plugins;
@@ -12,252 +17,273 @@ namespace Q.Sock.Plugins.Moodle;
 public sealed class LessonPlanningView : UserControl
 {
     private readonly ClientPluginContext context;
-    private readonly ComboBox course = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly TextBox title = Input("Название занятия");
+    private readonly TextBox title = Input("Например, разбор лабораторной");
     private readonly CalendarDatePicker date = new()
     {
         SelectedDate = DateTime.Today.AddDays(1),
         DisplayDateStart = DateTime.Today,
-        HorizontalAlignment = HorizontalAlignment.Stretch,
     };
-    private readonly TimePicker time = new()
-    {
-        SelectedTime = new TimeSpan(10, 0, 0),
-        ClockIdentifier = "24HourClock",
-    };
-    private readonly TextBox email = Input("Почта для связи (необязательно)");
-    private readonly Slider duration = new()
-    {
-        Minimum = 15,
-        Maximum = 240,
-        Value = 90,
-        TickFrequency = 15,
-        IsSnapToTickEnabled = true,
-    };
+    private readonly TextBox time = Input("ЧЧ:ММ", "10:00");
+    private readonly ComboBox duration = new() { MaxDropDownHeight = 240 };
+    private readonly TextBox email = Input("name@example.org");
     private readonly ToggleSwitch reminder = new()
     {
-        Content = "Напомнить участникам",
         IsChecked = true,
-        OnContent = "Включено",
-        OffContent = "Выключено",
+        OnContent = null,
+        OffContent = null,
+        VerticalAlignment = VerticalAlignment.Center,
     };
-    private readonly TextBox materialUrl = Input("Ссылка на учебный материал");
-    private readonly TextBlock result = Text("");
-    private readonly TextBlock selectedMaterial = Text("Материалов пока нет");
-    private readonly List<string> materials = [];
-    private readonly Button save;
+    private readonly Button courseButton = new() { IsEnabled = false };
+    private readonly TextBlock courseCaption = Ellipsis("Загрузка…", 14, "secondary");
     private readonly TextBox courseSearch = Input("Найти курс");
+    private readonly StackPanel courseOptions = new() { Spacing = 4 };
+    private readonly Flyout coursePicker = new() { Placement = PlacementMode.BottomEdgeAlignedLeft };
     private MoodleCourse[] courses = [];
-    private readonly Grid sections = new()
-    {
-        ColumnDefinitions = new ColumnDefinitions("*,0"),
-        RowDefinitions = new RowDefinitions("Auto,Auto"),
-        RowSpacing = 24,
-    };
-    private readonly StackPanel materialSection = new() { Spacing = 16 };
-    private readonly TextBlock materialPage = Text("Материалов пока нет", 11, "muted");
-    private readonly TextBlock materialName = Text("Материалы занятия", 16, strong: true);
+    private MoodleCourse? selectedCourse;
+
+    private readonly TextBox materialUrl = Input("https://example.org/material");
+    private readonly TextBlock materialCaption = Ellipsis("", 13);
+    private readonly TextBlock materialPage = Text("", 12, "muted");
+    private readonly TextBlock emptyMaterials = Text("Материалы пока не добавлены", 13, "muted");
+    private readonly TextBlock materialError = Text("", 12, "dangerText");
+    private readonly List<Uri> materials = [];
+    private readonly Grid materialNavigation = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+    private readonly WrapPanel materialActions = new() { ItemSpacing = 8, LineSpacing = 8 };
     private int materialIndex;
+
+    private readonly TextBlock result = new()
+    {
+        Classes = { "form-message" },
+        FontSize = 13,
+        TextWrapping = TextWrapping.Wrap,
+    };
+    private readonly Button save;
+    private bool loadingCourses;
+    private bool saving;
 
     public LessonPlanningView(ClientPluginContext context)
     {
         this.context = context;
-        var durationLabel = Text("Продолжительность: 90 минут");
-        duration.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == Slider.ValueProperty)
-                durationLabel.Text = $"Продолжительность: {(int)duration.Value} минут";
-        };
-        save = Primary("Сохранить занятие", Save);
-        save.HorizontalAlignment = HorizontalAlignment.Center;
+        save = Primary("Запланировать", Save);
         save.IsEnabled = false;
-        time.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var when = new Grid
+
+        var details = Card(BuildDetails());
+        var materialCard = Card(BuildMaterials());
+        var sections = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,112"),
-            ColumnSpacing = 12,
+            ColumnDefinitions = new ColumnDefinitions("*,0"),
+            RowDefinitions = new RowDefinitions("Auto,Auto"),
+            RowSpacing = 16,
         };
-        date.MinWidth = 0;
-        time.MinWidth = 260;
-        when.Children.Add(date);
-        var timeButton = Button("10:00", () => Task.CompletedTask);
-        timeButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-        timeButton.MinHeight = 56;
-        var timeFlyout = new Flyout
-        {
-            Content = Column(Text("Начало занятия", 16, strong: true), time),
-        };
-        timeButton.Click += (_, _) => timeFlyout.ShowAt(timeButton);
-        time.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == TimePicker.SelectedTimeProperty)
-                timeButton.Content = time.SelectedTime?.ToString(@"hh\:mm") ?? "Время";
-        };
-        Grid.SetColumn(timeButton, 1);
-        when.Children.Add(timeButton);
-        var parameters = Column(
-            Text("Основное", 18, strong: true),
-            Field("Название занятия", title),
-            courseSearch,
-            Field("Курс Moodle", course),
-            Text("Дата и время", 12, "secondary"),
-            when,
-            Field("Почта для связи", email),
-            Text("Необязательно. Видна участникам занятия.", 11, "muted"),
-            reminder,
-            durationLabel,
-            duration,
-            Text("15 мин                       120 мин                       240 мин", 11, "muted")
-        );
-        parameters.Spacing = 16;
-        var materialControls = new Grid { ColumnDefinitions = new ColumnDefinitions("40,*,40") };
-        var previous = IconButton(
-            "ChevronLeft",
-            "Предыдущий материал",
-            () => SelectMaterial(-1),
-            compact: true
-        );
-        var next = IconButton(
-            "ChevronRight",
-            "Следующий материал",
-            () => SelectMaterial(1),
-            compact: true
-        );
-        materialControls.Children.Add(previous);
-        var page = materialPage;
-        page.HorizontalAlignment = HorizontalAlignment.Center;
-        page.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(page, 1);
-        materialControls.Children.Add(page);
-        Grid.SetColumn(next, 2);
-        materialControls.Children.Add(next);
-        materialSection.Children.Add(Text("Материалы занятия", 18, strong: true));
-        materialSection.Children.Add(
-            Text("Изображения и ссылки на материалы курса", 12, "secondary")
-        );
-        materialSection.Children.Add(
-            Card(
-                Column(
-                    new MaterialIcon("ArticleOutlined", 48)
-                    {
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 16),
-                    },
-                    materialName,
-                    selectedMaterial,
-                    materialControls,
-                    Button(
-                        "Открыть материал",
-                        async () =>
-                        {
-                            if (materials.Count > 0 && TopLevel.GetTopLevel(this) is { } top)
-                                await top.Launcher.LaunchUriAsync(
-                                    new Uri(materials[materialIndex])
-                                );
-                        }
-                    )
-                )
-            )
-        );
-        materialSection.Children.Add(Field("Ссылка на материал", materialUrl));
-        materialSection.Children.Add(IconButton("Add", "Добавить материал", AddMaterial));
-        materialSection.Children.Add(
-            IconButton("DeleteOutlineOutlined", "Убрать выбранный материал", RemoveMaterial)
-        );
-        sections.Children.Add(parameters);
-        sections.Children.Add(materialSection);
-        Grid.SetRow(materialSection, 1);
-        var footer = Column(save, Text("Изменения появятся в курсе и чате", 11, "muted"), result);
-        footer.Margin = new Thickness(0, 12, 0, 0);
-        Content = Column(sections, footer);
+        details.VerticalAlignment = VerticalAlignment.Top;
+        materialCard.VerticalAlignment = VerticalAlignment.Top;
+        sections.Children.Add(details);
+        sections.Children.Add(materialCard);
+        Grid.SetRow(materialCard, 1);
+
+        result.IsVisible = false;
+        Content = Column(sections, result, save);
         SizeChanged += (_, _) =>
         {
             var wide = Bounds.Width >= 700;
             sections.ColumnDefinitions[1].Width = wide ? GridLength.Star : new GridLength(0);
-            sections.ColumnSpacing = wide ? 24 : 0;
-            sections.RowSpacing = wide ? 0 : 24;
-            Grid.SetColumn(materialSection, wide ? 1 : 0);
-            Grid.SetRow(materialSection, wide ? 0 : 1);
-        };
-        courseSearch.TextChanged += (_, _) =>
-        {
-            var selected = course.SelectedItem;
-            course.ItemsSource = courses
-                .Where(item =>
-                    item.Name.Contains(
-                        courseSearch.Text ?? "",
-                        StringComparison.CurrentCultureIgnoreCase
-                    )
-                )
-                .ToArray();
-            if (
-                selected is MoodleCourse item
-                && ((MoodleCourse[])course.ItemsSource).Contains(item)
-            )
-                course.SelectedItem = item;
+            sections.ColumnSpacing = wide ? 16 : 0;
+            sections.RowSpacing = wide ? 0 : 16;
+            Grid.SetColumn(materialCard, wide ? 1 : 0);
+            Grid.SetRow(materialCard, wide ? 0 : 1);
+            save.HorizontalAlignment = Bounds.Width < 420 ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
         };
         AttachedToVisualTree += async (_, _) => await LoadCourses();
     }
 
+    private StackPanel BuildDetails()
+    {
+        courseButton.Classes.Add("picker");
+        courseButton.Content = SideBySide(courseCaption, new MaterialIcon("ExpandMore", 20), "*,Auto");
+        var options = Column(courseSearch, new ScrollViewer
+        {
+            Content = courseOptions,
+            MaxHeight = 230,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        coursePicker.Content = options;
+        coursePicker.FlyoutPresenterClasses.Add("course-picker");
+        coursePicker.Opening += (_, _) =>
+        {
+            options.Width = Math.Clamp(courseButton.Bounds.Width - 24, 120, 420);
+            courseSearch.Text = "";
+            FilterCourses();
+        };
+        courseButton.Flyout = coursePicker;
+        courseSearch.TextChanged += (_, _) => FilterCourses();
+
+        title.MaxLength = 100;
+        time.MaxLength = 5;
+        time.LostFocus += (_, _) =>
+        {
+            if (TryReadTime(out var value))
+                time.Text = value.ToString("HH:mm", CultureInfo.InvariantCulture);
+        };
+        TextInputOptions.SetContentType(email, TextInputContentType.Email);
+        duration.ItemsSource = Enumerable.Range(1, 16).Select(step => $"{step * 15} мин").ToArray();
+        duration.SelectedIndex = 5;
+
+        const string reminderLabel = "Напомнить участникам";
+        AutomationProperties.SetName(reminder, reminderLabel);
+        var reminderText = Text(reminderLabel);
+        reminderText.VerticalAlignment = VerticalAlignment.Center;
+
+        return Column(
+            Text("О занятии", 17, strong: true),
+            Field("Название занятия", title),
+            Field("Курс Moodle", courseButton),
+            SideBySide(Field("Дата", date), Field("Начало", time), "*,94"),
+            Field("Длительность", duration),
+            Field("Почта для связи (необязательно)", email),
+            SideBySide(reminderText, reminder, "*,Auto")
+        );
+    }
+
+    private StackPanel BuildMaterials()
+    {
+        var previous = IconButton("ChevronLeft", "Предыдущий материал", () => SelectMaterial(-1), compact: true);
+        var next = IconButton("ChevronRight", "Следующий материал", () => SelectMaterial(1), compact: true);
+        materialPage.HorizontalAlignment = HorizontalAlignment.Center;
+        materialPage.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(materialPage, 1);
+        Grid.SetColumn(next, 2);
+        materialNavigation.Children.Add(previous);
+        materialNavigation.Children.Add(materialPage);
+        materialNavigation.Children.Add(next);
+
+        materialActions.Children.Add(Button("Открыть", OpenMaterial));
+        materialActions.Children.Add(Danger("Удалить", RemoveMaterial));
+        var add = IconButton("Add", "Добавить материал", AddMaterial);
+        add.IsEnabled = false;
+        materialUrl.TextChanged += (_, _) =>
+        {
+            add.IsEnabled = !string.IsNullOrWhiteSpace(materialUrl.Text);
+            ShowMaterialError("");
+        };
+
+        UpdateMaterialCard();
+        return Column(
+            Text("Материалы занятия", 17, strong: true),
+            emptyMaterials,
+            materialCaption,
+            materialNavigation,
+            materialActions,
+            Field("Ссылка на материал", materialUrl),
+            materialError,
+            add
+        );
+    }
+
+    private static Grid SideBySide(Control left, Control right, string widths)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions(widths), ColumnSpacing = 8 };
+        Grid.SetColumn(right, 1);
+        row.Children.Add(left);
+        row.Children.Add(right);
+        return row;
+    }
+
     private async Task LoadCourses()
     {
+        if (loadingCourses || courses.Length > 0)
+            return;
+        loadingCourses = true;
         try
         {
             courses = await context.Client.Get<MoodleCourse[]>("api/modules/moodle/courses");
-            course.ItemsSource = courses;
-            course.SelectedItem =
-                courses.FirstOrDefault(item =>
-                    item.ChatId == context.ChatId || item.RoomId == context.ChatId
-                ) ?? courses.FirstOrDefault();
-            save.IsEnabled = courses.Length > 0;
-            if (courses.Length == 0)
-                result.Text = "Нет доступных учебных курсов.";
+            var initial = courses.FirstOrDefault(item => item.ChatId == context.ChatId || item.RoomId == context.ChatId)
+                ?? courses.FirstOrDefault();
+            if (initial is null)
+            {
+                courseCaption.Text = "Нет доступных курсов";
+                return;
+            }
+            courseButton.IsEnabled = true;
+            SetCourse(initial);
         }
         catch (Exception exception)
         {
-            result.Text = exception.Message;
+            courseCaption.Text = "Не удалось загрузить курсы";
+            ShowResult(exception.Message, isError: true);
         }
+        finally
+        {
+            loadingCourses = false;
+        }
+    }
+
+    private void FilterCourses()
+    {
+        var query = courseSearch.Text?.Trim() ?? "";
+        courseOptions.Children.Clear();
+        foreach (var item in courses.Where(item => item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            var option = Button(item.Name, () =>
+            {
+                SetCourse(item);
+                coursePicker.Hide();
+                return Task.CompletedTask;
+            });
+            option.Content = Text(item.Name, 13);
+            option.HorizontalAlignment = HorizontalAlignment.Stretch;
+            option.HorizontalContentAlignment = HorizontalAlignment.Left;
+            if (item == selectedCourse)
+                option.Classes.Add("selected");
+            courseOptions.Children.Add(option);
+        }
+        if (courseOptions.Children.Count == 0)
+            courseOptions.Children.Add(Text("Курсы не найдены", 13, "muted"));
+    }
+
+    private void SetCourse(MoodleCourse item)
+    {
+        selectedCourse = item;
+        courseCaption.Text = item.Name;
+        ToolTip.SetTip(courseButton, item.Name);
+        save.IsEnabled = !saving;
     }
 
     private Task AddMaterial()
     {
-        if (
-            !Uri.TryCreate(materialUrl.Text?.Trim(), UriKind.Absolute, out var address)
-            || address.Scheme is not ("https" or "http")
-        )
+        if (!Uri.TryCreate(materialUrl.Text?.Trim(), UriKind.Absolute, out var address)
+            || address.Scheme is not ("https" or "http"))
         {
-            result.Text = "Укажите ссылку HTTP или HTTPS.";
+            ShowMaterialError("Укажите ссылку HTTP или HTTPS.");
             return Task.CompletedTask;
         }
         if (materials.Count >= 20)
         {
-            result.Text = "Можно добавить до 20 материалов.";
+            ShowMaterialError("Можно добавить до 20 материалов.");
             return Task.CompletedTask;
         }
-        materials.Add(address.AbsoluteUri);
+        materials.Add(address);
         materialIndex = materials.Count - 1;
         materialUrl.Text = "";
-        return SelectMaterial(0);
+        UpdateMaterialCard();
+        return Task.CompletedTask;
     }
 
     private Task SelectMaterial(int offset)
     {
-        if (materials.Count == 0)
-            selectedMaterial.Text =
-                "Прикрепите ссылки на изображения, документы или страницы курса.";
-        else
+        if (materials.Count > 0)
         {
             materialIndex = (materialIndex + offset + materials.Count) % materials.Count;
-            selectedMaterial.Text =
-                $"{materialIndex + 1} / {materials.Count}\n{materials[materialIndex]}";
+            UpdateMaterialCard();
         }
-        materialPage.Text =
-            materials.Count == 0
-                ? "Материалов пока нет"
-                : $"{materialIndex + 1} / {materials.Count}";
-        materialName.Text =
-            materials.Count == 0 ? "Добавьте материалы курса" : $"Материал {materialIndex + 1}";
         return Task.CompletedTask;
+    }
+
+    private async Task OpenMaterial()
+    {
+        if (materials.Count == 0 || TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        if (!await top.Launcher.LaunchUriAsync(materials[materialIndex]))
+            ShowMaterialError("Не удалось открыть ссылку.");
     }
 
     private Task RemoveMaterial()
@@ -265,53 +291,108 @@ public sealed class LessonPlanningView : UserControl
         if (materials.Count > 0)
         {
             materials.RemoveAt(materialIndex);
-            materialIndex = Math.Max(0, materialIndex - 1);
+            materialIndex = Math.Clamp(materialIndex, 0, Math.Max(0, materials.Count - 1));
+            ShowMaterialError("");
+            UpdateMaterialCard();
         }
-        return SelectMaterial(0);
+        return Task.CompletedTask;
+    }
+
+    private void UpdateMaterialCard()
+    {
+        var hasMaterial = materials.Count > 0;
+        materialCaption.IsVisible = hasMaterial;
+        materialActions.IsVisible = hasMaterial;
+        materialNavigation.IsVisible = materials.Count > 1;
+        emptyMaterials.IsVisible = !hasMaterial;
+        materialCaption.Text = hasMaterial ? materials[materialIndex].AbsoluteUri : "";
+        ToolTip.SetTip(materialCaption, materialCaption.Text);
+        materialPage.Text = $"{materialIndex + 1} из {materials.Count}";
+    }
+
+    private void ShowMaterialError(string message)
+    {
+        materialError.Text = message;
+        materialError.IsVisible = message.Length > 0;
+    }
+
+    private bool TryReadTime(out TimeOnly value) => TimeOnly.TryParseExact(
+        time.Text?.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out value
+    );
+
+    private void ShowResult(string message, bool isError = false)
+    {
+        result.Classes.Set("error", isError);
+        result.Text = message;
+        result.IsVisible = message.Length > 0;
     }
 
     private async Task Save()
     {
-        if (
-            course.SelectedItem is not MoodleCourse selected
-            || date.SelectedDate is null
-            || time.SelectedTime is null
-        )
+        if (saving || selectedCourse is not { } course)
+            return;
+        var lessonTitle = title.Text?.Trim();
+        if (string.IsNullOrEmpty(lessonTitle))
         {
-            result.Text = "Выберите курс, дату и время.";
+            ShowResult("Введите название занятия.", isError: true);
+            title.Focus();
             return;
         }
+        if (date.SelectedDate is not { } day)
+        {
+            ShowResult("Укажите дату занятия.", isError: true);
+            return;
+        }
+        if (!TryReadTime(out var start))
+        {
+            ShowResult("Введите время в формате ЧЧ:ММ, например 09:30.", isError: true);
+            time.Focus();
+            return;
+        }
+        var localDate = DateTime.SpecifyKind(day.Date + start.ToTimeSpan(), DateTimeKind.Local);
+        var startsAtUtc = localDate.ToUniversalTime();
+        if (startsAtUtc < DateTime.UtcNow)
+        {
+            ShowResult("Выберите время в будущем.", isError: true);
+            return;
+        }
+        var contact = email.Text?.Trim();
+        if (!string.IsNullOrEmpty(contact) && !MailAddress.TryCreate(contact, out _))
+        {
+            ShowResult("Проверьте адрес электронной почты.", isError: true);
+            email.Focus();
+            return;
+        }
+
+        saving = true;
         save.IsEnabled = false;
+        ShowResult("");
         try
         {
-            var localDate = DateTime.SpecifyKind(
-                date.SelectedDate.Value.Date + time.SelectedTime.Value,
-                DateTimeKind.Local
-            );
             await context.Client.Post<CallInfo>(
                 "api/modules/moodle/lessons",
                 new LessonRequest
                 {
-                    ChatId = selected.RoomId,
-                    Title = title.Text?.Trim() ?? "",
-                    StartsAtUtc = localDate.ToUniversalTime(),
-                    DurationMinutes = (int)duration.Value,
-                    ContactEmail = email.Text?.Trim(),
+                    ChatId = course.RoomId,
+                    Title = lessonTitle,
+                    StartsAtUtc = startsAtUtc,
+                    DurationMinutes = (duration.SelectedIndex + 1) * 15,
+                    ContactEmail = contact,
                     Reminder = reminder.IsChecked == true,
-                    Materials = materials.ToArray(),
+                    Materials = materials.Select(item => item.AbsoluteUri).ToArray(),
                 }
             );
-            result.Text =
-                "Занятие сохранено. Публикация в календаре Moodle выполняется автоматически.";
+            ShowResult("Занятие запланировано. Оно появится в календаре Moodle.");
             context.ShowMessage("Занятие запланировано");
             context.RefreshWorkspace();
         }
         catch (Exception exception)
         {
-            result.Text = exception.Message;
+            ShowResult(exception.Message, isError: true);
         }
         finally
         {
+            saving = false;
             save.IsEnabled = true;
         }
     }
