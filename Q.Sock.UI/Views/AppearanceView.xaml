@@ -10,6 +10,7 @@
     Background="{DynamicResource background}"
 >
     <UserControl.Styles>
+        <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
         <Style Selector="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource text}" />
             <Setter Property="FontSize" Value="14" />
@@ -27,7 +28,8 @@
         </Style>
     </UserControl.Styles>
     <StackPanel Spacing="12">
-        <TextBox PlaceholderText="Название темы" Text="{Binding Name, Mode=TwoWay}" />
+        <TextBlock Text="Название темы" />
+        <TextBox AutomationProperties.Name="Название темы" Text="{Binding Name, Mode=TwoWay}" />
         <ItemsControl ItemsSource="{Binding Colors}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -38,7 +40,8 @@
                 <DataTemplate x:DataType="vm:ThemeColorItem">
                     <StackPanel Spacing="12">
                         <TextBlock Text="{Binding Label}" />
-                        <TextBox PlaceholderText="#RRGGBB" Text="{Binding Value, Mode=TwoWay}" />
+                        <ColorPicker AutomationProperties.Name="{Binding Label}"
+                                     Color="{Binding SelectedColor, Mode=TwoWay}" IsAlphaEnabled="False" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

@@ -50,12 +50,13 @@ public sealed class AppearanceViewModel : ViewModel
 
 public sealed class ThemeColorItem(string key, string label, string value) : ViewModel
 {
-    private string color = value;
+    private Avalonia.Media.Color color = Avalonia.Media.Color.Parse(value);
     public string Key { get; } = key;
     public string Label { get; } = label;
-    public string Value
+    public string Value => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+    public Avalonia.Media.Color SelectedColor
     {
         get => color;
-        set => Set(ref color, value ?? "");
+        set => Set(ref color, value);
     }
 }

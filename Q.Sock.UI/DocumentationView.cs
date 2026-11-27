@@ -14,6 +14,8 @@ public sealed class DocumentationView : UserControl, IDisposable
     private readonly ComboBox pages = new()
     {
         HorizontalAlignment = HorizontalAlignment.Stretch,
+        IsVisible = false,
+        PlaceholderText = "Раздел справки",
         MinWidth = 0,
         MinHeight = 40,
         Height = 40,
@@ -45,6 +47,7 @@ public sealed class DocumentationView : UserControl, IDisposable
         var tools = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 6 };
         back = UiFactory.Button("Назад", GoBack);
         back.IsEnabled = false;
+        back.IsVisible = false;
         tools.Children.Add(back);
         Grid.SetColumn(pages, 1);
         tools.Children.Add(pages);
@@ -82,6 +85,8 @@ public sealed class DocumentationView : UserControl, IDisposable
             )
                 pages.Items.Add(new ComboBoxItem { Content = page.Title, Tag = page });
             selecting = false;
+            pages.IsVisible = pages.Items.Count > 0;
+            back.IsVisible = pages.IsVisible;
             await Open(client.Resolve(index.Home));
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
