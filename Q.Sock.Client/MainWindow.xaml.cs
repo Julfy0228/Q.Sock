@@ -14,14 +14,28 @@ public partial class MainWindow : Window
         var profile = Environment.GetEnvironmentVariable("QSOCK_PROFILE_DIRECTORY");
         if (string.IsNullOrWhiteSpace(profile))
         {
-            Content = new MessengerView(new SessionFallbackAccountRepository(new AccountStore()));
+            var notifications = new WindowsMessageNotifications(this);
+            Closed += (_, _) => notifications.Dispose();
+            Content = new MessengerView(new SessionFallbackAccountRepository(new AccountStore()),
+                openCallWindow: OpenCallWindow, notifications: notifications);
             return;
         }
         profile = Path.GetFullPath(profile);
         Content = new MessengerView(
             new SessionFallbackAccountRepository(new AccountStore(profile)),
             preferences: new FileClientPreferences(profile),
-            pluginCache: new FilePluginCache(Path.Combine(profile, "plugins"))
+            pluginCache: new FilePluginCache(Path.Combine(profile, "plugins")),
+            openCallWindow: OpenCallWindow
         );
+    }
+
+    private async Task OpenCallWindow(Guid callId, Uri address)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            await Launcher.LaunchUriAsync(address);
+            return;
+        }
+        await WindowsCallWindow.Open(this, callId, address);
     }
 }

@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     x:Class="Q.Sock.Client.MainWindow"
     Title="Q.Sock"
+    Icon="avares://Q.Sock.Client/Assets/qsock.ico"
     Width="1280"
     Height="820"
     MinWidth="360"
