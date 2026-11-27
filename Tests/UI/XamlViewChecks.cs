@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -82,6 +83,11 @@ internal static class XamlViewChecks
                         == Color.Parse("#A12345"),
                     "XAML должен сохранять пользовательскую палитру."
                 );
+                var logo = view.FindControl<Control>("LoginLogo")!;
+                view.SetViewport(new(390, 600));
+                Check(logo.Width == 32 && logo.Height == 32, "На низком экране логотип должен уменьшаться.");
+                view.SetViewport(new(390, 740));
+                Check(logo.Width == 46 && logo.Height == 46, "При достаточной высоте возвращается обычный размер логотипа.");
             }
         );
         var browser = new LoginView { DataContext = new LoginViewModel { ShowServer = false } };
@@ -131,7 +137,7 @@ internal static class XamlViewChecks
                 );
                 Dispatcher.UIThread.RunJobs();
                 view.UpdateLayout();
-                Button(view, "Убрать из сохранённых").Command!.Execute(null);
+                Button(view, "Удалить сохранённый вход").Command!.Execute(null);
                 Button(view, "Завершить сессию").Command!.Execute(null);
                 var rotation = view.GetVisualDescendants().OfType<CheckBox>().Single();
                 rotation.IsChecked = false;
@@ -174,10 +180,13 @@ internal static class XamlViewChecks
             view,
             _ =>
             {
-                var inputs = view.GetVisualDescendants().OfType<TextBox>().ToArray();
-                Check(inputs.Length == 7, "Редактор должен содержать название и шесть цветов.");
-                inputs[0].Text = "Проверка привязки";
-                inputs[1].Text = "#123456";
+                var title = view.GetVisualDescendants().OfType<TextBox>()
+                    .Single(input => AutomationProperties.GetName(input) == "Название темы");
+                var colors = view.GetVisualDescendants().OfType<ColorPicker>().ToArray();
+                Check(colors.Length == 6 && colors.All(color => !color.IsAlphaEnabled),
+                    "Для шести цветов темы нужны палитры без прозрачности.");
+                title.Text = "  Проверка привязки  ";
+                colors.Single(color => AutomationProperties.GetName(color) == "Фон").Color = Color.Parse("#123456");
                 Dispatcher.UIThread.RunJobs();
                 Button(view, "Применить").Command!.Execute(null);
                 Check(
@@ -213,6 +222,16 @@ internal static class XamlViewChecks
                     sidebar.IsEffectivelyVisible && sidebar.Bounds.Width == view.Workspace.Bounds.Width,
                     "Список чатов должен занимать всю ширину узкого окна."
                 );
+                foreach (var title in new[] { "Чаты", "Пространства" })
+                {
+                    view.SidebarTitle.Text = title;
+                    Arrange(390, false, false);
+                    Check(Grid.GetRow(view.SearchBackground) == 0 && Grid.GetColumn(view.SearchBackground) == 1,
+                        $"На ширине 390 поиск в разделе «{title}» должен быть в общей строке.");
+                    Arrange(349, false, false);
+                    Check(Grid.GetRow(view.SearchBackground) == 1 && Grid.GetColumnSpan(view.SearchBackground) == 3,
+                        $"На очень узком экране поиск в разделе «{title}» должен перенестись.");
+                }
                 Arrange(390, true, false);
                 Check(
                     !sidebar.IsVisible

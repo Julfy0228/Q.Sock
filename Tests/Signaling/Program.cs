@@ -193,6 +193,12 @@ internal static class Program
                 remaining.Length == 1 && remaining[0].GetProperty("userId").GetGuid() == alice.Profile.Id,
                 "Отзыв доступа должен отключать участника действующего звонка."
             );
+            await alice.Client.Connection!.InvokeAsync("LeaveCall");
+            Check(
+                (await alice.Client.Get<CallInfo>($"api/calls/{roomCall.Id}")).Status == "ended"
+                    && (await alice.Client.Get<CallInfo[]>("api/calls")).All(call => call.Id != roomCall.Id),
+                "Пустая комната должна завершиться и исчезнуть из списка текущих звонков."
+            );
             Console.WriteLine(
                 "PASS: personal naming and ringing, recipient end, group selection, room silence, scoped signaling, moderation persistence, live access revocation."
             );

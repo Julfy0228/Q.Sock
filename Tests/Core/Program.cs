@@ -10,6 +10,7 @@ internal static class Program
     private static async Task Main()
     {
         await DocumentationChecks.Run();
+        await MessengerClientChecks.Run();
 
         Check(
             AvatarColors.Palette.Count == 32 && AvatarColors.Palette.Distinct().Count() == 32,
@@ -77,7 +78,15 @@ internal static class Program
             MessengerClient.NormalizeServer("https://example.org").AbsoluteUri == "https://example.org/",
             "Нормализация сервера нарушена."
         );
-        ExpectInvalid(() => MessengerClient.NormalizeServer("http://example.org"));
+        Check(
+            MessengerClient.NormalizeServer(" http://192.0.2.10:5211/ ").AbsoluteUri == "http://192.0.2.10:5211/",
+            "Явный HTTP должен сохраняться для IPv4-адреса."
+        );
+        Check(
+            MessengerClient.NormalizeServer("example.org:5443").AbsoluteUri == "https://example.org:5443/",
+            "Для адреса без схемы должен использоваться HTTPS."
+        );
+        ExpectInvalid(() => MessengerClient.NormalizeServer("ftp://example.org"));
         ExpectInvalid(() => MessengerClient.NormalizeServer("https://user:secret@example.org"));
 
         using (var publisher = ECDsa.Create(ECCurve.NamedCurves.nistP256))

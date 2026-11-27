@@ -65,16 +65,28 @@ internal static class Program
             }
         );
         var installer = new ClientPluginInstaller(cache, trust);
+        var pendingTrust = new PublisherTrustStore(new MemoryPreferences());
+        var declined = await new ClientPluginInstaller(cache, pendingTrust).Install(client, package, candidate =>
+        {
+            Check(candidate.Id == package.Id, "Запрос доверия должен показать устанавливаемый модуль.");
+            return Task.FromResult(false);
+        });
+        Check(
+            declined is null && !await pendingTrust.IsTrusted(server, package) &&
+            await cache.Read(PluginCacheKeys.Server(server), PluginCacheKeys.Package(package)) is null,
+            "Отказ должен оставить модуль неустановленным и не сохранять доверие."
+        );
+        var downloadsBeforeInstall = handler.Downloads;
         await using var installed =
             await installer.Install(
                 client,
                 package,
                 _ => throw new InvalidOperationException("Повторное доверие не должно запрашиваться.")
             ) ?? throw new InvalidOperationException("Пакет не установлен.");
-        Check(handler.Downloads == 1, "Первый пакет должен скачиваться с сервера.");
+        Check(handler.Downloads == downloadsBeforeInstall + 1, "Первый пакет должен скачиваться с сервера.");
         await using var cached = await installer.Install(client, package, _ => Task.FromResult(false));
         Check(
-            cached is not null && handler.Downloads == 1,
+            cached is not null && handler.Downloads == downloadsBeforeInstall + 1,
             "Повторный запуск должен использовать проверенный кэш."
         );
 
@@ -82,7 +94,7 @@ internal static class Program
         var key = PluginCacheKeys.Package(package);
         await cache.Write(serverKey, key, "corrupted cache"u8.ToArray());
         await using var repaired = await installer.Install(client, package, _ => Task.FromResult(false));
-        Check(repaired is not null && handler.Downloads == 2, "Испорченный кэш должен загружаться заново.");
+        Check(repaired is not null && handler.Downloads == downloadsBeforeInstall + 2, "Испорченный кэш должен загружаться заново.");
         await cache.Write(serverKey, "obsolete", bytes);
         var anotherKey = PluginCacheKeys.Server(new Uri("https://another-server.example/"));
         await cache.Write(anotherKey, "another", bytes);

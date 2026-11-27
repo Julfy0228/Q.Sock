@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <AssemblyName>Q.Sock.Tests.Server</AssemblyName>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <ProjectReference Include="../../Q.Sock.Server/Q.Sock.Server.csproj" />
+        <ProjectReference Include="../../Q.Sock.Server.Plugins.Moodle/Q.Sock.Server.Plugins.Moodle.csproj" />
+    </ItemGroup>
+</Project>

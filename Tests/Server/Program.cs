@@ -1,0 +1,224 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Q.Sock.Server.Data;
+using Q.Sock.Server.Plugins.Moodle;
+using Q.Sock.Server.Services;
+using Q.Sock.Shared.Models;
+
+namespace Q.Sock.Tests.Server;
+
+internal static class Program
+{
+    private static async Task Main()
+    {
+        await Check("access, idempotent messages, attachments and history", Messages);
+        await Check("call lifetime and permissions", Calls);
+        await Check("device sessions and refresh token rotation", Sessions);
+        await Check("single-use launch codes", Launch);
+        await Check("Moodle connector signatures and replay rejection", MoodleRequests);
+        await Check("Moodle course synchronization and access removal", MoodleCourses);
+    }
+
+    private static async Task Check(string name, Func<ServerFixture, Task> action)
+    {
+        await using var fixture = new ServerFixture();
+        await fixture.Initialize();
+        await action(fixture);
+        Console.WriteLine($"PASS: {name}.");
+    }
+
+    private static async Task Messages(ServerFixture fixture)
+    {
+        var db = fixture.Get<ChatDbContext>();
+        var messages = fixture.Get<MessengerService>();
+        var access = fixture.Get<AccessService>();
+        var owner = await fixture.AddUser("owner");
+        var guest = await fixture.AddUser("guest");
+        var outsider = await fixture.AddUser("outsider");
+        var chat = await fixture.AddChat(owner, guest);
+        var other = await fixture.AddChat(owner, guest);
+        var file = Guid.NewGuid();
+        db.Attachments.Add(new() { Id = file, ChatId = chat, UploadedBy = owner.Id, Name = "demo.txt", Size = 42 });
+        await db.SaveChangesAsync();
+        await Status(403, () => messages.History(chat, outsider.Id));
+        await Status(403, () => access.ManageChat(chat, guest.Id));
+        await Status(400, () => messages.Send(chat, guest.Id, new() { ClientOperationId = Guid.NewGuid(), AttachmentIds = [file] }));
+        await Status(400, () => messages.Send(chat, owner.Id, new() { ClientOperationId = Guid.NewGuid(), Text = "  " }));
+
+        var request = new SendMessageRequest { ClientOperationId = Guid.NewGuid(), Text = "  план занятия  ", AttachmentIds = [file, file] };
+        var id = await messages.Send(chat, owner.Id, request);
+        Require(await messages.Send(chat, owner.Id, request) == id, "Повтор операции должен вернуть тот же ID.");
+        await Status(409, () => messages.Send(other, owner.Id, request));
+        await Status(400, () => messages.Send(chat, owner.Id, new() { ClientOperationId = Guid.NewGuid(), AttachmentIds = [file] }));
+
+        var history = await messages.History(chat, guest.Id, search: "план");
+        Require(history.Length == 1 && history[0].Id == id && history[0].Text == "план занятия" &&
+            history[0].Attachments.Single().Id == file, "Поиск должен вернуть исправленный текст и одно вложение.");
+        Require((await messages.History(chat, guest.Id, offset: 1)).Length == 0, "Смещение должно исключить первую запись.");
+        Require((await messages.History(chat, guest.Id, search: "другой запрос")).Length == 0, "Несовпадающие сообщения не должны попадать в выдачу.");
+        var member = await db.ChatParticipants.FindAsync(chat, guest.Id) ?? throw new InvalidOperationException("Участник отсутствует.");
+        member.CanWrite = false;
+        await db.SaveChangesAsync();
+        await Status(403, () => messages.Send(chat, guest.Id, new() { ClientOperationId = Guid.NewGuid(), Text = "blocked" }));
+        Require((await messages.History(chat, guest.Id)).Length == 1, "Ограничение записи должно сохранять чтение.");
+    }
+
+    private static async Task Calls(ServerFixture fixture)
+    {
+        var db = fixture.Get<ChatDbContext>();
+        var calls = fixture.Get<CallService>();
+        var presence = fixture.Get<CallPresence>();
+        var owner = await fixture.AddUser("owner");
+        var guest = await fixture.AddUser("guest");
+        var chat = await fixture.AddChat(owner, guest);
+        var call = await calls.Start(owner.Id, new() { ChatId = chat });
+        Require((await calls.Start(owner.Id, new() { ChatId = chat })).Id == call.Id, "На чат нужен один активный звонок.");
+        await calls.Join(call.Id, owner.Id, "owner-connection", Guid.NewGuid());
+        await calls.Join(call.Id, guest.Id, "guest-connection", Guid.NewGuid());
+        Require(presence.Peers.Count == 2, "Оба подключения должны попасть в звонок.");
+        await Status(403, () => calls.End(call.Id, guest.Id));
+
+        await calls.Leave("owner-connection");
+        Require(await State() == "live", "Выход первого участника не должен завершать звонок.");
+        await calls.Leave("guest-connection");
+        await calls.Leave("guest-connection");
+        db.ChangeTracker.Clear();
+        Require(await State() == "ended" && presence.Peers.IsEmpty && presence.Policies.IsEmpty,
+            "После выхода последнего участника звонок и его разрешения должны закрыться.");
+        await Status(409, () => calls.Join(call.Id, guest.Id, "new-connection", Guid.NewGuid()));
+
+        Task<string> State() => db.Calls.Where(item => item.Id == call.Id).Select(item => item.Status).SingleAsync();
+    }
+
+    private static async Task Sessions(ServerFixture fixture)
+    {
+        var db = fixture.Get<ChatDbContext>();
+        var tokens = fixture.Get<JwtTokenService>();
+        var user = await fixture.AddUser("account");
+        var first = await tokens.CreateSessionAsync(user, "device-1", "Desktop");
+        var second = await tokens.CreateSessionAsync(user, "device-2", "Android");
+        var saved = await db.DeviceSessions.AsNoTracking().SingleAsync(session => session.Id == first.SessionId);
+        Require(saved.RefreshTokenHash == JwtTokenService.HashRefreshToken(first.RefreshToken) &&
+            saved.RefreshTokenHash != first.RefreshToken, "В БД должен храниться хеш, а не токен.");
+        var rotated = await tokens.RefreshSessionAsync(new() { SessionId = first.SessionId, RefreshToken = first.RefreshToken });
+        Require(rotated is not null && rotated.SessionId == first.SessionId && rotated.RefreshToken != first.RefreshToken,
+            "Обновление меняет токен и сохраняет ID устройства.");
+        Require(await tokens.RefreshSessionAsync(new() { SessionId = first.SessionId, RefreshToken = first.RefreshToken }) is null,
+            "Старый токен нельзя использовать повторно.");
+        Require(await tokens.RefreshSessionAsync(new() { SessionId = second.SessionId, RefreshToken = rotated!.RefreshToken }) is null,
+            "Новый токен нельзя использовать для другой сессии.");
+    }
+
+    private static async Task Launch(ServerFixture fixture)
+    {
+        var db = fixture.Get<ChatDbContext>();
+        var payload = new LaunchPayload(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var code = await LaunchCodes.Create(db, payload);
+        var stored = await db.LaunchNonces.AsNoTracking().SingleAsync();
+        Require(code.Length == 64 && stored.Id == "code:" + LaunchCodes.Hash(code) && !stored.Id.Contains(code),
+            "Код входа должен храниться только в хешированном виде.");
+        Require(await LaunchCodes.Consume(db, code) == payload, "Одноразовый вход должен вернуть исходные данные.");
+        await Status(401, () => LaunchCodes.Consume(db, code));
+
+        var expired = await LaunchCodes.Create(db, payload);
+        await db.LaunchNonces.Where(row => row.Id == "code:" + LaunchCodes.Hash(expired))
+            .ExecuteUpdateAsync(change => change.SetProperty(row => row.ExpiresAtUtc, DateTime.UtcNow.AddMinutes(-1)));
+        await Status(401, () => LaunchCodes.Consume(db, expired));
+    }
+
+    private static async Task MoodleRequests(ServerFixture fixture)
+    {
+        var connector = fixture.Get<MoodleService>();
+        const string body = "{\"courseId\":42,\"subject\":\"student\"}";
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var request = SignedRequest(now, body);
+        await Status(401, () => connector.Verify(request, body + " "));
+        await Status(401, () => connector.Verify(SignedRequest(now - 180, body), body));
+        Require((await connector.Verify(request, body)).Id == "fixture", "Запрос с верной подписью должен пройти.");
+        fixture.Get<ChatDbContext>().ChangeTracker.Clear();
+        await Status(409, () => connector.Verify(request, body));
+    }
+
+    private static HttpRequest SignedRequest(long time, string body)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Headers["X-QSock-Connection"] = "fixture";
+        request.Headers["X-QSock-Time"] = time.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        request.Headers["X-QSock-Signature"] = Convert.ToHexStringLower(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(ServerFixture.MoodleSecret), Encoding.UTF8.GetBytes($"{time}\n{body}"))
+        );
+        return request;
+    }
+
+    private static async Task MoodleCourses(ServerFixture fixture)
+    {
+        var db = fixture.Get<ChatDbContext>();
+        var integration = fixture.Get<MoodleDbContext>();
+        var connector = fixture.Get<MoodleService>();
+        var connection = connector.Connection("fixture");
+        var snapshot = new MoodleSnapshot
+        {
+            Users =
+            [
+                new() { Subject = "student", UserName = "student", IsStudent = true },
+                new() { Subject = "teacher", UserName = "teacher" },
+            ],
+            Courses =
+            [
+                new()
+                {
+                    Id = 42,
+                    Name = "Fixture course",
+                    Members =
+                    [
+                        new() { Subject = "student", Role = "student", Groups = ["Group A"] },
+                        new() { Subject = "teacher", Role = "teacher" },
+                    ],
+                },
+            ],
+        };
+        await connector.Sync(connection, snapshot);
+        var link = await integration.CourseLinks.AsNoTracking().SingleAsync();
+        var student = await db.ExternalIdentities.Where(item => item.Subject == "student").Select(item => item.UserId).SingleAsync();
+        var teacher = await db.ExternalIdentities.Where(item => item.Subject == "teacher").Select(item => item.UserId).SingleAsync();
+        var guild = await db.Guilds.AsNoTracking().SingleAsync();
+        var member = await db.GuildMembers.AsNoTracking().SingleAsync(item => item.UserId == student);
+        Require(guild.Managed && guild.OwnerId == teacher && member.GroupsJson == "[\"Group A\"]" && member.Role == "student",
+            "Преподаватель должен владеть пространством, а группы ученика должны сохраниться.");
+        Require((await db.Chats.AsNoTracking().SingleAsync(item => item.Id == link.ChatId)).Type == "channel" &&
+            (await db.Chats.AsNoTracking().SingleAsync(item => item.Id == link.RoomId)).Type == "room",
+            "Для курса нужны текстовый канал и голосовая комната.");
+        await fixture.Get<AccessService>().Chat(link.RoomId, student);
+
+        snapshot.Courses[0].Name = "Renamed course";
+        await connector.Sync(connection, snapshot);
+        Require(await integration.CourseLinks.Select(item => item.Id).SingleAsync() == link.Id &&
+            await db.Users.CountAsync() == 2 && await db.Guilds.Select(item => item.Name).SingleAsync() == "Renamed course",
+            "Повтор импорта должен обновить существующий курс и сохранить привязки.");
+        await connector.Sync(connection, new() { FullSnapshot = true });
+        db.ChangeTracker.Clear();
+        await Status(403, () => fixture.Get<AccessService>().Chat(link.RoomId, student));
+        Require(await db.GuildMembers.CountAsync(item => item.Active) == 0, "Пропавший курс должен закрыть доступ участникам.");
+    }
+
+    private static async Task Status(int expected, Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (ApiException exception) when (exception.Status == expected)
+        {
+            return;
+        }
+        throw new InvalidOperationException($"Ожидалась ошибка API {expected}.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+}

@@ -26,6 +26,7 @@
   <Folder Name="/Tests/">
     <Project Path="Tests/Core/Core.csproj" />
     <Project Path="Tests/Plugins/Plugins.csproj" />
+    <Project Path="Tests/Server/Server.csproj" />
     <Project Path="Tests/Signaling/Signaling.csproj" />
     <Project Path="Tests/UI/UI.csproj" />
   </Folder>
