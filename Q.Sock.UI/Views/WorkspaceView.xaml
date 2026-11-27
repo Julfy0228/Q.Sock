@@ -10,23 +10,25 @@
         <Grid x:Name="WorkspaceGrid" ColumnDefinitions="72,280,*,0">
             <Border x:Name="RailPanel" Background="{DynamicResource chrome}">
                 <ScrollViewer>
-                    <StackPanel x:Name="RailItemsPanel" Spacing="16" Margin="12,14" />
+                    <StackPanel x:Name="RailItemsPanel" Spacing="10" Margin="8,14" HorizontalAlignment="Center" />
                 </ScrollViewer>
             </Border>
             <Border x:Name="SidebarPanel" Grid.Column="1" Background="{DynamicResource panel}">
                 <Grid RowDefinitions="Auto,Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="12,12,12,4">
-                        <StackPanel Spacing="8" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+                          ColumnSpacing="6" Margin="12,12,12,4">
                             <TextBlock
                                 x:Name="SidebarTitleText"
                                 IsVisible="False"
                                 FontSize="18"
                                 FontWeight="SemiBold"
+                                VerticalAlignment="Center"
                                 TextWrapping="Wrap"
-                                Foreground="{DynamicResource text}"
+                                Foreground="{DynamicResource accentPanelText}"
                             />
                             <Border
                                 x:Name="SearchSurface"
+                                Grid.Row="1" Grid.ColumnSpan="3"
                                 Padding="8,0"
                                 CornerRadius="8"
                                 Background="{DynamicResource surface}"
@@ -41,12 +43,11 @@
                                         x:Name="SearchInput"
                                         Grid.Column="1"
                                         Classes="search"
-                                        PlaceholderText="Поиск людей и сообщений"
+                                        PlaceholderText="Поиск"
                                     />
                                 </Grid>
                             </Border>
-                        </StackPanel>
-                        <ContentControl x:Name="SidebarActionsHost" Grid.Column="1" VerticalAlignment="Top" />
+                        <ContentControl x:Name="SidebarActionsHost" Grid.Column="2" VerticalAlignment="Center" />
                     </Grid>
                     <TextBlock x:Name="StatusText" Grid.Row="1" Margin="12,2,12,4" IsVisible="False"
                                FontSize="11" LineHeight="16.8" TextWrapping="Wrap"

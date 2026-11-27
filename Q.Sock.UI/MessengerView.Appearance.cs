@@ -1,7 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Q.Sock.Core;
 using Q.Sock.UI.ViewModels;
 using Q.Sock.UI.Views;
+using static Q.Sock.UI.UiFactory;
 
 namespace Q.Sock.UI;
 
@@ -51,6 +53,22 @@ public sealed partial class MessengerView
 
     private void ConfigureThemeStyles() => Styles.Add(new MessengerStyles());
 
+    private async Task ShowThemeQr()
+    {
+        var png = currentTheme.QrPng();
+        using var source = new MemoryStream(png);
+        var bitmap = new Bitmap(source);
+        var size = Math.Clamp(Math.Min(ContentViewport.Width - 80, ContentViewport.Height - 150), 96, 320);
+        var preview = new Image { Source = bitmap, Width = size, Height = size };
+        await ShowDialog("QR-код темы", Column(preview, Primary("Сохранить в файл", () => Run(() => SaveThemeFile("qsock-theme.png", png)))), 400);
+        var brightness = displaySettings?.MaximizeBrightness();
+        dialogClosed = () =>
+        {
+            brightness?.Dispose();
+            bitmap.Dispose();
+        };
+    }
+
     private Task ShowThemeEditor()
     {
         var model = new AppearanceViewModel(
@@ -58,7 +76,7 @@ public sealed partial class MessengerView
             proposed => Run(() => SaveEditedTheme(proposed)),
             () => Run(() => SaveEditedTheme(new MessengerTheme()))
         );
-        return ShowDialog("Оформление", new AppearanceView { DataContext = model });
+        return ShowDialog("Оформление", new AppearanceView { DataContext = model }, activity: true);
     }
 
     private async Task SaveEditedTheme(MessengerTheme proposed)

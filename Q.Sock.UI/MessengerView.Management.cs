@@ -33,57 +33,135 @@ public sealed partial class MessengerView
             }
         );
 
-    private async Task CreateChat()
+    private Task CreateChat() => selectedGuild is not null
+        ? CreateTypedChat()
+        : ShowDialog("Новый чат", Column(
+            IconButton("PersonOutlined", "Личный чат", () => Run(() => CreateTypedChat("direct"))),
+            IconButton("GroupsOutlined", "Групповой чат", () => Run(() => CreateTypedChat("group")))
+        ));
+
+    private sealed record DiscussionChoice(Guid? Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private ComboBox DiscussionPicker(Guid? guildId, Guid? selected)
+    {
+        var options = new List<DiscussionChoice> { new(null, "Без канала обсуждения") };
+        options.AddRange(chats.Where(channel => channel.GuildId == guildId && channel.Type == "channel")
+            .OrderBy(channel => channel.Name)
+            .Select(channel => new DiscussionChoice(channel.Id, "# " + channel.Name)));
+        return new ComboBox
+        {
+            ItemsSource = options,
+            SelectedItem = options.FirstOrDefault(option => option.Id == selected) ?? options[0],
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+        };
+    }
+
+    private Task ShowRoomDiscussion(ChatInfo room)
+    {
+        var discussion = DiscussionPicker(room.GuildId, room.DiscussionChannelId);
+        var source = client!;
+        return ShowDialog("Канал обсуждения", Column(
+            discussion,
+            Primary("Сохранить", () => Run(async () =>
+            {
+                await source.Mutate($"api/chats/{room.Id}/discussion", HttpMethod.Put,
+                    new RoomDiscussionRequest { DiscussionChannelId = ((DiscussionChoice?)discussion.SelectedItem)?.Id });
+                if (client == source)
+                {
+                    CloseDialog();
+                    await RefreshWorkspace();
+                }
+            }))
+        ));
+    }
+
+    private async Task CreateTypedChat(string? chatType = null)
     {
         var guildId = selectedGuild;
         var name = Input("Название");
-        var types = guildId is null
-            ? new[] { new Choice("direct", "Личный чат"), new Choice("group", "Групповой чат") }
-            : new[]
-            {
-                new Choice("channel", "Текстовый канал"),
-                new Choice("room", "Голосовая комната"),
-            };
+        Choice[] types = [
+            new("channel", "Текстовый канал"),
+            new("room", "Голосовая комната"),
+        ];
         var type = new ComboBox { ItemsSource = types, SelectedIndex = 0 };
-        var search = Input("Найти пользователя");
+        var discussion = DiscussionPicker(guildId, null);
+        var discussionOptions = Column(Text("Канал для сообщений из звонка"), discussion);
+        discussionOptions.IsVisible = false;
+        type.SelectionChanged += (_, _) => discussionOptions.IsVisible = type.SelectedIndex == 1;
+        var search = Input("@логин");
         var choices = new StackPanel { Spacing = 6 };
+        var known = new StackPanel { Spacing = 6 };
         var selected = new HashSet<Guid>();
+        var source = client!;
+        Control PersonChoice(Profile person)
+        {
+            var label = string.IsNullOrWhiteSpace(person.DisplayName)
+                ? $"@{person.UserName}"
+                : $"{person.DisplayName} · @{person.UserName}";
+            if (chatType == "direct")
+                return Button($"Открыть чат с {label}", () => Run(async () =>
+                {
+                    await WriteToMember(source, person.Id);
+                    CloseDialog();
+                }));
+            var choice = new CheckBox { Content = label, IsChecked = selected.Contains(person.Id), Tag = person.Id };
+            choice.IsCheckedChanged += (_, _) =>
+            {
+                var changed = choice.IsChecked == true ? selected.Add(person.Id) : selected.Remove(person.Id);
+                if (!changed)
+                    return;
+                foreach (var copy in known.Children.Concat(choices.Children).OfType<CheckBox>())
+                    if (copy.Tag is Guid id && id == person.Id && !ReferenceEquals(copy, choice))
+                        copy.IsChecked = choice.IsChecked;
+            };
+            return choice;
+        }
         var find = Button(
             "Найти",
             () =>
                 Run(async () =>
                 {
                     choices.Children.Clear();
-                    var people = await client!.Get<Profile[]>(
-                        $"api/users?search={Uri.EscapeDataString(search.Text ?? "")}"
-                    );
-                    foreach (var person in people.Where(person => person.Id != profile?.Id))
-                    {
-                        var check = new CheckBox
-                        {
-                            Content =
-                                person.DisplayName == "" ? person.UserName : person.DisplayName,
-                        };
-                        check.IsCheckedChanged += (_, _) =>
-                        {
-                            if (check.IsChecked == true)
-                                selected.Add(person.Id);
-                            else
-                                selected.Remove(person.Id);
-                        };
-                        choices.Children.Add(check);
-                    }
+                    var people = await FindUsers(source, search.Text);
+                    foreach (var person in people)
+                        choices.Children.Add(PersonChoice(person));
+                    if (choices.Children.Count == 0)
+                        choices.Children.Add(Text(string.IsNullOrWhiteSpace(search.Text)
+                            ? "Введите @логин пользователя."
+                            : "Пользователь с таким логином не найден."));
                 })
         );
-        var form = Column(type, name);
+        var form = new StackPanel { Spacing = 12 };
+        if (guildId is not null)
+            form.Children.Add(type);
+        if (chatType != "direct")
+        {
+            form.Children.Add(Text("Название"));
+            form.Children.Add(name);
+        }
         if (guildId is null)
         {
+            form.Children.Add(Text("Логин участника"));
             form.Children.Add(search);
             form.Children.Add(find);
             form.Children.Add(choices);
+            var contacts = await source.Get<Profile[]>("api/users/contacts");
+            if (contacts.Length > 0)
+            {
+                form.Children.Add(Text("Контакты из личных чатов", 14, "accentText"));
+                foreach (var person in contacts)
+                    known.Children.Add(PersonChoice(person));
+                form.Children.Add(known);
+            }
         }
-        form.Children.Add(
-            Button(
+        if (guildId is not null)
+            form.Children.Add(discussionOptions);
+        if (chatType != "direct")
+        {
+            var create = Primary(
                 "Создать",
                 () =>
                     Run(async () =>
@@ -92,9 +170,11 @@ public sealed partial class MessengerView
                             "api/chats",
                             new CreateChat
                             {
-                                Type = (type.SelectedItem as Choice)?.Value ?? "group",
+                                Type = chatType ?? ((Choice)type.SelectedItem!).Value,
                                 Name = name.Text ?? "",
                                 GuildId = guildId,
+                                DiscussionChannelId = type.SelectedIndex == 1
+                                    ? ((DiscussionChoice?)discussion.SelectedItem)?.Id : null,
                                 UserIds = selected.ToArray(),
                             }
                         );
@@ -104,14 +184,30 @@ public sealed partial class MessengerView
                         );
                         CloseDialog();
                     })
-            )
-        );
-        await ShowDialog(guildId is null ? "Новый чат" : "Новый канал", form);
+            );
+            create.IsEnabled = false;
+            name.TextChanged += (_, _) => create.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
+            form.Children.Add(create);
+        }
+        await ShowDialog(chatType switch
+        {
+            "direct" => "Новый личный чат",
+            "group" => "Новый групповой чат",
+            _ => "Новый канал",
+        }, form, activity: true);
+    }
+
+    private static Task<Profile[]> FindUsers(MessengerClient source, string? query)
+    {
+        var login = (query ?? "").Trim().TrimStart('@').Trim();
+        return login.Length == 0
+            ? Task.FromResult(Array.Empty<Profile>())
+            : source.Get<Profile[]>($"api/users?search={Uri.EscapeDataString(login)}");
     }
 
     private async Task ShowContacts()
     {
-        var search = Input("Имя или @логин пользователя");
+        var search = Input("@логин");
         var results = new StackPanel { Spacing = 8 };
         var friends = await client!.Get<FriendInfo[]>("api/friends");
         foreach (var friend in friends)
@@ -159,9 +255,11 @@ public sealed partial class MessengerView
                 Run(async () =>
                 {
                     results.Children.Clear();
-                    var people = await client.Get<Profile[]>(
-                        $"api/users?search={Uri.EscapeDataString((search.Text ?? "").TrimStart('@'))}"
-                    );
+                    var people = await FindUsers(client, search.Text);
+                    if (people.Length == 0)
+                        results.Children.Add(Text(string.IsNullOrWhiteSpace(search.Text)
+                            ? "Введите @логин пользователя."
+                            : "Пользователь с таким логином не найден."));
                     foreach (var person in people.Where(person => person.Id != profile?.Id))
                     {
                         results.Children.Add(
@@ -212,13 +310,21 @@ public sealed partial class MessengerView
                     }
                 })
         );
-        await ShowDialog("Люди и друзья", Column(search, find, results));
+        await ShowDialog("Люди и друзья", Column(search, find, results), activity: true);
     }
 
     private async Task StartCall()
     {
         if (selectedChat is not { } chat || client is not { } source)
             return;
+        var calls = await source.Get<CallInfo[]>("api/calls");
+        if (client != source || selectedChat?.Id != chat.Id)
+            return;
+        if (calls.FirstOrDefault(call => call.ChatId == chat.Id && call.Status == "live") is { } active)
+        {
+            await OpenCall(active.Id);
+            return;
+        }
         if (chat.Type is "direct" or "room")
         {
             var call = await source.Post<CallInfo>(
@@ -231,7 +337,6 @@ public sealed partial class MessengerView
         }
 
         var members = await source.Get<MemberInfo[]>($"api/chats/{chat.Id}/members");
-        var calls = await source.Get<CallInfo[]>("api/calls");
         if (client != source || selectedChat?.Id != chat.Id)
             return;
 
@@ -243,7 +348,7 @@ public sealed partial class MessengerView
             {
                 var check = new CheckBox
                 {
-                    Content = PersonIdentity(MemberName(member), member.UserId),
+                    Content = PersonIdentity(MemberName(member), member.UserId, member.AvatarVersion),
                     IsChecked = true,
                     HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
                 };
@@ -298,10 +403,6 @@ public sealed partial class MessengerView
                 await OpenCall(call.Id);
             }))
         );
-        foreach (var call in calls.Where(call => call.ChatId == chat.Id))
-            form.Children.Add(
-                Button($"Присоединиться: {call.Title}", () => Run(() => OpenCall(call.Id)))
-            );
         await ShowDialog("Кому позвонить", form);
     }
 
@@ -317,7 +418,9 @@ public sealed partial class MessengerView
             client.Server,
             $"avalonia/index.html#launch={bridge.GetProperty("code").GetString()}"
         );
-        if (TopLevel.GetTopLevel(this) is { } top)
+        if (openCallWindow is not null)
+            await openCallWindow(callId, address);
+        else if (TopLevel.GetTopLevel(this) is { } top)
             await top.Launcher.LaunchUriAsync(address);
     }
 
@@ -358,6 +461,20 @@ public sealed partial class MessengerView
         var bytes = qr
             ? currentTheme.QrPng()
             : System.Text.Encoding.UTF8.GetBytes(currentTheme.Export());
+        await WriteThemeFile(file, bytes);
+    }
+
+    private async Task SaveThemeFile(string name, byte[] bytes)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = name });
+        if (file is not null)
+            await WriteThemeFile(file, bytes);
+    }
+
+    private static async Task WriteThemeFile(IStorageFile file, byte[] bytes)
+    {
         await using var stream = await file.OpenWriteAsync();
         await stream.WriteAsync(bytes);
     }

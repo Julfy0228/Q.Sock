@@ -19,21 +19,29 @@ public sealed partial class MessengerView
         sidebarTitle.Text = selectedGuild is { } guildId
             ? guilds.FirstOrDefault(guild => guild.Id == guildId)?.Name ?? "Пространство"
             : navigationSection;
-        sidebarTitle.IsVisible = navigationSection is not ("Чаты" or "Профиль") || selectedGuild is not null;
+        sidebarTitle.IsVisible = true;
         workspaceView.SetActions(WorkspaceActions());
         railItems.Children.Clear();
         var home = Button("Личные и групповые чаты", () => NavigateTo("Чаты"));
         home.Content = new LogoMark { Width = 48, Height = 48 };
         home.Classes.Add("icon");
         home.Width = home.Height = 48;
+        home.Padding = new Thickness(0);
+        home.Margin = new Thickness(0, 0, 0, 4);
+        home.Classes.Add("rail-entry");
         railItems.Children.Add(home);
         foreach (var guild in guilds)
         {
             var current = guild;
             var button = Button(guild.Name, () => NavigateToGuild(current));
-            button.Content = Avatar(guild.Name, guild.Id, AvatarKind.Space, 48);
+            var avatar = Avatar(guild.Name, guild.Id, AvatarKind.Space, 36);
+            avatar.HorizontalAlignment = HorizontalAlignment.Center;
+            button.Content = avatar;
             button.Width = button.Height = 48;
+            button.Padding = new Thickness(0);
             button.Classes.Add("icon");
+            button.Classes.Add("rail-entry");
+            AddScopeMenu(button, guildId: guild.Id);
             ToolTip.SetTip(button, guild.Name);
             railItems.Children.Add(button);
         }
@@ -41,19 +49,11 @@ public sealed partial class MessengerView
             IconButton("Add", "Создать пространство", () => Run(CreateGuild), compact: true)
         );
         railItems.Children.Add(
-            IconButton(
-                "GroupsOutlined",
-                "Пространства",
-                () => NavigateTo("Пространства"),
-                compact: true
-            )
-        );
-        railItems.Children.Add(
             IconButton("CallOutlined", "Звонки", () => NavigateTo("Звонки"), compact: true)
         );
         var profileButton = IconButton("PersonOutlined", "Профиль", () => NavigateTo("Профиль"), compact: true);
         if (profile is not null)
-            profileButton.Content = Avatar(DisplayName, profile.Id, AvatarKind.User, 34);
+            profileButton.Content = UserAvatar(DisplayName, profile.Id, profile.AvatarVersion, 34);
         railItems.Children.Add(profileButton);
         foreach (var action in PluginActions(ClientUiLocation.Sidebar))
             railItems.Children.Add(
@@ -84,18 +84,13 @@ public sealed partial class MessengerView
             )
             {
                 var current = guild;
-                navigation.Children.Add(
-                    NavigationCard(
-                        guild.Name,
-                        guild.Managed ? "Управляется интеграцией" : "Пространство",
-                        () => NavigateToGuild(current),
-                        guild.Name,
-                        guild.Id,
-                        AvatarKind.Space
-                    )
-                );
+                var entry = NavigationCard(guild.Name,
+                    guild.Managed ? "Управляется интеграцией" : "Пространство",
+                    () => NavigateToGuild(current), guild.Name, guild.Id, AvatarKind.Space);
+                AddScopeMenu(entry, guildId: guild.Id);
+                navigation.Children.Add(entry);
             }
-            if (navigation.Children.Count == 0)
+            if (!guilds.Any(guild => guild.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
                 navigation.Children.Add(
                     EmptyList(
                         "Пространств пока нет",
@@ -108,6 +103,9 @@ public sealed partial class MessengerView
         }
         if (selectedGuild is not null)
         {
+            if (Bounds.Width < 760)
+                navigation.Children.Add(IconButton("ArrowBack", "Все пространства", () => NavigateTo("Пространства")));
+            navigation.Children.Add(IconButton("Add", "Новый канал или комната", () => Run(CreateChat)));
             var guild = guilds.FirstOrDefault(item => item.Id == selectedGuild);
             navigation.Children.Add(
                 Text(
@@ -168,7 +166,13 @@ public sealed partial class MessengerView
         attachments.Clear();
         navigationSearch.Text = "";
         ShowEmptyConversation(
-            section == "Профиль" ? DisplayName : "Выберите чат",
+            section switch
+            {
+                "Профиль" => DisplayName,
+                "Пространства" => "Выберите пространство",
+                "Звонки" => "Выберите звонок",
+                _ => "Выберите чат",
+            },
             ""
         );
         RebuildNavigation();
@@ -214,7 +218,7 @@ public sealed partial class MessengerView
             var (name, icon) = sections[index];
             var active = navigationSection == name;
             Control tabIcon = name == "Профиль" && profile is not null
-                ? Avatar(DisplayName, profile.Id, AvatarKind.User, 24)
+                ? UserAvatar(DisplayName, profile.Id, profile.AvatarVersion, 24)
                 : new MaterialIcon(icon, 24);
             tabIcon.HorizontalAlignment = HorizontalAlignment.Center;
             var content = Column(tabIcon, Text(name, 11, active ? "text" : "muted", active));
@@ -238,10 +242,12 @@ public sealed partial class MessengerView
             return ChannelRow(chat);
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("42,*,52"),
-            ColumnSpacing = 12,
+            ColumnDefinitions = new ColumnDefinitions("42,*,Auto"),
+            ColumnSpacing = 8,
         };
-        grid.Children.Add(Avatar(chat.Name, chat.Id, AvatarKind.Chat));
+        grid.Children.Add(chat.DirectUserId is { } user
+            ? UserAvatar(chat.Name, user, chat.AvatarVersion)
+            : Avatar(chat.Name, chat.Id, AvatarKind.Chat));
         var preview = chat.LastMessagePreview.Replace('\n', ' ').Replace('\r', ' ');
         if (preview.Length == 0)
             preview =
@@ -280,6 +286,7 @@ public sealed partial class MessengerView
             button.Classes.Add("selected");
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
         ToolTip.SetTip(button, chat.Name);
+        AddScopeMenu(button, chat: chat);
         return button;
     }
 
@@ -316,6 +323,24 @@ public sealed partial class MessengerView
         button.Classes.Add("nav");
         button.MinHeight = 48;
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        AddScopeMenu(button, chat: chat);
+        if (chat.Type == "room" && roomPresence.GetValueOrDefault(chat.Id) is { Length: > 0 } members)
+        {
+            var people = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(34, 3, 0, 2) };
+            foreach (var member in members.Take(5))
+            {
+                var avatar = UserAvatar(member.Name, member.UserId, member.AvatarVersion, 22);
+                ToolTip.SetTip(avatar, member.Name);
+                people.Children.Add(avatar);
+            }
+            if (members.Length > 5)
+            {
+                var rest = Surface(Text($"+{members.Length - 5}", 11), "surface", new Thickness(6, 3), 12);
+                ToolTip.SetTip(rest, string.Join(", ", members.Skip(5).Select(member => member.Name)));
+                people.Children.Add(rest);
+            }
+            button.Content = Column(grid, people);
+        }
         if (selectedChat?.Id == chat.Id)
             button.Classes.Add("selected");
         return button;
@@ -389,16 +414,22 @@ public sealed partial class MessengerView
 
     private void BuildProfileNavigation()
     {
-        navigation.Children.Add(Text("Профиль", 24, strong: true));
         var identity = new Grid { ColumnDefinitions = new ColumnDefinitions("58,*"), ColumnSpacing = 14 };
-        identity.Children.Add(Avatar(DisplayName, profile!.Id, AvatarKind.User, 58));
-        var details = Column(Text(DisplayName, 18, strong: true), Text(client?.Server.Host ?? "", 12, "muted"));
+        identity.Children.Add(UserAvatar(DisplayName, profile!.Id, profile.AvatarVersion, 58));
+        var details = Column(
+            Text(DisplayName, 18, strong: true),
+            Text($"@{profile.UserName}", 13, "accentPanelText"),
+            Text($"Сервер · {client?.Server.Host}", 12, "muted")
+        );
         details.Spacing = 4;
         details.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(details, 1);
         identity.Children.Add(details);
         navigation.Children.Add(Surface(identity, "surface", new Thickness(16), 12));
         var actions = new StackPanel { Spacing = 8 };
+        actions.Children.Add(IconButton("AccountCircleOutlined", "Аватар", ShowAvatarSettings));
+        if (notifications is not null)
+            actions.Children.Add(IconButton("NotificationsOutlined", "Уведомления", ShowNotifications));
         actions.Children.Add(
             IconButton("Devices", "Устройства и сессии", () => Run(ShowSettings))
         );
@@ -408,7 +439,8 @@ public sealed partial class MessengerView
         actions.Children.Add(
             IconButton("PeopleOutlined", "Люди и друзья", () => Run(ShowContacts))
         );
-        actions.Children.Add(
+        if (browserOrigin is null)
+            actions.Children.Add(
             IconButton("ExtensionOutlined", "Модули интерфейса", () => Run(ShowClientPlugins))
         );
         actions.Children.Add(
@@ -424,10 +456,10 @@ public sealed partial class MessengerView
             );
         foreach (var plugin in externalPlugins.Values.Where(plugin => plugin.Package.Slot is "action" or "workspace"))
             actions.Children.Add(Button(plugin.Package.Title, () => Run(() => OpenClientPlugin(plugin))));
+        actions.Children.Add(IconButton("HelpOutlined", "Справка Q.Sock", ShowDocumentation));
         foreach (var button in actions.Children.OfType<Button>())
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
         navigation.Children.Add(actions);
-        navigation.Children.Add(IconButton("HelpOutlined", "Справка Q.Sock", ShowDocumentation));
     }
 
     private void BuildCallsNavigation()
@@ -446,7 +478,7 @@ public sealed partial class MessengerView
             var current = call;
             var schedule =
                 call.Status == "live"
-                    ? "В эфире"
+                    ? "В эфире · Присоединиться"
                     : $"{call.StartsAtUtc?.ToLocalTime():dd.MM.yyyy · HH:mm}";
             navigation.Children.Add(
                 NavigationCard(

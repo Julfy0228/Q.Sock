@@ -11,7 +11,7 @@ public sealed partial class MessengerView
 
     private async Task PickUser(Func<Profile, Task> select)
     {
-        var query = Input("Имя или логин");
+        var query = Input("@логин");
         var results = new StackPanel { Spacing = 10 };
         await ShowDialog(
             "Выбор пользователя",
@@ -22,9 +22,7 @@ public sealed partial class MessengerView
                     () =>
                         Run(async () =>
                         {
-                            var people = await client!.Get<Profile[]>(
-                                $"api/users?search={Uri.EscapeDataString(query.Text?.TrimStart('@') ?? "")}"
-                            );
+                            var people = await FindUsers(client!, query.Text);
                             results.Children.Clear();
                             foreach (var person in people.Where(person => person.Id != profile?.Id))
                                 results.Children.Add(
@@ -36,7 +34,9 @@ public sealed partial class MessengerView
                                     )
                                 );
                             if (results.Children.Count == 0)
-                                results.Children.Add(Text("Пользователи не найдены"));
+                                results.Children.Add(Text(string.IsNullOrWhiteSpace(query.Text)
+                                    ? "Введите @логин пользователя."
+                                    : "Пользователь с таким логином не найден."));
                         })
                 ),
                 results
@@ -133,7 +133,9 @@ public sealed partial class MessengerView
                             await ShowSpace();
                     };
             }
-            list.Children.Add(MemberRow(name, id, role, [], actions, changeRole));
+            var avatar = member.TryGetProperty("avatarVersion", out var image) && image.ValueKind == JsonValueKind.String
+                ? image.GetGuid() : (Guid?)null;
+            list.Children.Add(MemberRow(name, id, role, [], actions, changeRole, avatar));
         }
         if (!guild.Managed && (owner || profile?.IsAdmin == true))
             list.Children.Add(

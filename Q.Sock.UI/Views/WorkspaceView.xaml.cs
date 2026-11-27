@@ -49,7 +49,7 @@ public partial class WorkspaceView : UserControl
         BottomBar.IsVisible = narrow && !showingConversation;
         var columns = WorkspaceGrid.ColumnDefinitions;
         columns[0].Width = narrow ? GridLength.Star : new GridLength(72);
-        columns[1].Width = new GridLength(narrow ? 0 : 280);
+        columns[1].Width = new GridLength(narrow ? 0 : Math.Clamp(width * .26, 280, 360));
         columns[2].Width = narrow ? new GridLength(0) : GridLength.Star;
         columns[3].Width = new GridLength(dockMembers ? 300 : 0);
         Grid.SetColumn(SidebarPanel, narrow ? 0 : 1);
@@ -58,6 +58,11 @@ public partial class WorkspaceView : UserControl
         NavigationPanel.HorizontalAlignment = profilePage && !narrow
             ? Avalonia.Layout.HorizontalAlignment.Center
             : Avalonia.Layout.HorizontalAlignment.Stretch;
+        var inlineSearch = narrow && width >= 350 && (SidebarTitleText.Text is "Чаты" or "Пространства");
+        Grid.SetRow(SearchSurface, inlineSearch ? 0 : 1);
+        Grid.SetColumn(SearchSurface, inlineSearch ? 1 : 0);
+        Grid.SetColumnSpan(SearchSurface, inlineSearch ? 1 : 3);
+        SearchSurface.Margin = new Thickness(0, inlineSearch ? 0 : 8, 0, 0);
         Grid.SetColumn(ConversationPanel, narrow ? 0 : 2);
         Grid.SetColumn(MembersPanel, dockMembers ? 3 : narrow ? 0 : 2);
     }

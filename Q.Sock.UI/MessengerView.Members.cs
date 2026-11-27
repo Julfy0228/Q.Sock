@@ -15,17 +15,22 @@ public sealed partial class MessengerView
     private static string MemberName(MemberInfo member) =>
         string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName;
 
-    private static Grid PersonIdentity(string name, Guid id)
+    private Grid PersonIdentity(string name, Guid id, Guid? version = null, string? subtitle = null)
     {
-        var identity = new Grid { ColumnDefinitions = new ColumnDefinitions("30,*"), ColumnSpacing = 8 };
-        var avatar = Avatar(name, id, AvatarKind.User, 30);
+        var identity = new Grid { ColumnDefinitions = new ColumnDefinitions("32,*"), ColumnSpacing = 8 };
+        var avatar = UserAvatar(name, id, version, 32);
         avatar.VerticalAlignment = VerticalAlignment.Center;
         identity.Children.Add(avatar);
         var label = Ellipsis(name, 14);
         label.VerticalAlignment = VerticalAlignment.Center;
         ToolTip.SetTip(label, name);
-        Grid.SetColumn(label, 1);
-        identity.Children.Add(label);
+        var labels = Column(label);
+        labels.Spacing = 2;
+        labels.VerticalAlignment = VerticalAlignment.Center;
+        if (!string.IsNullOrEmpty(subtitle))
+            labels.Children.Add(Ellipsis(subtitle, 11, "muted"));
+        Grid.SetColumn(labels, 1);
+        identity.Children.Add(labels);
         return identity;
     }
 
@@ -46,9 +51,13 @@ public sealed partial class MessengerView
         );
     }
 
-    private void AddMemberAction(ContextMenu menu, string title, Func<Task> action, bool destructive = false)
+    private void AddMemberAction(ContextMenu menu, string title, Func<Task> action, bool destructive = false, string? icon = null)
     {
-        var item = new MenuItem { Header = title };
+        var item = new MenuItem
+        {
+            Header = title,
+            Icon = new MaterialIcon(icon ?? (destructive ? "DeleteOutlineOutlined" : "SettingsOutlined"), 18),
+        };
         if (destructive)
             item.Classes.Add("danger");
         item.Click += async (_, _) => await Run(action);
@@ -57,80 +66,41 @@ public sealed partial class MessengerView
 
     private Control MemberRow(
         string name, Guid id, string role, IReadOnlyList<string> groups, ContextMenu actions,
-        Func<string, Task>? changeRole = null
+        Func<string, Task>? changeRole = null, Guid? avatarVersion = null
     )
     {
-        var identity = PersonIdentity(name, id);
-        Control leading = identity;
-        if (actions.Items.Count > 0)
+        if (changeRole is not null)
         {
-            var button = Button($"Действия: {name}", () => Task.CompletedTask);
-            button.Classes.Add("quiet");
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Padding = new Thickness(2, 4);
-            button.Content = identity;
-            button.Click += (_, _) => actions.Open(button);
-            AttachContextMenu(button, actions);
-            leading = button;
+            var roles = new MenuItem
+            {
+                Header = "Роль",
+                Icon = new MaterialIcon("AdminPanelSettingsOutlined", 18),
+            };
+            foreach (var option in new[] { "member", "moderator" })
+            {
+                var entry = new MenuItem
+                {
+                    Header = RoleLabel(option),
+                    Icon = new MaterialIcon(option == role ? "Check" : "PersonOutlineOutlined", 18),
+                    IsEnabled = option != role,
+                };
+                entry.Click += async (_, _) => await Run(() => changeRole(option));
+                roles.Items.Add(entry);
+            }
+            actions.Items.Add(roles);
         }
 
-        const double roleWidth = 128;
-        const double roleHeight = 40;
-        Control roleControl;
-        if (changeRole is null)
+        var subtitle = RoleLabel(role);
+        if (groups.Count > 0)
+            subtitle += " · " + string.Join(", ", groups);
+        var identity = PersonIdentity(name, id, avatarVersion, subtitle);
+        var row = Surface(identity, "panel", new Thickness(2, 5), 6);
+        if (actions.Items.Count > 0)
         {
-            var label = Text(RoleLabel(role), 13, "secondary");
-            label.TextAlignment = TextAlignment.Center;
-            label.VerticalAlignment = VerticalAlignment.Center;
-            roleControl = Surface(label, "surface", new Thickness(4, 0), 5);
+            row.Focusable = true;
+            AttachContextMenu(row, actions);
         }
-        else
-        {
-            var roles = new[] { new Choice("member", "Участник"), new Choice("moderator", "Модератор") };
-            var original = roles.First(choice => choice.Value == role);
-            var rolePicker = new ComboBox
-            {
-                ItemsSource = roles,
-                SelectedItem = original,
-                FontSize = 13,
-                Padding = new Thickness(8, 0),
-            };
-            rolePicker.SelectionChanged += async (_, _) =>
-            {
-                if (!rolePicker.IsEnabled || rolePicker.SelectedItem is not Choice next || next == original)
-                    return;
-                rolePicker.IsEnabled = false;
-                await Run(async () =>
-                {
-                    try
-                    {
-                        await changeRole(next.Value);
-                    }
-                    catch
-                    {
-                        rolePicker.SelectedItem = original;
-                        throw;
-                    }
-                    finally
-                    {
-                        rolePicker.IsEnabled = true;
-                    }
-                });
-            };
-            roleControl = rolePicker;
-        }
-        roleControl.Width = roleWidth;
-        roleControl.Height = roleHeight;
-        roleControl.VerticalAlignment = VerticalAlignment.Center;
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
-        row.Children.Add(leading);
-        Grid.SetColumn(roleControl, 1);
-        row.Children.Add(roleControl);
-        if (groups.Count == 0)
-            return row;
-        var details = Column(row, Text(string.Join(", ", groups), 12, "muted"));
-        details.Spacing = 4;
-        return details;
+        return row;
     }
 
     private async Task WriteToMember(MessengerClient source, Guid userId)
@@ -172,7 +142,7 @@ public sealed partial class MessengerView
             && (member.Role != "moderator" || canChangeRole);
         var actions = new ContextMenu();
         if (!own)
-            AddMemberAction(actions, "Написать", () => WriteToMember(source, member.UserId));
+            AddMemberAction(actions, "Написать", () => WriteToMember(source, member.UserId), icon: "ChatBubbleOutlineOutlined");
         if (canModerate)
             AddMemberAction(actions, "Права участника", () => ShowMemberPermissions(source, chat, member));
         if (canModerate && !chat.Managed && chat.GuildId is null && (member.Role != "moderator" || owner))
@@ -192,7 +162,7 @@ public sealed partial class MessengerView
                     CanConnect = member.CanConnect,
                     CanShare = member.CanShare,
                 });
-        return MemberRow(MemberName(member), member.UserId, member.Role, member.Groups, actions, setRole);
+        return MemberRow(MemberName(member), member.UserId, member.Role, member.Groups, actions, setRole, member.AvatarVersion);
     }
 
     private async Task UpdateChatMember(MessengerClient source, ChatInfo chat, Guid userId, MemberUpdate update)

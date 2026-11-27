@@ -58,6 +58,7 @@ public sealed class LoginViewModel : ViewModel
     public AsyncCommand RegisterCommand { get; }
     public AsyncCommand RefreshServerCommand { get; }
     public AsyncCommand HelpCommand { get; }
+    public AsyncCommand SettingsCommand { get; init; } = new(() => Task.CompletedTask);
 }
 
 public sealed record SettingsAction(string Label, AsyncCommand Command);

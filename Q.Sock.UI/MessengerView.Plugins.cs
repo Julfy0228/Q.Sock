@@ -51,7 +51,7 @@ public sealed partial class MessengerView
 
     private async Task RefreshClientPlugins(bool refreshNavigation = true)
     {
-        if (client is null || refreshingPlugins)
+        if (browserOrigin is not null || client is null || refreshingPlugins)
             return;
         refreshingPlugins = true;
         await pluginUpdates.WaitAsync();

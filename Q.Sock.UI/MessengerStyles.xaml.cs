@@ -32,6 +32,8 @@ public sealed partial class MessengerStyles : Styles
         var background = Color.Parse(theme.Colors["background"]);
         var text = Color.Parse(theme.Colors["text"]);
         var surface = Color.Parse(theme.Colors["surface"]);
+        var panel = Color.Parse(theme.Colors["panel"]);
+        var accent = Color.Parse(theme.Colors["accent"]);
         var roles = new Dictionary<string, Color>
         {
             ["chrome"] = Blend(background, Colors.Black, .29),
@@ -41,6 +43,8 @@ public sealed partial class MessengerStyles : Styles
             ["secondary"] = Blend(text, background, .32),
             ["message"] = Blend(text, background, .12),
             ["accentHover"] = Blend(Color.Parse(theme.Colors["accent"]), Colors.Black, .2),
+            ["accentText"] = ReadableAccent(accent, text, background),
+            ["accentPanelText"] = ReadableAccent(accent, text, panel),
             ["link"] = Blend(Color.Parse(theme.Colors["accent"]), text, .28),
             ["linkHover"] = Blend(Color.Parse(theme.Colors["accent"]), text, .48),
             ["danger"] = Color.Parse("#D9534F"),
@@ -112,7 +116,38 @@ public sealed partial class MessengerStyles : Styles
         target.Resources["TextControlBorderBrush"] = target.Resources["separator"];
         target.Resources["TextControlBorderBrushFocused"] = target.Resources["accent"];
         target.Resources["TextControlBorderBrushPointerOver"] = target.Resources["separator"];
+        target.Resources["TextControlPlaceholderForeground"] = target.Resources["muted"];
+        target.Resources["StringTextFlyoutCutText"] = "Вырезать";
+        target.Resources["StringTextFlyoutCopyText"] = "Копировать";
+        target.Resources["StringTextFlyoutPasteText"] = "Вставить";
+        target.Resources["StringTextFlyoutSelectAllText"] = "Выделить всё";
         target.Resources["SystemAccentColor"] = Color.Parse(theme.Colors["accent"]);
+    }
+
+    private static Color ReadableAccent(Color accent, Color text, Color background)
+    {
+        if (Contrast(text, background) < 4.5)
+            text = Contrast(Colors.White, background) >= Contrast(Colors.Black, background) ? Colors.White : Colors.Black;
+        for (var step = 0; step <= 10; step++)
+        {
+            var candidate = Blend(accent, text, step / 10d);
+            if (Contrast(candidate, background) >= 4.5)
+                return candidate;
+        }
+        return text;
+    }
+
+    private static double Contrast(Color first, Color second)
+    {
+        static double Linear(byte value)
+        {
+            var channel = value / 255d;
+            return channel <= .04045 ? channel / 12.92 : Math.Pow((channel + .055) / 1.055, 2.4);
+        }
+        static double Luminance(Color color) => .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+        var light = Luminance(first);
+        var dark = Luminance(second);
+        return (Math.Max(light, dark) + .05) / (Math.Min(light, dark) + .05);
     }
 
     private static Color Blend(Color first, Color second, double amount) =>

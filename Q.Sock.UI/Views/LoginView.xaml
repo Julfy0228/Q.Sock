@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:Q.Sock.UI.ViewModels"
     xmlns:views="clr-namespace:Q.Sock.UI.Views"
+    xmlns:input="clr-namespace:Avalonia.Input.TextInput;assembly=Avalonia.Base"
     x:Class="Q.Sock.UI.Views.LoginView"
     x:DataType="vm:LoginViewModel"
     x:CompileBindings="True"
@@ -33,14 +34,15 @@
                 x:Name="Form"
                 Width="342"
                 MaxWidth="342"
-                Margin="24,36"
-                Spacing="18"
+                Margin="18,14"
+                Spacing="9"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
             >
                 <views:LogoMark
-                    Width="58"
-                    Height="58"
+                    x:Name="LoginLogo"
+                    Width="46"
+                    Height="46"
                     HorizontalAlignment="Left"
                 />
                 <TextBlock
@@ -50,81 +52,44 @@
                     FontWeight="SemiBold"
                 />
                 <TextBlock
+                    x:Name="LoginCaption"
                     Text="Личные чаты, группы и пространства"
                     Foreground="{DynamicResource secondary}"
                 />
-                <Border Height="12" />
-                <TextBlock Text="Вход" FontSize="16" LineHeight="22.4" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Hint}" Classes="muted" />
-                <Grid IsVisible="{Binding ShowServer}">
+                <TextBlock Text="Вход" FontSize="16" LineHeight="22.4" FontWeight="SemiBold"
+                           Foreground="{DynamicResource accentText}" />
+                <TextBlock Text="{Binding Hint}" IsVisible="{Binding ShowServer}" Classes="muted" />
+                <StackPanel IsVisible="{Binding ShowServer}" Spacing="6">
+                    <TextBlock Text="Сервер" Classes="muted" Foreground="{DynamicResource secondary}" />
                     <TextBox
                         x:Name="ServerUrlInput"
-                        Margin="0,8,0,0"
+                        AutomationProperties.Name="Сервер"
                         PlaceholderText="https://server.example"
                         Text="{Binding ServerUrl, Mode=TwoWay}"
                         LostFocus="ServerLostFocus"
                     />
-                    <Border
-                        Padding="4,0"
-                        Margin="12,0,0,0"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Background="{DynamicResource background}"
-                        IsHitTestVisible="False"
-                    >
-                        <TextBlock
-                            Text="Сервер"
-                            Classes="muted"
-                            Foreground="{DynamicResource secondary}"
-                        />
-                    </Border>
-                </Grid>
-                <Grid>
+                </StackPanel>
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Логин" Classes="muted" Foreground="{DynamicResource secondary}" />
                     <TextBox
                         x:Name="UserNameInput"
-                        Margin="0,8,0,0"
                         PlaceholderText="User"
                         Text="{Binding UserName, Mode=TwoWay}"
                     />
-                    <Border
-                        Padding="4,0"
-                        Margin="12,0,0,0"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Background="{DynamicResource background}"
-                        IsHitTestVisible="False"
-                    >
-                        <TextBlock
-                            Text="Логин"
-                            Classes="muted"
-                            Foreground="{DynamicResource secondary}"
-                        />
-                    </Border>
-                </Grid>
-                <Grid>
+                </StackPanel>
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Пароль" Classes="muted" Foreground="{DynamicResource secondary}" />
                     <TextBox
                         x:Name="PasswordInput"
-                        Margin="0,8,0,0"
                         PlaceholderText="********"
                         Text="{Binding Password, Mode=TwoWay}"
                         PasswordChar="*"
+                        input:TextInputOptions.ContentType="Password"
+                        input:TextInputOptions.IsSensitive="True"
+                        input:TextInputOptions.ShowSuggestions="False"
                         KeyDown="PasswordKeyDown"
                     />
-                    <Border
-                        Padding="4,0"
-                        Margin="12,0,0,0"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Background="{DynamicResource background}"
-                        IsHitTestVisible="False"
-                    >
-                        <TextBlock
-                            Text="Пароль"
-                            Classes="muted"
-                            Foreground="{DynamicResource secondary}"
-                        />
-                    </Border>
-                </Grid>
+                </StackPanel>
                 <Button
                     Content="Войти"
                     Classes="primary"
@@ -140,22 +105,21 @@
                     HorizontalAlignment="Center"
                 />
                 <TextBlock
+                    x:Name="LoginSupportText"
                     Text="Проблема со входом? Обратитесь к администратору сервера"
                     Classes="muted"
                 />
-                <Button
-                    Content="Справка Q.Sock"
-                    Command="{Binding HelpCommand}"
-                    Classes="quiet"
-                    HorizontalAlignment="Center"
-                />
+                <WrapPanel HorizontalAlignment="Center" ItemSpacing="8">
+                    <Button Content="Справка" Command="{Binding HelpCommand}" Classes="quiet" />
+                    <Button Content="Настройки" Command="{Binding SettingsCommand}" Classes="quiet" />
+                </WrapPanel>
                 <ItemsControl
                     ItemsSource="{Binding SavedAccounts}"
                     IsVisible="{Binding HasSavedAccounts}"
                 >
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Spacing="18" />
+                            <StackPanel Spacing="6" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Q.Sock.Core;
 using Q.Sock.Shared.Models;
@@ -59,19 +60,28 @@ public sealed partial class MessengerView
             Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (chat.Type != "room")
+        if (chat.Type is "direct" or "group")
             actions.Children.Add(IconButton("Call", "Звонок", () => Run(StartCall), compact: true));
         if (chat.Type != "direct")
             actions.Children.Add(IconButton("PeopleOutlined", "Участники", ToggleMembers, compact: true));
-        actions.Children.Add(IconButton("Search", "Поиск сообщений", () => Run(SearchMessages), compact: true));
-        if (PluginActions(ClientUiLocation.Chat) is { Count: > 0 } pluginActions)
-            actions.Children.Add(ConversationMenu(pluginActions));
+        if (chat.Type != "room")
+            actions.Children.Add(IconButton("Search", "Поиск сообщений", () => Run(SearchMessages), compact: true));
+        var pluginActions = PluginActions(ClientUiLocation.Chat);
+        if (pluginActions.Count > 0 || chat is { Type: "room", CanManage: true })
+            actions.Children.Add(ConversationMenu(pluginActions, chat));
         Grid.SetColumn(actions, 2);
         toolbar.Children.Add(actions);
         content.Children.Add(Surface(toolbar, "panel"));
         conversationLesson = new Border { Margin = new Thickness(28, 14, 28, 0) };
         Grid.SetRow(conversationLesson, 1);
         content.Children.Add(conversationLesson);
+        if (chat.Type == "room")
+        {
+            sendMessageButton = null;
+            attachFileButton = null;
+            conversation.Children.Add(content);
+            return;
+        }
         Grid.SetRow(messageScroll, 2);
         content.Children.Add(messageScroll);
         var composer = new Grid
@@ -82,10 +92,10 @@ public sealed partial class MessengerView
         var input = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("40,*"),
-            ColumnSpacing = 2,
+            ColumnSpacing = 4,
         };
         attachFileButton = IconButton(
-            "Add",
+            "AttachFile",
             "Прикрепить файл",
             () => Run(UploadFile),
             compact: true
@@ -115,7 +125,7 @@ public sealed partial class MessengerView
         RefreshAttachments();
     }
 
-    private Button ConversationMenu(IReadOnlyList<ClientUiAction> actions)
+    private Button ConversationMenu(IReadOnlyList<ClientUiAction> actions, ChatInfo chat)
     {
         var button = IconButton(
             "MoreHoriz",
@@ -124,15 +134,11 @@ public sealed partial class MessengerView
             compact: true
         );
         var menu = new ContextMenu();
-        void AddAction(string title, Func<Task> action)
-        {
-            var item = new MenuItem { Header = title };
-            item.Click += async (_, _) => await Run(action);
-            menu.Items.Add(item);
-        }
         foreach (var action in actions)
-            AddAction(action.Title, action.Execute);
-        button.ContextMenu = menu;
+            AddMemberAction(menu, action.Title, action.Execute, icon: action.Icon);
+        if (chat is { Type: "room", CanManage: true })
+            AddMemberAction(menu, "Канал обсуждения", () => ShowRoomDiscussion(chat), icon: "ChatBubbleOutlineOutlined");
+        AttachContextMenu(button, menu);
         button.Click += (_, _) => menu.Open(button);
         return button;
     }
@@ -161,7 +167,7 @@ public sealed partial class MessengerView
     {
         memberList.Children.Clear();
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        var title = Text($"Участники · {members.Length}", 16, strong: true);
+        var title = Text($"Участники чата «{chat.Name}» · {members.Length}", 16, strong: true);
         title.VerticalAlignment = VerticalAlignment.Center;
         heading.Children.Add(title);
         var close = IconButton("Close", "Закрыть список участников", ToggleMembers, compact: true);
@@ -281,7 +287,7 @@ public sealed partial class MessengerView
             ColumnSpacing = 10,
             Background = Brushes.Transparent,
         };
-        var avatar = Avatar(message.SenderName, message.SenderId, AvatarKind.User, 32);
+        var avatar = UserAvatar(message.SenderName, message.SenderId, message.AvatarVersion, 32);
         avatar.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(avatar);
         var name = Ellipsis(message.SenderName, 12, "secondary", true);
@@ -308,10 +314,37 @@ public sealed partial class MessengerView
         Grid.SetColumn(body, 1);
         grid.Children.Add(body);
 
-        var menu = MessageMenu(message);
-        if (menu.Items.Count > 0)
-            AttachContextMenu(grid, menu);
-        return grid;
+        var row = new Border { Child = grid, Padding = new Thickness(6, 4), CornerRadius = new CornerRadius(8) };
+        row.Classes.Add("message-row");
+        row.Tag = message;
+        if (selectedMessages.Contains(message.Id))
+            row.Classes.Add("message-selected");
+        AttachContextMenu(row, MessageMenu(message));
+
+        var tools = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Classes = { "message-actions" },
+            Spacing = 2,
+        };
+        if (own)
+            tools.Children.Add(IconButton("EditOutlined", "Изменить", () => Run(() => EditMessage(message)), compact: true));
+        if (CanDeleteMessage(message))
+        {
+            var remove = IconButton("DeleteOutlineOutlined", "Удалить", () => Run(() => DeleteMessage(message)), compact: true);
+            if (remove.Content is MaterialIcon icon)
+                icon.Bind(MaterialIcon.ForegroundProperty, new DynamicResourceExtension("dangerText"));
+            tools.Children.Add(remove);
+        }
+        if (tools.Children.Count > 0 && !OperatingSystem.IsAndroid())
+        {
+            labels.Margin = new Thickness(0, 0, tools.Children.Count * 40, 0);
+            Grid.SetColumn(tools, 1);
+            grid.Children.Add(tools);
+        }
+        return row;
     }
 
     private Control FileAttachment(FileInfoDto file)
@@ -363,27 +396,27 @@ public sealed partial class MessengerView
         _ => $"{bytes / (1024d * 1024):0.#} МБ",
     };
 
+    private bool CanDeleteMessage(ChatMessage message) =>
+        message.SenderId == profile?.Id ||
+        chats.Any(chat => chat.Id == message.ChatId && chat.CanManage) || profile?.IsAdmin == true;
+
+    private async Task DeleteMessage(ChatMessage message)
+    {
+        await client!.Mutate($"api/messages/{message.Id}", HttpMethod.Delete);
+        await LoadMessages();
+        if (callDiscussionChat == message.ChatId)
+            await RefreshCallDiscussion();
+    }
+
     private ContextMenu MessageMenu(ChatMessage message)
     {
         var menu = new ContextMenu();
+        AddMemberAction(menu, "Выделить сообщение", () => SelectMessage(message), icon: "CheckCircleOutlineOutlined");
+        AddMemberAction(menu, "Копировать текст", () => CopyMessages(message), icon: "ContentCopy");
         if (message.SenderId == profile?.Id)
-        {
-            var edit = new MenuItem { Header = "Изменить" };
-            edit.Click += async (_, _) => await Run(() => EditMessage(message));
-            menu.Items.Add(edit);
-        }
-        if (message.SenderId == profile?.Id || selectedChat?.CanManage == true)
-        {
-            var delete = new MenuItem { Header = "Удалить" };
-            delete.Classes.Add("danger");
-            delete.Click += async (_, _) =>
-                await Run(async () =>
-                {
-                    await client!.Mutate($"api/messages/{message.Id}", HttpMethod.Delete);
-                    await LoadMessages();
-                });
-            menu.Items.Add(delete);
-        }
+            AddMemberAction(menu, "Изменить", () => EditMessage(message), icon: "EditOutlined");
+        if (CanDeleteMessage(message))
+            AddMemberAction(menu, "Удалить", () => DeleteMessage(message), destructive: true);
         return menu;
     }
 }

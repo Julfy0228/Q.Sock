@@ -18,6 +18,7 @@ public sealed class SettingsViewModel : ViewModel
     public string AddAccountLabel { get; init; } = "Добавить аккаунт или сервер";
     public bool SessionOnly { get; init; }
     public bool ShowRotation { get; init; }
+    public bool ShowPlugins { get; init; }
     public bool CanScanQr { get; init; }
     public bool IsAdmin { get; init; }
     public bool AllowRotation
@@ -46,7 +47,8 @@ public sealed class SettingsViewModel : ViewModel
 public sealed record AccountSettingsItem(
     string Label,
     AsyncCommand SwitchCommand,
-    AsyncCommand RemoveCommand
+    AsyncCommand RemoveCommand,
+    bool IsCurrent = false
 );
 
 public sealed record SessionSettingsItem(

@@ -16,14 +16,22 @@ public partial class LoginView : UserControl
         if (Design.IsDesignMode)
             DataContext = new LoginViewModel();
         SizeChanged += (_, _) => SetViewport(Bounds.Size);
-        AttachedToVisualTree += (_, _) =>
-            Dispatcher.UIThread.Post(() => UserNameInput.Focus(), DispatcherPriority.Input);
+        if (!OperatingSystem.IsAndroid())
+            AttachedToVisualTree += (_, _) =>
+                Dispatcher.UIThread.Post(() => UserNameInput.Focus(), DispatcherPriority.Input);
     }
 
     public void SetViewport(Size size)
     {
         Viewport.MinHeight = Math.Max(0, size.Height);
-        Form.Width = Math.Min(342, Math.Max(0, size.Width - 48));
+        var compact = size.Height < 650;
+        var shortScreen = size.Height < 560;
+        Form.Width = Math.Min(342, Math.Max(0, size.Width - (compact ? 32 : 48)));
+        Form.Spacing = shortScreen ? 4 : compact ? 5 : 9;
+        Form.Margin = new Thickness(compact ? 12 : 18, compact ? 6 : 14);
+        LoginLogo.Width = LoginLogo.Height = shortScreen ? 26 : compact ? 32 : 46;
+        LoginCaption.IsVisible = !compact;
+        LoginSupportText.IsVisible = !shortScreen;
     }
 
     private async void ServerLostFocus(object? sender, RoutedEventArgs args)

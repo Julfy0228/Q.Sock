@@ -2,6 +2,8 @@ using Q.Sock.Core;
 using Q.Sock.Shared.Models;
 using Q.Sock.UI.ViewModels;
 using Q.Sock.UI.Views;
+using Avalonia.Controls;
+using static Q.Sock.UI.UiFactory;
 
 namespace Q.Sock.UI;
 
@@ -26,17 +28,36 @@ public sealed partial class MessengerView
         {
             ServerUrl = browserOrigin ?? account?.ServerUrl ?? "http://127.0.0.1:5210",
             ShowServer = browserOrigin is null,
+            Hint = browserOrigin is null ? "Введите логин и пароль выбранного сервера." : "",
             AllowRegistration = serverInfo?.Policy.AllowRegistration == true,
             Notice = status.Text is { Length: > 0 } message && message != "Q.Sock" ? message : "",
+            SettingsCommand = new(() => Run(ShowLoginSettings)),
         };
         foreach (var saved in accounts)
             model.SavedAccounts.Add(
                 new(saved.ToString(), new(() => Run(() => ConnectAccount(saved))))
             );
         loginView = new LoginView { DataContext = model };
-        loginView.SetViewport(Bounds.Size);
+        loginView.SetViewport(ContentViewport);
         root.Children.Add(loginView);
         refreshLoginIdentity = () => model.RefreshServerCommand.ExecuteAsync();
+    }
+
+    private Task ShowLoginSettings()
+    {
+        var settings = Column(
+            IconButton("PaletteOutlined", "Настроить цвета", () => Run(ShowThemeEditor)),
+            Button("Импорт темы из JSON", () => Run(ImportTheme)),
+            Button("Импорт QR-кода из изображения", () => Run(ImportQrTheme)),
+            Button("Показать QR-код темы", () => Run(ShowThemeQr))
+        );
+        if (displaySettings is { } display)
+        {
+            var rotate = new CheckBox { Content = "Разрешить поворот экрана", IsChecked = display.AllowRotation };
+            rotate.IsCheckedChanged += async (_, _) => await Run(() => display.SetAllowRotation(rotate.IsChecked == true));
+            settings.Children.Add(rotate);
+        }
+        return ShowDialog("Настройки приложения", settings, activity: true);
     }
 
     private async Task RefreshLoginServer(LoginViewModel model)

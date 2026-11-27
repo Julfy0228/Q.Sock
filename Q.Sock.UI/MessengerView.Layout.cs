@@ -18,6 +18,7 @@ public sealed partial class MessengerView
     private CallInfo[] availableCalls = [];
     private MemberInfo[] conversationMembers = [];
     private bool composingLayout;
+    private bool compactWorkspace;
     private bool? membersOpen;
 
     private string DisplayName =>
@@ -51,12 +52,23 @@ public sealed partial class MessengerView
         try
         {
             UpdateCallLayout();
-            loginView?.SetViewport(Bounds.Size);
+            var viewport = ContentViewport;
+            loginView?.SetViewport(viewport);
             if (documentation is not null)
-                documentation.Height = Math.Max(200, Bounds.Height - 210);
+                documentation.Height = Math.Max(100, viewport.Height - 210);
             if (dialog?.Child is Border card)
-                card.MaxHeight = Math.Max(0, Bounds.Height - 32);
+                card.MaxHeight = Math.Max(0, viewport.Height - card.Margin.Top - card.Margin.Bottom);
             var narrow = Bounds.Width < 760;
+            if (compactWorkspace != narrow)
+            {
+                compactWorkspace = narrow;
+                if (!narrow && navigationSection == "Пространства" && selectedGuild is null)
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => NavigateTo("Чаты"));
+                }
+                else
+                    RebuildNavigation();
+            }
             workspaceView.SetLayout(
                 Bounds.Width, showConversation, selectedChat?.Type == "direct", membersOpen,
                 profilePage: navigationSection == "Профиль"
@@ -89,13 +101,10 @@ public sealed partial class MessengerView
     private Control? WorkspaceActions()
     {
         if (selectedGuild is not null)
-            return Row(
-                IconButton("SettingsOutlined", "Настройки пространства", () => Run(ShowSpace), compact: true),
-                IconButton("Add", "Новый канал", () => Run(CreateChat), compact: true)
-            );
+            return IconButton("SettingsOutlined", "Настройки пространства", () => Run(ShowSpace), compact: true);
         return navigationSection switch
         {
-            "Чаты" => IconButton("Add", "Новый чат", () => Run(CreateChat), compact: true),
+            "Чаты" => IconButton("ChatBubbleOutlineOutlined", "Новый чат", () => Run(CreateChat), compact: true),
             "Пространства" => IconButton("Add", "Создать пространство", () => Run(CreateGuild), compact: true),
             _ => null,
         };

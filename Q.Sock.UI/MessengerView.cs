@@ -25,6 +25,7 @@ public sealed partial class MessengerView : UserControl
     private readonly string? browserOrigin;
     private readonly string? launchCode;
     private readonly ICallPlatform? callPlatform;
+    private readonly Func<Guid, Uri, Task>? openCallWindow;
     private readonly Dictionary<string, IClientPlugin> clientPlugins;
     private readonly Dictionary<string, IClientPlugin> builtInPlugins;
     private readonly IPluginCache pluginCache;
@@ -77,17 +78,21 @@ public sealed partial class MessengerView : UserControl
         IEnumerable<IClientPlugin>? plugins = null,
         IClientPreferences? preferences = null,
         IQrScanner? qrScanner = null,
+        IMessageNotifications? notifications = null,
         IDisplaySettings? displaySettings = null,
         IPluginCache? pluginCache = null,
-        IPluginSignatureVerifier? pluginSignatures = null
+        IPluginSignatureVerifier? pluginSignatures = null,
+        Func<Guid, Uri, Task>? openCallWindow = null
     )
     {
         this.accountRepository = accountRepository;
         this.browserOrigin = browserOrigin;
         this.launchCode = launchCode;
         this.qrScanner = qrScanner;
+        this.notifications = notifications;
         this.displaySettings = displaySettings;
         this.callPlatform = callPlatform;
+        this.openCallWindow = openCallWindow;
         builtInPlugins = (plugins ?? []).ToDictionary(plugin => plugin.Id);
         clientPlugins = new(builtInPlugins);
         cacheDirectory = Path.Combine(
@@ -117,6 +122,7 @@ public sealed partial class MessengerView : UserControl
         Background = Brush.Parse("#313338");
         Content = root;
         messageScroll.Content = messageList;
+        EnableMessageSelection();
         messageScroll.HorizontalScrollBarVisibility = Avalonia
             .Controls
             .Primitives
@@ -139,10 +145,17 @@ public sealed partial class MessengerView : UserControl
             },
             RoutingStrategies.Tunnel
         );
-        SizeChanged += (_, _) => UpdateLayoutMode();
-        AttachedToVisualTree += async (_, _) => await Run(Initialize);
+        AddHandler(GotFocusEvent, InputFocused);
+        SizeChanged += (_, _) => UpdateInputViewport();
+        AttachedToVisualTree += async (_, _) =>
+        {
+            AttachInputPane();
+            await Run(Initialize);
+        };
         DetachedFromVisualTree += async (_, _) =>
         {
+            DetachInputPane();
+            CloseDialog();
             pluginTimer.Stop();
             await LeaveCall();
             await UnloadClientPlugins();
@@ -153,6 +166,7 @@ public sealed partial class MessengerView : UserControl
 
     private async Task Initialize()
     {
+        await LoadNotificationPreferences();
         if (await preferences.Read("theme") is { } theme)
         {
             try
@@ -287,6 +301,9 @@ public sealed partial class MessengerView : UserControl
             await client.DisposeAsync();
         client = new(saved.ServerUrl);
         var connectedClient = client;
+        avatarImages.Clear();
+        recentNotifications.Clear();
+        roomPresence = [];
         account = saved;
         selectedChat = null;
         selectedGuild = null;
@@ -324,20 +341,9 @@ public sealed partial class MessengerView : UserControl
                 ShowLogin();
             });
         client.IncomingCall += incoming =>
-            Dispatcher.UIThread.Post(async () =>
-            {
-                var call = incoming.Deserialize<CallInfo>(
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web)
-                );
-                if (call is not null)
-                    await ShowDialog(
-                        "Входящий звонок",
-                        Column(
-                            Text(call.Title),
-                            Button("Ответить", () => Run(() => OpenCall(call.Id)))
-                        )
-                    );
-            });
+            Dispatcher.UIThread.Post(
+                async () => await Run(() => ShowIncomingCall(connectedClient, incoming))
+            );
         await client.EnsureToken();
         profile = await client.Get<Profile>("api/me");
         await client.Connect();
@@ -350,13 +356,49 @@ public sealed partial class MessengerView : UserControl
         BuildWorkspace();
         await RefreshWorkspace();
         ApplyPluginShell();
-        pluginTimer.Start();
+        if (browserOrigin is null)
+            pluginTimer.Start();
+        if (notifications is not null && notificationsEnabled && !notificationsPermissionChecked)
+        {
+            notificationsPermissionChecked = true;
+            await notifications.Enable();
+        }
+    }
+
+    private async Task ShowIncomingCall(MessengerClient source, JsonElement incoming)
+    {
+        if (client != source || !incoming.TryGetProperty("id", out var id) ||
+            !id.TryGetGuid(out var callId) || activeCallId == callId)
+            return;
+        var call = await source.Get<CallInfo>($"api/calls/{callId}");
+        if (client != source || call.Status != "live" || activeCallId == callId)
+            return;
+        await ShowDialog(
+            "Входящий звонок",
+            Column(
+                Text(call.Title),
+                Button("Ответить", () => Run(() => OpenCall(call.Id)))
+            )
+        );
+        incomingCallId = call.Id;
     }
 
     private async Task HandleWorkspaceChange(MessengerClient source, JsonElement change)
     {
         if (client != source)
             return;
+        if (change.TryGetProperty("kind", out var action))
+        {
+            if (action.GetString() == "call-presence")
+            {
+                await RefreshRoomPresence(source);
+                if (client == source)
+                    RebuildNavigation();
+                return;
+            }
+            if (action.GetString() == "avatar")
+                await RefreshProfileAvatar(source);
+        }
         if (
             change.TryGetProperty("kind", out var kind)
             && kind.GetString() is "message" or "read"
@@ -364,6 +406,8 @@ public sealed partial class MessengerView : UserControl
             && chat.TryGetGuid(out var chatId)
         )
         {
+            if (kind.GetString() == "message")
+                ShowMessageNotification(chatId, change);
             try
             {
                 if (selectedChat?.Id == chatId && showConversation)
@@ -407,14 +451,23 @@ public sealed partial class MessengerView : UserControl
             {
                 var updatedGuilds = await source.Get<GuildInfo[]>("api/guilds");
                 var updatedCalls = await source.Get<CallInfo[]>("api/calls");
+                await RefreshRoomPresence(source);
                 if (client != source)
                     return;
                 guilds = updatedGuilds;
                 availableCalls = updatedCalls;
+                if (
+                    incomingCallId is { } pending &&
+                    !availableCalls.Any(call => call.Id == pending && call.Status == "live")
+                )
+                    CloseDialog();
             }
             RebuildNavigation();
             if (refreshConversation && activeCall is not null)
+            {
+                UpdateCallDiscussionChannel();
                 await RefreshCallDiscussion();
+            }
             if (client != source)
                 return;
             if (selectedChat is not null)
@@ -452,6 +505,8 @@ public sealed partial class MessengerView : UserControl
 
     private async Task SelectChat(ChatInfo chat)
     {
+        selectedMessages.Clear();
+        selectionAnchor = null;
         selectedChat = chat;
         membersOpen = null;
         conversationMembers = [];
@@ -474,7 +529,7 @@ public sealed partial class MessengerView : UserControl
     private async Task LoadMessages(bool showOlder = false)
     {
         var source = client;
-        if (selectedChat is null || source is null)
+        if (selectedChat is null || selectedChat.Type == "room" || source is null)
             return;
         var currentChat = selectedChat.Id;
         var request = ++historyRequest;
@@ -718,6 +773,7 @@ public sealed partial class MessengerView : UserControl
         );
     }
 
+    private Guid? incomingCallId;
     private Border? dialog;
 
     private static void Detach(Control control)
@@ -730,16 +786,19 @@ public sealed partial class MessengerView : UserControl
             decorator.Child = null;
     }
 
-    private Task ShowDialog(string title, Control body, double maxWidth = 600)
+    private Control[] disabledDialogBackground = [];
+
+    private Task ShowDialog(string title, Control body, double maxWidth = 600, bool activity = false)
     {
         CloseDialog();
         if (activeCall is not null)
             activeCall.View.IsVisible = false;
+        var fullScreen = activity && Bounds.Width < 760;
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         heading.Children.Add(Text(title, 22));
         var close = IconButton(
-            "Close",
-            "Закрыть",
+            fullScreen ? "ArrowBack" : "Close",
+            fullScreen ? "Назад" : "Закрыть",
             () =>
             {
                 CloseDialog();
@@ -761,10 +820,10 @@ public sealed partial class MessengerView : UserControl
             Border.BackgroundProperty,
             new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("background")
         );
-        card.MaxWidth = maxWidth;
-        card.MaxHeight = Math.Max(0, Bounds.Height - 40);
-        card.Margin = new Thickness(20);
-        card.VerticalAlignment = VerticalAlignment.Center;
+        card.MaxWidth = fullScreen ? double.PositiveInfinity : maxWidth;
+        card.Margin = new Thickness(fullScreen ? 0 : Bounds.Width < 760 ? 12 : 20);
+        card.MaxHeight = Math.Max(0, ContentViewport.Height - card.Margin.Top - card.Margin.Bottom);
+        card.VerticalAlignment = fullScreen ? VerticalAlignment.Stretch : VerticalAlignment.Center;
         card.HorizontalAlignment = HorizontalAlignment.Stretch;
         dialog = new Border
         {
@@ -772,17 +831,32 @@ public sealed partial class MessengerView : UserControl
             Child = card,
             ZIndex = 20,
         };
+        KeyboardNavigation.SetTabNavigation(dialog, KeyboardNavigationMode.Cycle);
+        disabledDialogBackground = root.Children.Where(control => control.IsEnabled).ToArray();
+        foreach (var control in disabledDialogBackground)
+            control.IsEnabled = false;
         root.Children.Add(dialog);
+        heading.Focusable = true;
+        var opened = dialog;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (dialog == opened && dialog?.IsKeyboardFocusWithin != true)
+                heading.Focus();
+        }, DispatcherPriority.Input);
         return Task.CompletedTask;
     }
 
     private void CloseDialog()
     {
+        incomingCallId = null;
         var closed = dialogClosed;
         dialogClosed = null;
         if (dialog is not null)
             root.Children.Remove(dialog);
         dialog = null;
+        foreach (var control in disabledDialogBackground)
+            control.IsEnabled = true;
+        disabledDialogBackground = [];
         if (activeCall is not null)
             activeCall.View.IsVisible = true;
         closed?.Invoke();

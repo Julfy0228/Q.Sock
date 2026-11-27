@@ -32,7 +32,6 @@
             IsVisible="{Binding SessionOnly}"
             Text="Системное хранилище недоступно. Аккаунты и изменения списка сохраняются только до закрытия приложения."
         />
-        <Button Content="Модули интерфейса" Command="{Binding PluginsCommand}" />
         <ItemsControl ItemsSource="{Binding Accounts}" IsVisible="{Binding HasAccounts}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -43,19 +42,25 @@
                 <DataTemplate x:DataType="vm:AccountSettingsItem">
                     <StackPanel Spacing="12">
                         <Button Content="{Binding Label}" Command="{Binding SwitchCommand}" />
-                        <Button Content="Убрать из сохранённых" Classes="danger" Command="{Binding RemoveCommand}" />
+                        <TextBlock Text="Текущий аккаунт" Classes="muted" IsVisible="{Binding IsCurrent}" />
+                        <Button Content="Удалить сохранённый вход" Classes="danger" Command="{Binding RemoveCommand}" />
+                        <TextBlock Text="Текущий сеанс останется открытым." Classes="muted" IsVisible="{Binding IsCurrent}" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Button Content="{Binding AddAccountLabel}" Command="{Binding AddAccountCommand}" />
+        <StackPanel IsVisible="{Binding ShowPlugins}" Spacing="12">
+            <TextBlock Text="Расширения" Classes="section" />
+            <Button Content="Модули интерфейса" Command="{Binding PluginsCommand}" />
+        </StackPanel>
         <TextBlock Text="Оформление" Classes="section" />
         <CheckBox
             Content="Разрешить поворот экрана"
             IsVisible="{Binding ShowRotation}"
             IsChecked="{Binding AllowRotation, Mode=TwoWay}"
         />
-        <Button Content="Импорт темы" Command="{Binding ImportThemeCommand}" />
+        <Button Content="Импорт темы из JSON" Command="{Binding ImportThemeCommand}" />
         <Button Content="Импорт QR-кода из изображения" Command="{Binding ImportQrCommand}" />
         <Button
             Content="Сканировать QR-код камерой"
@@ -63,7 +68,7 @@
             IsVisible="{Binding CanScanQr}"
         />
         <Button Content="Экспорт темы" Command="{Binding ExportThemeCommand}" />
-        <Button Content="QR-код темы" Command="{Binding ExportQrCommand}" />
+        <Button Content="Показать QR-код темы" Command="{Binding ExportQrCommand}" />
         <Button Content="Настроить цвета" Command="{Binding EditThemeCommand}" />
         <TextBlock Text="Активные устройства" Classes="section" />
         <ItemsControl ItemsSource="{Binding Sessions}" IsVisible="{Binding HasSessions}">

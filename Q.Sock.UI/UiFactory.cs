@@ -110,16 +110,13 @@ public static class UiFactory
 
     public static Grid Field(string label, Control input)
     {
-        var grid = new Grid();
-        input.Margin = new Thickness(0, 8, 0, 0);
-        input.HorizontalAlignment = HorizontalAlignment.Stretch;
-        grid.Children.Add(input);
-        var caption = Surface(Text(label, 12, "secondary"), "background", new Thickness(4, 0));
-        caption.Margin = new Thickness(12, 0, 0, 0);
-        caption.HorizontalAlignment = HorizontalAlignment.Left;
-        caption.VerticalAlignment = VerticalAlignment.Top;
-        caption.IsHitTestVisible = false;
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto"), RowSpacing = 6 };
+        var caption = Text(label, 12, "secondary");
         grid.Children.Add(caption);
+        AutomationProperties.SetLabeledBy(input, caption);
+        input.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetRow(input, 1);
+        grid.Children.Add(input);
         return grid;
     }
 
