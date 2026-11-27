@@ -11,7 +11,9 @@
         <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
         <AndroidPackageFormats>apk</AndroidPackageFormats>
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
-        <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+        <RuntimeIdentifiers Condition="'$(QsockAndroidRid)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
+        <RuntimeIdentifier Condition="'$(QsockAndroidRid)' != ''">$(QsockAndroidRid)</RuntimeIdentifier>
+        <AndroidUseInterpreter Condition="'$(RuntimeIdentifier)' == 'android-x86'">false</AndroidUseInterpreter>
         <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     </PropertyGroup>
     <ItemGroup>

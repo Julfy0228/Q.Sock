@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="@color/qsock_launcher_background"
+        android:pathData="M50,3 A47,47 0 1 1 50,97 A47,47 0 1 1 50,3 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@color/qsock_launcher_glyph"
+        android:strokeWidth="10.5"
+        android:strokeLineCap="round"
+        android:pathData="M 49,25 A 24,24 0 1 1 49,73 A 24,24 0 1 1 49,25 Z M 66,67 L 73,75" />
+</vector>

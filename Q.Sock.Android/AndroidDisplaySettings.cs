@@ -24,4 +24,25 @@ public sealed class AndroidDisplaySettings : IDisplaySettings
         MainActivity.Active?.ApplyOrientation(value);
         return Task.CompletedTask;
     }
+
+    public IDisposable? MaximizeBrightness()
+    {
+        if (MainActivity.Active?.Window is not { } window || window.Attributes is not { } attributes)
+            return null;
+        var previous = attributes.ScreenBrightness;
+        attributes.ScreenBrightness = 1;
+        window.Attributes = attributes;
+        return new BrightnessOverride(window, previous);
+    }
+
+    private sealed class BrightnessOverride(global::Android.Views.Window window, float previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (window.Attributes is not { } attributes)
+                return;
+            attributes.ScreenBrightness = previous;
+            window.Attributes = attributes;
+        }
+    }
 }

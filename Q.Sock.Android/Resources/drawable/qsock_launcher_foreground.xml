@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <group
+        android:pivotX="50"
+        android:pivotY="50"
+        android:scaleX="0.76"
+        android:scaleY="0.76">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="@color/qsock_launcher_glyph"
+            android:strokeWidth="10.5"
+            android:strokeLineCap="round"
+            android:pathData="M 49,25 A 24,24 0 1 1 49,73 A 24,24 0 1 1 49,25 Z M 66,67 L 73,75" />
+    </group>
+</vector>

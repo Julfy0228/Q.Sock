@@ -22,7 +22,9 @@ public sealed class MobileApplication : Avalonia.Application
             lifetime.MainView = new MessengerView(
                 new AndroidAccountRepository(directory),
                 preferences: new FileClientPreferences(directory),
-                displaySettings: new AndroidDisplaySettings()
+                displaySettings: new AndroidDisplaySettings(),
+                openCallWindow: CallActivity.Open,
+                notifications: new AndroidMessageNotifications()
             );
         }
         base.OnFrameworkInitializationCompleted();
