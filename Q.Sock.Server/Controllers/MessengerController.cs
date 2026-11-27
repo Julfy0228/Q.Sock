@@ -29,33 +29,47 @@ public sealed class MessengerController(
             Id = u.Id,
             UserName = u.UserName!,
             DisplayName = u.DisplayName,
+            AvatarVersion = u.AvatarVersion,
             IsAdmin = u.IsAdmin,
             IsStudent = u.IsStudent,
         };
     }
 
     [HttpGet("users")]
-    public async Task<object> Users([FromQuery] string search = "")
+    public async Task<object> Users([FromQuery] string? search = null)
     {
         await access.User(Me);
+        var login = (search ?? "").Trim().TrimStart('@').Trim().ToUpperInvariant();
+        if (login.Length == 0)
+            return Array.Empty<Profile>();
         return await db
             .Users.AsNoTracking()
             .Where(x =>
                 !x.IsSuspended
-                && (
-                    x.UserName!.Contains(search)
-                    || x.DisplayName.Contains(search)
-                    || x.UniversityLogin.Contains(search)
-                )
+                && x.Id != Me
+                && x.NormalizedUserName == login
             )
-            .OrderBy(x => x.UserName)
-            .Take(50)
             .Select(x => new
             {
                 x.Id,
                 x.UserName,
                 x.DisplayName,
+                x.AvatarVersion,
             })
+            .ToArrayAsync();
+    }
+
+    [HttpGet("users/contacts")]
+    public async Task<Profile[]> DirectContacts()
+    {
+        await access.User(Me);
+        return await db.Users.AsNoTracking()
+            .Where(user => user.Id != Me && !user.IsSuspended &&
+                db.Chats.Any(chat => chat.Type == "direct" &&
+                    db.ChatParticipants.Any(member => member.ChatId == chat.Id && member.Active && member.UserId == Me) &&
+                    db.ChatParticipants.Any(member => member.ChatId == chat.Id && member.Active && member.UserId == user.Id)))
+            .OrderBy(user => user.UserName)
+            .Select(user => new Profile { Id = user.Id, UserName = user.UserName!, DisplayName = user.DisplayName, AvatarVersion = user.AvatarVersion })
             .ToArrayAsync();
     }
 
@@ -91,12 +105,23 @@ public sealed class MessengerController(
                                 : c.Name,
                         Type = c.Type,
                         GuildId = c.GuildId,
+                        DiscussionChannelId = db.Chats.Any(channel =>
+                            channel.Id == c.DiscussionChannelId && channel.Type == "channel" && channel.GuildId == c.GuildId &&
+                            db.ChatParticipants.Any(member => member.ChatId == channel.Id && member.UserId == Me && member.Active))
+                            ? c.DiscussionChannelId : null,
+                        DirectUserId = c.Type == "direct" ? db.ChatParticipants
+                            .Where(other => other.ChatId == c.Id && other.UserId != Me && other.Active)
+                            .Select(other => (Guid?)other.UserId).FirstOrDefault() : null,
                         Managed = c.Managed,
                         CanManage =
                             p.Role == "owner" || p.Role == "moderator" || p.Role == "teacher",
                     }
             )
             .ToArrayAsync();
+        var directUsers = result.Where(chat => chat.DirectUserId.HasValue)
+            .Select(chat => chat.DirectUserId!.Value).Distinct().ToArray();
+        var avatars = await db.Users.Where(user => directUsers.Contains(user.Id))
+            .ToDictionaryAsync(user => user.Id, user => user.AvatarVersion);
         var previews = await db
             .Database.SqlQuery<ChatListPreview>(
                 $"""
@@ -117,6 +142,10 @@ public sealed class MessengerController(
             .ToDictionaryAsync(preview => preview.ChatId);
         foreach (var chat in result)
         {
+            if (chat.DirectUserId is { } other)
+                chat.AvatarVersion = avatars.GetValueOrDefault(other);
+            if (chat.Type == "room")
+                continue;
             if (!previews.TryGetValue(chat.Id, out var preview))
                 continue;
             chat.LastMessagePreview = preview.LastMessagePreview ?? "";
@@ -157,6 +186,9 @@ public sealed class MessengerController(
         var guild = r.GuildId == null ? null : await access.ManageGuild(r.GuildId.Value, Me);
         if (guild?.Managed == true)
             throw new ApiException(403, "Учебные каналы создаёт модуль Moodle.");
+        if (r.DiscussionChannelId.HasValue && r.Type != "room")
+            throw new ApiException(400, "Обсуждение можно привязать только к голосовой комнате.");
+        await ValidateDiscussion(r.GuildId, r.DiscussionChannelId);
         var name = r.Name.Trim();
         if (name.Length > 100 || (name.Length == 0 && r.Type != "direct"))
             throw new ApiException(400, "Название: 1–100 символов.");
@@ -173,6 +205,7 @@ public sealed class MessengerController(
             Type = r.Type,
             GuildId = r.GuildId,
             DirectKey = pair,
+            DiscussionChannelId = r.DiscussionChannelId,
         };
         db.Chats.Add(chat);
         if (guild != null)
@@ -214,6 +247,29 @@ public sealed class MessengerController(
         return c;
     }
 
+    [HttpPut("chats/{id:guid}/discussion")]
+    public async Task<IActionResult> SetDiscussion(Guid id, RoomDiscussionRequest request)
+    {
+        var room = await access.ManageChat(id, Me);
+        if (room.Type != "room")
+            throw new ApiException(400, "Обсуждение можно привязать только к голосовой комнате.");
+        await ValidateDiscussion(room.GuildId, request.DiscussionChannelId);
+        room.DiscussionChannelId = request.DiscussionChannelId;
+        await db.SaveChangesAsync();
+        await messenger.NotifyChat(id, "chats");
+        return NoContent();
+    }
+
+    private async Task ValidateDiscussion(Guid? guildId, Guid? channelId)
+    {
+        if (channelId is not { } id)
+            return;
+        if (guildId is null || !await db.Chats.AnyAsync(channel =>
+            channel.Id == id && channel.GuildId == guildId && channel.Type == "channel"))
+            throw new ApiException(400, "Выберите текстовый канал из этого пространства.");
+        await access.Chat(id, Me);
+    }
+
     [HttpDelete("chats/{id:guid}")]
     public async Task<IActionResult> DeleteChat(Guid id)
     {
@@ -244,6 +300,7 @@ public sealed class MessengerController(
                         UserId = u.Id,
                         UserName = u.UserName!,
                         DisplayName = u.DisplayName,
+                        AvatarVersion = u.AvatarVersion,
                         Role = p.Role,
                         CanWrite = p.CanWrite,
                         CanSpeak = p.CanSpeak,
@@ -404,6 +461,7 @@ public sealed class MessengerController(
     [HttpPost("chats/{id:guid}/files"), RequestSizeLimit(104857600)]
     public async Task<FileInfoDto> Upload(Guid id, IFormFile file)
     {
+        await messenger.RequireTextChat(id);
         await access.Chat(id, Me, true);
         var policy = await access.Policy();
         if (file.Length == 0 || file.Length > policy.MaxUploadMb * 1024L * 1024)

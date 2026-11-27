@@ -9,6 +9,7 @@ public sealed class Profile
     public Guid Id { get; set; }
     public string UserName { get; set; } = "";
     public string DisplayName { get; set; } = "";
+    public Guid? AvatarVersion { get; set; }
     public bool IsAdmin { get; set; }
     public bool IsStudent { get; set; }
 }
@@ -19,6 +20,9 @@ public sealed class ChatInfo
     public string Name { get; set; } = "";
     public string Type { get; set; } = "group";
     public Guid? GuildId { get; set; }
+    public Guid? DiscussionChannelId { get; set; }
+    public Guid? DirectUserId { get; set; }
+    public Guid? AvatarVersion { get; set; }
     public bool Managed { get; set; }
     public bool CanManage { get; set; }
     public string LastMessagePreview { get; set; } = "";
@@ -40,6 +44,7 @@ public sealed class MemberInfo
     public string UserName { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string Role { get; set; } = "member";
+    public Guid? AvatarVersion { get; set; }
     public string[] Groups { get; set; } = [];
     public bool CanWrite { get; set; }
     public bool CanSpeak { get; set; }
@@ -61,6 +66,7 @@ public sealed class ChatMessage
     public Guid ChatId { get; set; }
     public Guid SenderId { get; set; }
     public string SenderName { get; set; } = "";
+    public Guid? AvatarVersion { get; set; }
     public string Text { get; set; } = "";
     public DateTime SentAtUtc { get; set; }
     public DateTime? EditedAtUtc { get; set; }
@@ -73,7 +79,22 @@ public sealed class CreateChat
     public string Name { get; set; } = "";
     public string Type { get; set; } = "group";
     public Guid? GuildId { get; set; }
+    public Guid? DiscussionChannelId { get; set; }
     public Guid[] UserIds { get; set; } = [];
+}
+
+public sealed class RoomDiscussionRequest
+{
+    public Guid? DiscussionChannelId { get; set; }
+}
+
+public sealed class CallMemberInfo
+{
+    public Guid UserId { get; set; }
+    public string Name { get; set; } = "";
+    public Guid? AvatarVersion { get; set; }
+    public bool Muted { get; set; }
+    public bool CanShare { get; set; }
 }
 
 public sealed class NamedRequest

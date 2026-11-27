@@ -32,6 +32,12 @@ public sealed class MessengerService(
             );
     }
 
+    public async Task RequireTextChat(Guid chatId)
+    {
+        if (await db.Chats.AnyAsync(chat => chat.Id == chatId && chat.Type == "room"))
+            throw new ApiException(400, "Для сообщений выберите текстовый канал.");
+    }
+
     public async Task<ChatMessage[]> History(
         Guid chatId,
         Guid userId,
@@ -40,6 +46,7 @@ public sealed class MessengerService(
     )
     {
         await access.Chat(chatId, userId);
+        await RequireTextChat(chatId);
         var skip = Math.Clamp(offset, 0, 100000);
         var filter = string.IsNullOrWhiteSpace(search) ? "" : search;
         var page = await db
@@ -69,6 +76,7 @@ public sealed class MessengerService(
                         ChatId = chatId,
                         SenderId = x.SenderId,
                         SenderName = u.DisplayName == "" ? u.UserName! : u.DisplayName,
+                        AvatarVersion = u.AvatarVersion,
                         Text = x.Text,
                         SentAtUtc = x.SentAt.UtcDateTime,
                         EditedAtUtc = x.EditedAtUtc,
@@ -95,6 +103,7 @@ public sealed class MessengerService(
     public async Task<Guid> Send(Guid chatId, Guid userId, SendMessageRequest r)
     {
         await access.Chat(chatId, userId, true);
+        await RequireTextChat(chatId);
         var text = r.Text.Trim();
         if (
             text.Length > 2000
@@ -152,7 +161,18 @@ public sealed class MessengerService(
                 throw;
             return existing.Id;
         }
-        await NotifyChat(chatId, "message", new { id = m.Id });
+        var chat = await db.Chats.AsNoTracking().SingleAsync(item => item.Id == chatId);
+        var author = await db.Users.AsNoTracking().SingleAsync(user => user.Id == userId);
+        var sender = string.IsNullOrWhiteSpace(author.DisplayName) ? author.UserName : author.DisplayName;
+        await NotifyChat(chatId, "message", new
+        {
+            id = m.Id,
+            senderId = userId,
+            sender,
+            chat.GuildId,
+            title = chat.Type == "direct" ? sender : chat.Name,
+            preview = text.Length == 0 ? "Вложение" : text[..Math.Min(text.Length, 150)],
+        });
         return m.Id;
     }
 

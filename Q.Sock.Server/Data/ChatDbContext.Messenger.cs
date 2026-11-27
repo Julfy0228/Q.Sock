@@ -39,6 +39,11 @@ public sealed partial class ChatDbContext
             .OnDelete(DeleteBehavior.Cascade);
         b.Entity<ChatEntity>().HasIndex(x => x.DirectKey).IsUnique();
         b.Entity<ChatEntity>()
+            .HasOne<ChatEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.DiscussionChannelId)
+            .OnDelete(DeleteBehavior.SetNull);
+        b.Entity<ChatEntity>()
             .HasOne<GuildEntity>()
             .WithMany()
             .HasForeignKey(x => x.GuildId)

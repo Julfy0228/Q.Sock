@@ -40,6 +40,8 @@ public sealed class CallService(
             throw new ApiException(403, "Подключение ограничено.");
         var chat =
             await db.Chats.FindAsync(r.ChatId) ?? throw new ApiException(404, "Чат не найден.");
+        if (chat.Type == "channel")
+            throw new ApiException(400, "Звонки доступны в голосовых комнатах и чатах.");
         var c = await db.Calls.SingleOrDefaultAsync(x =>
             x.ChatId == r.ChatId && x.Status == "live"
         );
@@ -86,6 +88,19 @@ public sealed class CallService(
 
     public async Task<object> Join(Guid callId, Guid user, string connectionId, Guid sessionId)
     {
+        await presence.Gate.WaitAsync();
+        try
+        {
+            return await JoinLocked(callId, user, connectionId, sessionId);
+        }
+        finally
+        {
+            presence.Gate.Release();
+        }
+    }
+
+    private async Task<object> JoinLocked(Guid callId, Guid user, string connectionId, Guid sessionId)
+    {
         var c = await Get(callId, user);
         var p = await access.Chat(c.ChatId, user);
         if (!p.CanConnect)
@@ -111,53 +126,26 @@ public sealed class CallService(
             db.CallParticipants.Add(cp);
         }
         await db.SaveChangesAsync();
-        await presence.Gate.WaitAsync();
-        try
+        var peers = presence.Peers.Values
+            .Where(peer => peer.CallId == callId && peer.ConnectionId != connectionId)
+            .ToArray();
+        if (peers.Length >= 12)
+            throw new ApiException(409, "В этой конфигурации поддерживается до 12 подключений к звонку.");
+        if (presence.Peers.TryGetValue(connectionId, out var old) && old.CallId != callId)
+            await LeaveLocked(connectionId);
+        presence.Peers[connectionId] = new(connectionId, user, callId, sessionId);
+        var muted = cp.Muted || !p.CanSpeak;
+        var canShare = cp.CanShare && p.CanShare;
+        presence.Policies[connectionId] = (muted, canShare);
+        await hub.Clients.Clients(peers.Select(peer => peer.ConnectionId))
+            .SendAsync("PeerJoined", new { connectionId, userId = user, callId });
+        await messenger.NotifyChat(c.ChatId, "call-presence");
+        return new
         {
-            if (
-                presence.Peers.Values.Count(x => x.CallId == callId) >= 12
-                && !presence.Peers.ContainsKey(connectionId)
-            )
-                throw new ApiException(
-                    409,
-                    "В этой конфигурации поддерживается до 12 подключений к звонку."
-                );
-            if (presence.Peers.TryGetValue(connectionId, out var old) && old.CallId != callId)
-                await Leave(connectionId);
-            var peers = presence
-                .Peers.Values.Where(x => x.CallId == callId && x.ConnectionId != connectionId)
-                .ToArray();
-            presence.Peers[connectionId] = new(connectionId, user, callId, sessionId);
-            presence.Policies[connectionId] = (cp.Muted || !p.CanSpeak, cp.CanShare && p.CanShare);
-            await hub
-                .Clients.Clients(peers.Select(x => x.ConnectionId))
-                .SendAsync(
-                    "PeerJoined",
-                    new
-                    {
-                        connectionId,
-                        userId = user,
-                        callId,
-                    }
-                );
-            return new
-            {
-                peers = peers
-                    .Select(peer => new
-                    {
-                        peer.ConnectionId,
-                        peer.UserId,
-                        peer.CallId,
-                    })
-                    .ToArray(),
-                muted = cp.Muted || !p.CanSpeak,
-                canShare = cp.CanShare && p.CanShare,
-            };
-        }
-        finally
-        {
-            presence.Gate.Release();
-        }
+            peers = peers.Select(peer => new { peer.ConnectionId, peer.UserId, peer.CallId }).ToArray(),
+            muted,
+            canShare,
+        };
     }
 
     public async Task Signal(Guid user, string sender, string target, string type, JsonElement data)
@@ -200,15 +188,66 @@ public sealed class CallService(
 
     public async Task Leave(string connectionId)
     {
+        await presence.Gate.WaitAsync();
+        try
+        {
+            await LeaveLocked(connectionId);
+        }
+        finally
+        {
+            presence.Gate.Release();
+        }
+    }
+
+    private async Task LeaveLocked(string connectionId)
+    {
         presence.Policies.TryRemove(connectionId, out _);
-        if (presence.Peers.TryRemove(connectionId, out var p))
-            await hub
-                .Clients.Clients(
-                    presence
-                        .Peers.Values.Where(x => x.CallId == p.CallId)
-                        .Select(x => x.ConnectionId)
-                )
-                .SendAsync("PeerLeft", new { connectionId, callId = p.CallId });
+        if (!presence.Peers.TryRemove(connectionId, out var peer))
+            return;
+        var others = presence.Peers.Values.Where(x => x.CallId == peer.CallId)
+            .Select(x => x.ConnectionId).ToArray();
+        if (others.Length > 0)
+        {
+            await hub.Clients.Clients(others)
+                .SendAsync("PeerLeft", new { connectionId, callId = peer.CallId });
+            var chatId = await db.Calls.Where(call => call.Id == peer.CallId)
+                .Select(call => (Guid?)call.ChatId).SingleOrDefaultAsync();
+            if (chatId is { } chat)
+                await messenger.NotifyChat(chat, "call-presence");
+            return;
+        }
+        await CloseEmptyCall(peer.CallId);
+    }
+
+    private async Task CloseEmptyCall(Guid callId)
+    {
+        var updated = await db.Calls.Where(call => call.Id == callId && call.Status == "live")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(call => call.Status, "ended"));
+        if (updated != 0)
+        {
+            var chatId = await db.Calls.Where(call => call.Id == callId).Select(call => call.ChatId).SingleAsync();
+            await messenger.NotifyChat(chatId, "call");
+        }
+    }
+
+    public async Task CloseStaleCalls()
+    {
+        await presence.Gate.WaitAsync();
+        try
+        {
+            var active = presence.Peers.Values.Select(peer => peer.CallId).Distinct().ToArray();
+            var cutoff = DateTime.UtcNow.AddMinutes(-2);
+            var stale = await db.Calls.Where(call => call.Status == "live" &&
+                call.CreatedAtUtc < cutoff && !active.Contains(call.Id) &&
+                (call.StartsAtUtc == null || call.StartsAtUtc < cutoff))
+                .Select(call => call.Id).ToArrayAsync();
+            foreach (var call in stale)
+                await CloseEmptyCall(call);
+        }
+        finally
+        {
+            presence.Gate.Release();
+        }
     }
 
     public async Task Moderate(Guid callId, Guid actor, Guid target, string action)

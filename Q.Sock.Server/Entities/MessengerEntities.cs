@@ -25,6 +25,7 @@ public sealed class ChatEntity
     public Guid OwnerId { get; set; }
     public string Name { get; set; } = "";
     public string Type { get; set; } = "group";
+    public Guid? DiscussionChannelId { get; set; }
     public string? DirectKey { get; set; }
     public bool Managed { get; set; }
 }

@@ -19,6 +19,11 @@ public sealed class CallPolicyReconciler(
             try
             {
                 await Reconcile(token);
+                if (++ticks % 15 == 0)
+                {
+                    using var scope = scopes.CreateScope();
+                    await scope.ServiceProvider.GetRequiredService<CallService>().CloseStaleCalls();
+                }
             }
             catch (Exception exception) when (!token.IsCancellationRequested)
             {
@@ -26,6 +31,8 @@ public sealed class CallPolicyReconciler(
             }
         }
     }
+
+    private int ticks;
 
     private async Task Reconcile(CancellationToken token)
     {

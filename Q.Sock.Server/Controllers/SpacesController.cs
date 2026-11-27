@@ -107,6 +107,7 @@ public sealed class SpacesController(
                         userId = u.Id,
                         u.UserName,
                         u.DisplayName,
+                        u.AvatarVersion,
                         m.Role,
                         m.GroupsJson,
                     }

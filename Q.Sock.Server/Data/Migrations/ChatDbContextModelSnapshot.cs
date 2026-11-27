@@ -300,6 +300,9 @@ namespace Q.Sock.Server.Data.Migrations
                     b.Property<string>("DirectKey")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("DiscussionChannelId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("GuildId")
                         .HasColumnType("TEXT");
 
@@ -321,6 +324,8 @@ namespace Q.Sock.Server.Data.Migrations
 
                     b.HasIndex("DirectKey")
                         .IsUnique();
+
+                    b.HasIndex("DiscussionChannelId");
 
                     b.HasIndex("GuildId");
 
@@ -618,6 +623,12 @@ namespace Q.Sock.Server.Data.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<byte[]>("AvatarData")
+                        .HasColumnType("BLOB");
+
+                    b.Property<Guid?>("AvatarVersion")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
@@ -795,6 +806,11 @@ namespace Q.Sock.Server.Data.Migrations
 
             modelBuilder.Entity("Q.Sock.Server.Entities.ChatEntity", b =>
                 {
+                    b.HasOne("Q.Sock.Server.Entities.ChatEntity", null)
+                        .WithMany()
+                        .HasForeignKey("DiscussionChannelId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Q.Sock.Server.Entities.GuildEntity", null)
                         .WithMany()
                         .HasForeignKey("GuildId")

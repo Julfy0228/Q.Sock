@@ -54,15 +54,43 @@ public sealed class CallsController(
                 member => member.UserId,
                 user => user.Id,
                 (member, user) =>
-                    new
+                    new CallMemberInfo
                     {
-                        member.UserId,
-                        name = user.DisplayName == "" ? user.UserName! : user.DisplayName,
-                        member.Muted,
-                        member.CanShare,
+                        UserId = member.UserId,
+                        AvatarVersion = user.AvatarVersion,
+                        Name = user.DisplayName == "" ? user.UserName! : user.DisplayName,
+                        Muted = member.Muted,
+                        CanShare = member.CanShare,
                     }
             )
             .ToArrayAsync();
+    }
+
+    [HttpGet("rooms/presence")]
+    public async Task<Dictionary<Guid, CallMemberInfo[]>> RoomPresence()
+    {
+        var playerIds = presence.Peers.Values.Select(peer => (peer.CallId, peer.UserId)).Distinct().ToArray();
+        if (playerIds.Length == 0)
+            return [];
+        var userId = User.UserId();
+        var callIds = playerIds.Select(peer => peer.CallId).Distinct().ToArray();
+        var rooms = await db.Calls.AsNoTracking()
+            .Where(call => callIds.Contains(call.Id) && call.Status == "live" &&
+                db.Chats.Any(chat => chat.Id == call.ChatId && chat.Type == "room") &&
+                db.ChatParticipants.Any(member => member.ChatId == call.ChatId && member.UserId == userId && member.Active))
+            .ToDictionaryAsync(call => call.Id, call => call.ChatId);
+        var ids = playerIds.Where(peer => rooms.ContainsKey(peer.CallId)).Select(peer => peer.UserId).Distinct().ToArray();
+        var users = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id) && !user.IsSuspended)
+            .ToDictionaryAsync(user => user.Id, user => new CallMemberInfo
+            {
+                UserId = user.Id,
+                Name = user.DisplayName == "" ? user.UserName! : user.DisplayName,
+                AvatarVersion = user.AvatarVersion,
+            });
+        return playerIds.Where(peer => rooms.ContainsKey(peer.CallId) && users.ContainsKey(peer.UserId))
+            .GroupBy(peer => rooms[peer.CallId])
+            .ToDictionary(room => room.Key, room => room.Select(peer => users[peer.UserId])
+                .OrderBy(member => member.Name).ToArray());
     }
 
     [HttpPost("{id:guid}/end")]

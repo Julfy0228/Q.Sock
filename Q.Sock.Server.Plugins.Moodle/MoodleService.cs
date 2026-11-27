@@ -226,6 +226,7 @@ public sealed class MoodleService(
                     OwnerId = owner,
                     Name = "Занятие · " + course.Name,
                     Type = "room",
+                    DiscussionChannelId = chat.Id,
                     Managed = true,
                 };
                 db.Guilds.Add(guild);
@@ -311,6 +312,7 @@ public sealed class MoodleService(
         await db.SaveChangesAsync();
         await integration.SaveChangesAsync();
         await transaction.CommitAsync();
+        await integration.Database.UseTransactionAsync(null);
         foreach (
             var link in await integration
                 .CourseLinks.Where(x => x.ConnectionId == c.Id)
