@@ -2,6 +2,7 @@ import { dotnet } from './_framework/dotnet.js';
 import { media, configureMedia } from './bridge.js';
 import { scanQr } from './qr.js';
 import { pluginCache, verifyPluginSignature } from './plugin-cache.js';
+import { configureClipboard, readClipboardText } from './clipboard.js';
 
 const { setModuleImports, runMain, getConfig, getAssemblyExports } = await dotnet
   .withResourceLoader((type, name, url, integrity) => {
@@ -14,6 +15,7 @@ setModuleImports('qsock', {
   media,
   scanQr,
   pluginCache,
+  readClipboardText,
   verifyPluginSignature,
   readPreference: (key) => localStorage.getItem('qsock.preference.' + key) || '',
   writePreference: (key, value) => localStorage.setItem('qsock.preference.' + key, value),
@@ -36,5 +38,8 @@ setModuleImports('qsock', {
   },
 });
 
-configureMedia((await getAssemblyExports('Q.Sock.Browser.dll')).Q.Sock.Browser.BrowserMediaExports);
+const browser = (await getAssemblyExports('Q.Sock.Browser.dll')).Q.Sock.Browser;
+configureMedia(browser.BrowserMediaExports);
+configureClipboard(browser.BrowserTextClipboard);
 await runMain(getConfig().mainAssemblyName, []);
+document.querySelector('#out > .loading')?.remove();

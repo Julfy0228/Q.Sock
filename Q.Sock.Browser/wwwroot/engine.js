@@ -1,3 +1,59 @@
+const nativeScreens = new WeakMap();
+
+function stopMedia(stream) {
+  if (!stream) return;
+  nativeScreens.get(stream)?.();
+  for (const track of stream.getTracks()) track.stop();
+}
+
+function captureAndroidScreen(signal) {
+  return new Promise((resolve, reject) => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    let stream;
+    let decoding = false;
+    let closed = false;
+    const finish = (requestStop) => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', cancel);
+      delete window.qsockAndroidProjection;
+      if (requestStop) window.prompt('qsock-screen-stop');
+      if (!stream && signal.aborted) resolve(null);
+      else if (!stream) reject(Error('Демонстрация экрана не запущена.'));
+      else if (!requestStop) stream.getVideoTracks()[0]?.dispatchEvent(new Event('ended'));
+    };
+    const cancel = () => finish(true);
+    const timeout = setTimeout(() => finish(true), 30_000);
+    window.qsockAndroidProjection = {
+      frame(base64) {
+        if (closed || decoding) return;
+        decoding = true;
+        const image = new Image();
+        image.onload = () => {
+          decoding = false;
+          if (closed) return;
+          if (canvas.width !== image.width) canvas.width = image.width;
+          if (canvas.height !== image.height) canvas.height = image.height;
+          context.drawImage(image, 0, 0);
+          if (stream) return;
+          stream = canvas.captureStream(8);
+          nativeScreens.set(stream, () => finish(true));
+          clearTimeout(timeout);
+          resolve(stream);
+        };
+        image.onerror = () => { decoding = false; };
+        image.src = 'data:image/jpeg;base64,' + base64;
+      },
+      ended: () => finish(false),
+      failed: () => finish(false),
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    if (!context || !canvas.captureStream || window.prompt('qsock-screen-start') !== 'ok') finish(false);
+  });
+}
+
 export class VoiceSession {
   constructor(hub, changed, notice, devices = navigator.mediaDevices) {
     this.hub = hub;
@@ -31,14 +87,14 @@ export class VoiceSession {
       this.mutedByModerator = info.muted;
       this.canShare = info.canShare;
       for (const t of this.local.getAudioTracks()) t.enabled = !info.muted;
-      for (const p of info.peers) this.peer(p.connectionId, p.userId);
+      for (const p of info.peers) this.peer(p.connectionId, p.userId, true);
       this.update();
     } catch (e) {
       await this.leave();
       throw e;
     }
   }
-  peer(id, userId) {
+  peer(id, userId, initiate = false) {
     if (this.peers.has(id)) return this.peers.get(id);
     const pc = new RTCPeerConnection(this.ice);
     const item = {
@@ -53,18 +109,12 @@ export class VoiceSession {
       pendingCandidates: [],
     };
     this.peers.set(id, item);
-    item.senders = [
-      pc.addTransceiver('audio', { direction: 'sendrecv' }).sender,
-      pc.addTransceiver('video', { direction: 'sendrecv' }).sender,
-      pc.addTransceiver('video', { direction: 'sendrecv' }).sender,
-      pc.addTransceiver('audio', { direction: 'sendrecv' }).sender,
-    ];
-    Promise.all([
-      this.replaceTrack(item, 0, this.local.getAudioTracks()[0] || null),
-      this.replaceTrack(item, 1, this.local.getVideoTracks()[0] || null),
-      this.replaceTrack(item, 2, this.screen?.getVideoTracks()[0] || null),
-      this.replaceTrack(item, 3, this.screen?.getAudioTracks()[0] || null),
-    ]).catch((e) => this.notice(e.message));
+    if (initiate) {
+      for (const kind of ['audio', 'video', 'video', 'audio']) {
+        pc.addTransceiver(kind, { direction: 'sendrecv' });
+      }
+      this.attachMedia(item).catch((e) => this.notice(e.message));
+    }
     pc.onicecandidate = ({ candidate }) =>
       candidate &&
       this.hub
@@ -114,6 +164,10 @@ export class VoiceSession {
       }
       for (const candidate of p.pendingCandidates.splice(0)) await pc.addIceCandidate(candidate);
       if (data.type === 'offer') {
+        for (const transceiver of pc.getTransceivers()) {
+          if (transceiver.direction !== 'stopped') transceiver.direction = 'sendrecv';
+        }
+        await this.attachMedia(p);
         await pc.setLocalDescription();
         await this.hub.invoke('Signal', from, 'description', pc.localDescription.toJSON());
       }
@@ -125,11 +179,21 @@ export class VoiceSession {
   }
   async replaceTrack(peer, slot, track) {
     if (peer.pc.signalingState === 'closed') return;
+    const sender = peer.pc.getTransceivers()[slot]?.sender;
+    if (!sender || sender.track === track) return;
     try {
-      await peer.senders[slot].replaceTrack(track);
+      await sender.replaceTrack(track);
     } catch (error) {
       if (peer.pc.signalingState !== 'closed') throw error;
     }
+  }
+  async attachMedia(peer) {
+    await Promise.all([
+      this.replaceTrack(peer, 0, this.local.getAudioTracks()[0] || null),
+      this.replaceTrack(peer, 1, this.local.getVideoTracks()[0] || null),
+      this.replaceTrack(peer, 2, this.screen?.getVideoTracks()[0] || null),
+      this.replaceTrack(peer, 3, this.screen?.getAudioTracks()[0] || null),
+    ]);
   }
   async capture(kind, request) {
     if (this.pendingCapture.has(kind)) return null;
@@ -137,13 +201,14 @@ export class VoiceSession {
     const version = this.captureVersion;
     try {
       const stream = await request();
+      if (!stream) return null;
       if (
         version !== this.captureVersion ||
         !this.call ||
         (kind === 'mic' && this.mutedByModerator) ||
         (kind === 'screen' && !this.canShare)
       ) {
-        for (const track of stream.getTracks()) track.stop();
+        stopMedia(stream);
         return null;
       }
       return stream;
@@ -190,22 +255,39 @@ export class VoiceSession {
       await this.stopShare();
       return;
     }
-    if (!this.devices.getDisplayMedia)
+    if (!window.qsockAndroidCall && !this.devices?.getDisplayMedia)
       throw Error('Этот браузер не поддерживает захват экрана.');
-    this.screen = await this.capture('screen', () => this.devices.getDisplayMedia({ video: true, audio: true }));
-    if (!this.screen) return;
+    if (this.pendingCapture.has('screen')) return;
+    const capture = new AbortController();
+    this.screenCapture = capture;
+    const stream = await this.capture('screen', () => window.qsockAndroidCall ? captureAndroidScreen(capture.signal) : this.devices.getDisplayMedia({
+      video: {
+        width: { ideal: 1920, max: 1920 },
+        height: { ideal: 1080, max: 1080 },
+        frameRate: { ideal: 15, max: 30 },
+      },
+      audio: true,
+    })).finally(() => {
+      if (this.screenCapture === capture) this.screenCapture = null;
+    });
+    if (!stream) return;
+    this.screen = stream;
     const track = this.screen.getVideoTracks()[0];
     track.onended = () => this.stopShare().catch((e) => this.notice(e.message));
-    for (const peer of this.peers.values()) {
-      await this.replaceTrack(peer, 2, track);
-      await this.replaceTrack(peer, 3, this.screen?.getAudioTracks()[0] || null);
+    try {
+      for (const peer of this.peers.values()) await this.attachMedia(peer);
+    } catch (error) {
+      await this.stopShare();
+      throw error;
     }
     this.update();
   }
   async stopShare() {
+    this.screenCapture?.abort();
     if (!this.screen) return;
-    for (const t of this.screen.getTracks()) t.stop();
+    const stream = this.screen;
     this.screen = null;
+    stopMedia(stream);
     for (const peer of this.peers.values()) {
       await this.replaceTrack(peer, 2, null);
       await this.replaceTrack(peer, 3, null);
@@ -253,15 +335,16 @@ export class VoiceSession {
   }
   async leave() {
     this.captureVersion++;
+    this.screenCapture?.abort();
     const had = this.call;
     this.call = null;
-    if (had) await this.hub.invoke('LeaveCall').catch(() => {});
+    stopMedia(this.local);
+    stopMedia(this.screen);
     for (const id of [...this.peers.keys()]) this.drop(id);
-    for (const t of this.local.getTracks()) t.stop();
-    for (const t of this.screen?.getTracks() || []) t.stop();
     this.local = new MediaStream();
     this.screen = null;
     this.update();
+    if (had) await this.hub.invoke('LeaveCall').catch(() => {});
   }
   async dispose() {
     await this.leave();

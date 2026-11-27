@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
+using Q.Sock.Plugins.Moodle;
 using Q.Sock.UI;
 
 namespace Q.Sock.Browser;
@@ -11,6 +12,7 @@ public sealed class BrowserApplication : Application
     {
         Styles.Add(new FluentTheme());
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+        BrowserTextClipboard.Attach();
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -21,11 +23,9 @@ public sealed class BrowserApplication : Application
                 BrowserStorage.Origin(),
                 BrowserStorage.ConsumeLaunchCode(),
                 new BrowserCallPlatform(),
-                null,
+                [new MoodleClientPlugin()],
                 new BrowserPreferences(),
-                new BrowserQrScanner(),
-                pluginCache: new BrowserPluginCache(),
-                pluginSignatures: new BrowserPluginSignatureVerifier()
+                new BrowserQrScanner()
             );
         base.OnFrameworkInitializationCompleted();
     }

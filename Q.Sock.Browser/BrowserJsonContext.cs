@@ -22,6 +22,9 @@ internal sealed class BrowserMediaJoin
     public required JsonElement Ice { get; init; }
     public required string ConnectionId { get; init; }
     public required Dictionary<string, string> AvatarColors { get; init; }
+    public required Dictionary<string, string> AvatarVersions { get; init; }
+    public required string LocalUserId { get; init; }
     public required string LocalAvatarColor { get; init; }
+    public required string LocalInitial { get; init; }
     public required Dictionary<string, string> Names { get; init; }
 }

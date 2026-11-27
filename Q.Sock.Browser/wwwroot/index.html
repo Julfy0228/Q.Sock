@@ -4,11 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Q.Sock — Avalonia</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <style>
       html, body, #out { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #171a22; }
       .loading { display: grid; place-items: center; height: 100%; color: #eceef5; font: 16px system-ui; }
       .call-media {
         display: grid;
+        container-type: size;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
         grid-auto-rows: max-content;
         gap: 16px;
@@ -26,22 +28,88 @@
         position: relative;
         display: flex;
         min-height: 160px;
+        aspect-ratio: 16 / 10;
         align-items: center;
         justify-content: center;
         overflow: hidden;
         border-radius: 12px;
         background: var(--call-panel, #2b2d31);
       }
-      .call-tile-label {
+      .call-tile:not(.has-screen) { background: var(--participant-color, #405873); }
+      .call-media.single-participant { grid-auto-rows: minmax(0, 1fr); }
+      .call-media.single-participant .call-tile { min-height: 0; aspect-ratio: auto; }
+      .call-media.single-participant .call-expand { display: none; }
+      .call-media:not(.single-participant) .call-tile.expanded {
+        grid-column: 1 / -1;
+        order: -1;
+        height: min(56.25cqw, 86cqh);
+        aspect-ratio: auto;
+      }
+      .call-avatar {
+        display: grid;
+        place-items: center;
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        background: #0005;
+        color: white;
+        font: 600 24px Inter, system-ui;
+      }
+      .call-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+      .call-tile video {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: var(--call-panel, #2b2d31);
+      }
+      .call-tile.has-screen .call-camera {
+        inset: 10px 10px auto auto;
+        width: 24%;
+        max-width: 156px;
+        height: auto;
+        aspect-ratio: 4 / 3;
+        border-radius: 6px;
+        object-fit: cover;
+      }
+      .call-tile-label, .call-expand {
         position: absolute;
         bottom: 10px;
-        left: 12px;
         padding: 6px 10px;
         border-radius: 6px;
-        background: var(--call-background, #313338);
-        color: var(--call-text, #f2f3f5);
+        background: #171a22db;
+        color: #f2f3f5;
         font: 12px Inter, system-ui;
       }
+      .call-tile-label { left: 10px; max-width: 47%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .call-expand { right: 10px; border: 1px solid #ffffff48; cursor: pointer; }
+      .call-expand:hover { background: #171a22; }
+      .call-tile [hidden] { display: none; }
+      .clipboard-dialog {
+        background: #313338;
+        color: #f2f3f5;
+        border: 1px solid #494b51;
+        border-radius: 12px;
+        width: min(360px, calc(100% - 52px));
+        padding: 14px;
+        font: 14px Inter, system-ui;
+      }
+      .clipboard-dialog::backdrop { background: #171a22b5; }
+      .clipboard-dialog input, .clipboard-dialog textarea {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 6px;
+        border: 1px solid #606268;
+        background: #27292d;
+        color: inherit;
+        font: inherit;
+      }
+      .clipboard-dialog form div { display: flex; justify-content: flex-end; gap: 8px; }
+      .clipboard-dialog button { padding: 8px 12px; border: 0; border-radius: 6px; color: inherit; background: #404249; }
     </style>
   </head>
   <body>

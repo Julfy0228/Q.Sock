@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices.JavaScript;
 using System.Text.Json;
 using Avalonia.Browser;
@@ -77,7 +78,13 @@ internal sealed class BrowserCallSession : ICallSession
                     member => member.UserId.ToString(),
                     member => Q.Sock.Core.AvatarColors.For(member.UserId, AvatarKind.User)
                 ),
+                AvatarVersions = members.Where(member => member.AvatarVersion.HasValue)
+                    .ToDictionary(member => member.UserId.ToString(), member => member.AvatarVersion!.Value.ToString()),
+                LocalUserId = profile.Id.ToString(),
                 LocalAvatarColor = Q.Sock.Core.AvatarColors.For(profile.Id, AvatarKind.User),
+                LocalInitial = StringInfo.GetNextTextElement(
+                    string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.UserName : profile.DisplayName.Trim()
+                ).ToUpperInvariant(),
                 Ice = ice,
                 ConnectionId = client.Connection!.ConnectionId!,
                 Names = members.ToDictionary(
@@ -121,6 +128,22 @@ internal sealed class BrowserCallSession : ICallSession
         );
 
     internal void Notice(string message) => notice(message);
+
+    internal async Task<string> GetAvatar(string id, string version)
+    {
+        if (!Guid.TryParse(id, out var user) || !Guid.TryParse(version, out var revision))
+            return "";
+        try
+        {
+            return "data:image/png;base64," + Convert.ToBase64String(
+                await client.Download($"api/avatars/{user}/{revision}")
+            );
+        }
+        catch (HttpRequestException)
+        {
+            return "";
+        }
+    }
 
     internal async Task<string> Invoke(string method, string arguments)
     {
@@ -202,6 +225,10 @@ public static partial class BrowserMediaExports
     [JSExport]
     public static Task<string> Invoke(string id, string method, string arguments) =>
         Sessions[id].Invoke(method, arguments);
+
+    [JSExport]
+    public static Task<string> GetAvatar(string sessionId, string id, string version) =>
+        Sessions.TryGetValue(sessionId, out var session) ? session.GetAvatar(id, version) : Task.FromResult("");
 
     [JSExport]
     public static void Update(string id, string state)

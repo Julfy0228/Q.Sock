@@ -3,67 +3,176 @@ import { VoiceSession } from './engine.js';
 const sessions = new Map();
 let managed;
 
+window.addEventListener('pagehide', () => {
+  for (const session of sessions.values()) session.engine.leave().catch(() => {});
+});
+
 export function configureMedia(exports) {
   managed = exports;
 }
 
-function render(session, state) {
-  const streams = [];
-  if (state.call) {
-    streams.push({ id: 'local', name: 'Вы', color: session.localAvatarColor, stream: state.local, muted: true });
-    if (state.screen) streams.push({ id: 'screen', screen: true, name: 'Ваш экран', stream: state.screen, muted: true });
-    for (const peer of state.peers) {
-      const name = session.names[peer.userId] || 'Участник';
-      streams.push({ id: peer.id, name, color: session.avatarColors[peer.userId], stream: peer.stream, muted: false });
-      if (peer.screen.getVideoTracks().some((track) => track.readyState === 'live' && !track.muted)) {
-        streams.push({ id: peer.id + '-screen', screen: true, name: name + ' · экран', stream: peer.screen, muted: false });
+function playAudio(session, audio) {
+  audio.play().catch((error) => {
+    if (error.name === 'NotAllowedError' && audio.isConnected && audio.srcObject) {
+      session.blockedAudio.add(audio);
+      return;
+    }
+    if (error.name !== 'AbortError' && audio.isConnected) managed.Notice(session.id, error.message);
+  });
+}
+
+function hasTrack(stream, kind) {
+  return stream?.getTracks().some(track => track.kind === kind && track.readyState === 'live' && !track.muted) ?? false;
+}
+
+function updateVideo(video, stream) {
+  const playable = hasTrack(stream, 'video') ? stream : null;
+  video.hidden = !playable;
+  if (video.srcObject === playable) return;
+  video.srcObject = playable;
+  if (playable) video.play().catch(() => {});
+}
+
+function updateAudio(session, audio, stream) {
+  if (!audio) return;
+  const playable = hasTrack(stream, 'audio') ? stream : null;
+  if (audio.srcObject !== playable) {
+    session.blockedAudio.delete(audio);
+    audio.srcObject = playable;
+  }
+  if (playable && audio.paused && !session.blockedAudio.has(audio)) playAudio(session, audio);
+}
+
+function createVideo(className) {
+  const video = document.createElement('video');
+  video.className = className;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.muted = true;
+  return video;
+}
+
+function updateAvatar(session, tile, item) {
+  if (tile.version === item.version && tile.initial === item.initial) return;
+  tile.version = item.version;
+  tile.initial = item.initial;
+  tile.avatar.textContent = item.initial;
+  tile.element.style.setProperty('--participant-color', item.color || '#405873');
+  if (!item.version) return;
+  managed.GetAvatar(session.id, item.userId, item.version).then(source => {
+    if (!source || tile.version !== item.version) return;
+    const image = new Image();
+    image.alt = '';
+    image.onload = () => {
+      if (tile.version !== item.version || !tile.element.isConnected) return;
+      tile.avatar.replaceChildren(image);
+      const sample = document.createElement('canvas');
+      sample.width = sample.height = 8;
+      const ctx = sample.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(image, 0, 0, 8, 8);
+      const bytes = ctx.getImageData(0, 0, 8, 8).data;
+      const sum = [0, 0, 0];
+      let opacity = 0;
+      for (let i = 0; i < bytes.length; i += 4) {
+        const alpha = bytes[i + 3] / 255;
+        opacity += alpha;
+        for (let c = 0; c < 3; c++) sum[c] += bytes[i + c] * alpha;
       }
+      if (opacity > 0) {
+        const channels = sum.map(value => Math.round(value / opacity));
+        tile.element.style.setProperty('--participant-color', 'rgb(' + channels.join(',') + ')');
+      }
+    };
+    image.src = source;
+  }).catch(() => {});
+}
+
+function setExpanded(session, id) {
+  session.expanded = id;
+  for (const [tileId, tile] of session.tiles) {
+    const expanded = tileId === id;
+    tile.element.classList.toggle('expanded', expanded);
+    tile.expand.textContent = expanded ? 'Свернуть' : 'Развернуть';
+    tile.expand.setAttribute('aria-expanded', String(expanded));
+  }
+}
+
+function createTile(session, item) {
+  const element = document.createElement('section');
+  element.className = 'call-tile';
+  const avatar = document.createElement('div');
+  avatar.className = 'call-avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+  const camera = createVideo('call-camera');
+  const screen = createVideo('call-screen');
+  const label = document.createElement('span');
+  label.className = 'call-tile-label';
+  const expand = document.createElement('button');
+  expand.type = 'button';
+  expand.className = 'call-expand';
+  expand.addEventListener('pointerdown', event => event.stopPropagation());
+  expand.addEventListener('keydown', event => event.stopPropagation());
+  expand.addEventListener('click', () => {
+    setExpanded(session, session.expanded === item.id ? null : item.id);
+    expand.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  element.append(avatar, screen, camera, label, expand);
+
+  const microphone = item.muted ? null : document.createElement('audio');
+  const screenAudio = item.muted ? null : document.createElement('audio');
+  if (microphone && screenAudio) element.append(microphone, screenAudio);
+  session.grid.append(element);
+  const tile = { element, avatar, camera, screen, label, expand, microphone, screenAudio };
+  session.tiles.set(item.id, tile);
+  return tile;
+}
+
+function render(session, state) {
+  const participants = [];
+  if (state.call) {
+    participants.push({
+      id: 'local', userId: session.localUserId, name: 'Вы', initial: session.localInitial, color: session.localAvatarColor,
+      stream: state.local, screen: state.screen, muted: true,
+    });
+    for (const peer of state.peers) {
+      participants.push({
+        id: peer.id, userId: peer.userId, name: session.names[peer.userId] || 'Участник', color: session.avatarColors[peer.userId],
+        stream: peer.stream, screen: peer.screen, muted: false,
+      });
     }
   }
-  const active = new Set(streams.map((item) => item.id));
+  session.grid.classList.toggle('single-participant', participants.length === 1);
+  const active = new Set(participants.map(item => item.id));
   for (const [id, tile] of session.tiles) {
     if (active.has(id)) continue;
-    tile.video.srcObject = null;
+    for (const medium of [tile.camera, tile.screen, tile.microphone, tile.screenAudio]) {
+      if (!medium) continue;
+      session.blockedAudio.delete(medium);
+      medium.srcObject = null;
+    }
     tile.element.remove();
     session.tiles.delete(id);
   }
-  for (const item of streams) {
-    let tile = session.tiles.get(item.id);
-    if (!tile) {
-      const element = document.createElement('section');
-      element.className = 'call-tile';
-      const video = document.createElement('video');
-      video.autoplay = true;
-      video.playsInline = true;
-      video.controls = false;
-      video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
-      const label = document.createElement('span');
-      label.className = 'call-tile-label';
-      const avatar = document.createElement('div');
-      avatar.style.cssText = 'width:64px;height:64px;border-radius:50%;background:#007acc;color:white;display:grid;place-items:center;font:600 24px Inter,system-ui;';
-      element.append(avatar, video, label);
-      session.grid.append(element);
-      tile = { element, video, label, avatar };
-      session.tiles.set(item.id, tile);
-    }
+
+  for (const item of participants) {
+    const tile = session.tiles.get(item.id) ?? createTile(session, item);
+    const hasCamera = hasTrack(item.stream, 'video');
+    const hasScreen = hasTrack(item.screen, 'video');
+    tile.element.classList.toggle('has-screen', hasScreen);
     tile.label.textContent = item.name;
-    tile.avatar.style.backgroundColor = item.color || '#405873';
-    tile.avatar.textContent = Array.from(item.name)[0] || '?';
-    tile.element.style.gridColumn = item.screen ? '1 / -1' : '';
-    tile.element.style.aspectRatio = item.screen ? '16/9' : '16/10';
-    tile.element.style.order = item.screen ? '-1' : '0';
-    tile.video.muted = item.muted;
-    const hasMedia = item.stream.getTracks().some((track) => track.readyState === 'live');
-    const hasVideo = item.stream.getVideoTracks().some((track) => track.readyState === 'live' && !track.muted);
-    tile.video.style.visibility = hasVideo ? 'visible' : 'hidden';
-    tile.avatar.style.visibility = hasVideo ? 'hidden' : 'visible';
-    if (!hasMedia) {
-      tile.video.srcObject = null;
-    } else if (tile.video.srcObject !== item.stream) {
-      tile.video.srcObject = item.stream;
-      tile.video.play().catch(() => {});
-    }
+    const initial = item.initial || Array.from(item.name)[0]?.toUpperCase() || '?';
+    updateAvatar(session, tile, { ...item, initial, version: session.avatarVersions[item.userId] });
+    tile.avatar.hidden = hasCamera || hasScreen;
+    tile.expand.hidden = !hasScreen;
+    updateVideo(tile.camera, item.stream);
+    updateVideo(tile.screen, item.screen);
+    updateAudio(session, tile.microphone, item.stream);
+    updateAudio(session, tile.screenAudio, hasScreen ? item.screen : null);
   }
+
+  const expanded = session.tiles.get(session.expanded);
+  setExpanded(session, expanded && !expanded.expand.hidden ? session.expanded : null);
   managed.Update(session.id, JSON.stringify({
     connected: !!state.call,
     microphone: state.mic,
@@ -86,7 +195,15 @@ export const media = {
       on: (name, callback) => events.set(name, callback),
       off: (name) => events.delete(name),
     };
-    const session = { id, grid, hub, events, names: {}, tiles: new Map() };
+    const session = { id, grid, hub, events, names: {}, tiles: new Map(), blockedAudio: new Set() };
+    session.gestures = new AbortController();
+    const resumeAudio = () => {
+      for (const audio of session.blockedAudio) playAudio(session, audio);
+      session.blockedAudio.clear();
+    };
+    for (const event of ['click', 'keydown']) {
+      document.addEventListener(event, resumeAudio, { capture: true, signal: session.gestures.signal });
+    }
     session.engine = new VoiceSession(hub, (state) => render(session, state), (message) => managed.Notice(id, message));
     sessions.set(id, session);
     return host;
@@ -108,7 +225,10 @@ export const media = {
     if (command === 'join') {
       session.hub.connectionId = data.connectionId;
       session.names = data.names;
+      session.localInitial = data.localInitial;
       session.avatarColors = data.avatarColors;
+      session.avatarVersions = data.avatarVersions;
+      session.localUserId = data.localUserId;
       session.localAvatarColor = data.localAvatarColor;
       await session.engine.join(data.call, data.ice);
     } else if (command === 'mic') await session.engine.mic();
@@ -119,6 +239,7 @@ export const media = {
       try {
         await session.engine.dispose();
       } finally {
+        session.gestures.abort();
         sessions.delete(id);
       }
     } else throw Error('Неизвестная команда медиамоста.');
