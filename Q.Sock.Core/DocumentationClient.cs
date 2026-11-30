@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -87,10 +88,12 @@ public sealed class DocumentationClient(
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             return new(bytes, false);
         }
-        catch (Exception error)
-            when (error is HttpRequestException or OperationCanceledException
-                && !cancellationToken.IsCancellationRequested
-            )
+        catch (WebException error) when (error.Status == WebExceptionStatus.RequestCanceled && cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(error.Message, error, cancellationToken);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or WebException &&
+            !cancellationToken.IsCancellationRequested)
         {
             var cached = await preferences.Read(key);
             if (cached is null)

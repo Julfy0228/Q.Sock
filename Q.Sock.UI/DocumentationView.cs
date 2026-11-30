@@ -34,6 +34,7 @@ public sealed class DocumentationView : UserControl, IDisposable
     private DocumentationMarkdown? article;
     private Uri? current;
     private bool selecting;
+    private bool disposed;
 
     public DocumentationView(
         IClientPreferences preferences,
@@ -104,15 +105,15 @@ public sealed class DocumentationView : UserControl, IDisposable
 
     public async Task Navigate(string target)
     {
+        if (disposed)
+            return;
         try
         {
             var address = new Uri(current ?? client.Origin, target);
             if (client.IsInternal(address))
                 await Open(address);
-            else if (address.Scheme is "https" or "http")
-                await Avalonia
-                    .Controls.TopLevel.GetTopLevel(this)!
-                    .Launcher.LaunchUriAsync(address);
+            else if (address.Scheme is "https" or "http" && TopLevel.GetTopLevel(this) is { } top)
+                await top.Launcher.LaunchUriAsync(address);
         }
         catch (Exception error) when (error is ArgumentException or HttpRequestException)
         {
@@ -129,6 +130,8 @@ public sealed class DocumentationView : UserControl, IDisposable
 
     private async Task Open(Uri address, bool remember = true)
     {
+        if (disposed)
+            return;
         if (!address.AbsolutePath.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
             status.Text = "Эта ссылка не ведёт на статью руководства.";
@@ -188,8 +191,13 @@ public sealed class DocumentationView : UserControl, IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+            return;
+        disposed = true;
         request?.Cancel();
+        request?.Dispose();
         lifetime.Cancel();
+        scroll.Content = null;
         article?.Dispose();
     }
 }

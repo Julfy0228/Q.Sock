@@ -57,7 +57,20 @@ internal static class DocumentationChecks
             throw new InvalidOperationException("Отмена загрузки проигнорирована.");
         }
         catch (OperationCanceledException) { }
+
         transport.Offline = false;
+        using var androidCancel = new CancellationTokenSource();
+        transport.CancelOnSend = androidCancel;
+        try
+        {
+            await client.Read(current, androidCancel.Token);
+            throw new InvalidOperationException("Android WebException должна стать отменой, даже при наличии кэша.");
+        }
+        catch (OperationCanceledException error) when (error.CancellationToken == androidCancel.Token) { }
+        transport.CancelOnSend = null;
+        transport.NativeNetworkError = true;
+        Check((await client.Read(current)).FromCache, "При сетевой ошибке Android справка должна взять кэш.");
+        transport.NativeNetworkError = false;
         transport.Content =
             "{\"version\":1,\"home\":\"overview.md\",\"pages\":[{\"path\":\"guide/chats.md\",\"title\":\"Чаты\"}]}";
         var index = await client.LoadIndex();
@@ -96,6 +109,8 @@ internal static class DocumentationChecks
     private sealed class Transport : HttpMessageHandler
     {
         public bool Offline { get; set; }
+        public CancellationTokenSource? CancelOnSend { get; set; }
+        public bool NativeNetworkError { get; set; }
         public string Content { get; set; } = "";
 
         protected override Task<HttpResponseMessage> SendAsync(
@@ -104,6 +119,13 @@ internal static class DocumentationChecks
         )
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (CancelOnSend is { } source)
+            {
+                source.Cancel();
+                throw new WebException("Canceled", WebExceptionStatus.RequestCanceled);
+            }
+            if (NativeNetworkError)
+                throw new WebException("Offline", WebExceptionStatus.ConnectFailure);
             if (Offline)
                 throw new HttpRequestException("Нет сети");
             return Task.FromResult(
