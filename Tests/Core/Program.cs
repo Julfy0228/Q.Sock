@@ -11,6 +11,13 @@ internal static class Program
     {
         await DocumentationChecks.Run();
         await MessengerClientChecks.Run();
+        Check(MessengerClient.ReconnectDelay(7, new HttpRequestException(), true) == TimeSpan.FromSeconds(30),
+            "Длительный сетевой обрыв не должен останавливать переподключение.");
+        Check(MessengerClient.ReconnectDelay(2, new InvalidOperationException("Ошибка подключения",
+            new HttpRequestException("Сеанс завершён", null, System.Net.HttpStatusCode.Unauthorized)), true) is null,
+            "При отклонённой авторизации переподключение должно остановиться.");
+        Check(MessengerClient.ReconnectDelay(0, null, false) is null,
+            "После выхода переподключение должно остановиться.");
 
         Check(
             AvatarColors.Palette.Count == 32 && AvatarColors.Palette.Distinct().Count() == 32,

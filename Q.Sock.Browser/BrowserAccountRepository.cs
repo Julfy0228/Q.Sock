@@ -37,6 +37,7 @@ public sealed class BrowserAccountRepository : IAccountRepository
             {
                 ServerUrl = record.ServerUrl,
                 UserName = record.UserName,
+                Portrait = record.Portrait,
                 SessionId = record.SessionId,
                 ExpiresAtUtc = record.ExpiresAtUtc,
                 AccessToken = record.AccessToken,
@@ -54,6 +55,7 @@ public sealed class BrowserAccountRepository : IAccountRepository
             {
                 ServerUrl = account.ServerUrl,
                 UserName = account.UserName,
+                Portrait = account.Portrait,
                 SessionId = account.SessionId,
                 ExpiresAtUtc = account.ExpiresAtUtc,
                 AccessToken = account.AccessToken,
@@ -73,6 +75,7 @@ internal sealed class BrowserAccount
 {
     public string ServerUrl { get; set; } = "";
     public string UserName { get; set; } = "";
+    public SavedAccountPortrait? Portrait { get; set; }
     public Guid SessionId { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
     public string AccessToken { get; set; } = "";

@@ -34,6 +34,7 @@ public sealed class AndroidAccountRepository(string directory) : IAccountReposit
                 {
                     ServerUrl = record.Server,
                     UserName = record.UserName,
+                    Portrait = record.Portrait,
                     AccessToken = record.Auth.AccessToken,
                     RefreshToken = record.Auth.RefreshToken,
                     SessionId = record.Auth.SessionId,
@@ -57,6 +58,7 @@ public sealed class AndroidAccountRepository(string directory) : IAccountReposit
                 {
                     Server = account.ServerUrl,
                     UserName = account.UserName,
+                    Portrait = account.Portrait,
                     Auth = new AuthResponse
                     {
                         AccessToken = account.AccessToken,
@@ -121,6 +123,7 @@ public sealed class AndroidAccountRepository(string directory) : IAccountReposit
     {
         public string Server { get; set; } = "";
         public string UserName { get; set; } = "";
+        public SavedAccountPortrait? Portrait { get; set; }
         public AuthResponse Auth { get; set; } = new();
     }
 }

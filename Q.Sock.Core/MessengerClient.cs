@@ -17,7 +17,9 @@ public sealed class MessengerClient : IAsyncDisposable
     public event Action<AuthResponse>? SessionChanged;
     public event Action<JsonElement>? Changed;
     public event Action<JsonElement>? IncomingCall;
+    public event Action<Guid>? IncomingCallAnswered;
     public event Action? SessionRevoked;
+    public event Action? Reconnected;
 
     public MessengerClient(string server, HttpMessageHandler? handler = null)
     {
@@ -249,10 +251,16 @@ public sealed class MessengerClient : IAsyncDisposable
                         return Session!.AccessToken;
                     }
             )
-            .WithAutomaticReconnect()
+            .WithAutomaticReconnect(new SessionRetryPolicy(this))
             .Build();
+        Connection.Reconnected += _ =>
+        {
+            Reconnected?.Invoke();
+            return Task.CompletedTask;
+        };
         Connection.On<JsonElement>("Changed", x => Changed?.Invoke(x));
         Connection.On<JsonElement>("IncomingCall", x => IncomingCall?.Invoke(x));
+        Connection.On<Guid>("IncomingCallAnswered", id => IncomingCallAnswered?.Invoke(id));
         Connection.On(
             "SessionRevoked",
             () =>
@@ -297,6 +305,22 @@ public sealed class MessengerClient : IAsyncDisposable
         }
         catch (JsonException) { }
         throw new HttpRequestException(text.Length > 500 ? text[..500] : text, null, r.StatusCode);
+    }
+
+    internal static TimeSpan? ReconnectDelay(long retries, Exception? failure, bool hasSession)
+    {
+        if (!hasSession)
+            return null;
+        for (var error = failure; error is not null; error = error.InnerException)
+            if (error is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                return null;
+        return TimeSpan.FromSeconds(retries switch { <= 0 => 0, 1 => 2, 2 => 10, _ => 30 });
+    }
+
+    private sealed class SessionRetryPolicy(MessengerClient owner) : IRetryPolicy
+    {
+        public TimeSpan? NextRetryDelay(RetryContext context) =>
+            ReconnectDelay(context.PreviousRetryCount, context.RetryReason, owner.Session is not null);
     }
 
     public async ValueTask DisposeAsync()

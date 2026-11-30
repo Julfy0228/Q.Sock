@@ -9,10 +9,13 @@ public interface IAccountRepository
     Task<string> GetOrCreateDeviceIdAsync();
 }
 
+public sealed record SavedAccountPortrait(Guid UserId, Guid? Version, string Name, byte[]? Thumbnail);
+
 public sealed class SavedAccount
 {
     public string ServerUrl { get; set; } = "http://localhost:5000/";
     public string UserName { get; set; } = "";
+    public SavedAccountPortrait? Portrait { get; set; }
     public string CredentialId { get; set; } = "";
     public Guid SessionId { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
