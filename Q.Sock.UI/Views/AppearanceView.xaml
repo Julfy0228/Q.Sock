@@ -7,7 +7,6 @@
     x:CompileBindings="True"
     Design.Width="560"
     Design.Height="850"
-    Background="{DynamicResource background}"
 >
     <UserControl.Styles>
         <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
@@ -38,15 +37,15 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ThemeColorItem">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding Label}" />
-                        <ColorPicker AutomationProperties.Name="{Binding Label}"
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                        <ColorPicker Grid.Column="1" AutomationProperties.Name="{Binding Label}"
                                      Color="{Binding SelectedColor, Mode=TwoWay}" IsAlphaEnabled="False" />
-                    </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Button Content="Применить" Command="{Binding ApplyCommand}" />
-        <Button Content="Сбросить тему" Command="{Binding ResetCommand}" />
+        <Button Content="Сбросить тему" Classes="danger" Command="{Binding ResetCommand}" />
     </StackPanel>
 </UserControl>
