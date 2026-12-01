@@ -107,6 +107,8 @@ export class VoiceSession {
       settingRemoteAnswer: false,
       ignoreOffer: false,
       pendingCandidates: [],
+      retryTimer: null,
+      restartedIce: false,
     };
     this.peers.set(id, item);
     if (initiate) {
@@ -133,6 +135,22 @@ export class VoiceSession {
       this.update();
     };
     pc.onconnectionstatechange = () => this.update();
+    pc.oniceconnectionstatechange = () => {
+      clearTimeout(item.retryTimer);
+      const state = pc.iceConnectionState;
+      if (state === 'connected' || state === 'completed') item.restartedIce = false;
+      if (state !== 'failed' && state !== 'disconnected') return;
+      item.retryTimer = setTimeout(() => {
+        if (this.peers.get(id) !== item) return;
+        // Only the original offerer restarts ICE, so both clients never restart at once.
+        if (initiate && !item.restartedIce && typeof pc.restartIce === 'function') {
+          item.restartedIce = true;
+          pc.restartIce();
+        } else if (pc.iceConnectionState === 'failed') {
+          this.notice('Медиа не удалось передать. Проверьте доступность TURN-сервера.');
+        }
+      }, state === 'failed' ? 0 : 5000);
+    };
     pc.onnegotiationneeded = async () => {
       try {
         item.makingOffer = true;
@@ -315,6 +333,8 @@ export class VoiceSession {
   drop(id) {
     const p = this.peers.get(id);
     if (p) {
+      clearTimeout(p.retryTimer);
+      p.pc.oniceconnectionstatechange = null;
       p.pc.close();
       for (const t of p.stream.getTracks()) t.stop();
       for (const track of p.screen.getTracks()) track.stop();

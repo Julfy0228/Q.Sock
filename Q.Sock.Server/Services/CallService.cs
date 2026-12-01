@@ -14,6 +14,7 @@ public sealed record Peer(string ConnectionId, Guid UserId, Guid CallId, Guid Se
 public sealed class CallPresence
 {
     public ConcurrentDictionary<string, Peer> Peers { get; } = new();
+    internal ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, byte>> Invitations { get; } = new();
     public SemaphoreSlim Gate { get; } = new(1, 1);
     public ConcurrentDictionary<string, (bool Muted, bool CanShare)> Policies { get; } = new();
 }
@@ -23,7 +24,8 @@ public sealed class CallService(
     AccessService access,
     MessengerService messenger,
     IHubContext<ChatHub> hub,
-    CallPresence presence
+    CallPresence presence,
+    AndroidPushService? androidPush = null
 )
 {
     public async Task<CallEntity> Get(Guid id, Guid user)
@@ -33,7 +35,12 @@ public sealed class CallService(
         return c;
     }
 
-    public async Task<CallInfo> Start(Guid user, CallRequest r)
+    public Task<CallInfo> Start(Guid user, CallRequest request) => Start(user, request, null);
+
+    public Task<CallInfo> StartWithRoomInvitations(Guid user, Guid roomId, IReadOnlySet<Guid> recipients) =>
+        Start(user, new CallRequest { ChatId = roomId, RingAll = false }, recipients);
+
+    private async Task<CallInfo> Start(Guid user, CallRequest r, IReadOnlySet<Guid>? roomRecipients)
     {
         var p = await access.Chat(r.ChatId, user);
         if (!p.CanConnect)
@@ -42,12 +49,36 @@ public sealed class CallService(
             await db.Chats.FindAsync(r.ChatId) ?? throw new ApiException(404, "Чат не найден.");
         if (chat.Type == "channel")
             throw new ApiException(400, "Звонки доступны в голосовых комнатах и чатах.");
+        if (roomRecipients is not null)
+        {
+            if (chat.Type != "room")
+                throw new ApiException(400, "Выберите голосовую комнату.");
+            await access.ManageChat(chat.Id, user);
+        }
         var c = await db.Calls.SingleOrDefaultAsync(x =>
             x.ChatId == r.ChatId && x.Status == "live"
         );
+        if (c is not null && roomRecipients is not null)
+            return Dto(c);
+
+        var ring = await db.ChatParticipants.Where(x =>
+                x.ChatId == r.ChatId && x.Active && x.CanConnect && x.UserId != user
+                && db.Users.Any(u => u.Id == x.UserId && !u.IsSuspended))
+            .Select(x => x.UserId).ToArrayAsync();
+        if (roomRecipients is not null)
+        {
+            ring = ring.Where(roomRecipients.Contains).ToArray();
+            if (ring.Length == 0)
+                throw new ApiException(400, "В выбранной аудитории нет доступных участников.");
+        }
+        else if (chat.Type == "room")
+            ring = [];
+        else if (chat.Type != "direct")
+            ring = ring.Where(x => !r.ExcludedUserIds.Contains(x) && (r.RingAll || r.RingUserIds.Contains(x))).ToArray();
+
         if (c == null)
         {
-            if (chat.Managed)
+            if (chat.Managed && roomRecipients is null)
                 await access.ManageChat(chat.Id, user);
             c = new()
             {
@@ -66,21 +97,17 @@ public sealed class CallService(
             {
                 db.ChangeTracker.Clear();
                 c = await db.Calls.SingleAsync(x => x.ChatId == r.ChatId && x.Status == "live");
+                if (roomRecipients is not null)
+                    return Dto(c);
             }
         }
-        var ring = await db
-            .ChatParticipants.Where(x =>
-                x.ChatId == r.ChatId && x.Active && x.CanConnect && x.UserId != user
-            )
-            .Select(x => x.UserId)
-            .ToArrayAsync();
-        if (chat.Type == "room")
-            ring = [];
-        else if (chat.Type != "direct")
-            ring = ring.Where(x =>
-                    !r.ExcludedUserIds.Contains(x) && (r.RingAll || r.RingUserIds.Contains(x))
-                )
-                .ToArray();
+        if (ring.Length > 0 && androidPush?.ProjectId is not null)
+        {
+            var invitations = presence.Invitations.GetOrAdd(c.Id, _ => new());
+            var joining = presence.Peers.Values.Where(peer => peer.CallId == c.Id).Select(peer => peer.UserId).ToHashSet();
+            var invited = ring.Where(recipient => !joining.Contains(recipient) && invitations.TryAdd(recipient, 0)).ToArray();
+            androidPush.QueueCall("incoming", c.ChatId, c.Id, invited);
+        }
         await hub.Clients.Users(ring.Select(x => x.ToString())).SendAsync("IncomingCall", Dto(c));
         await messenger.NotifyChat(r.ChatId, "call", Dto(c));
         return Dto(c);
@@ -139,6 +166,9 @@ public sealed class CallService(
         presence.Policies[connectionId] = (muted, canShare);
         await hub.Clients.Clients(peers.Select(peer => peer.ConnectionId))
             .SendAsync("PeerJoined", new { connectionId, userId = user, callId });
+        if (presence.Invitations.TryGetValue(callId, out var invited) && invited.TryRemove(user, out _))
+            androidPush?.QueueCall("dismiss", c.ChatId, callId, [user]);
+        await hub.Clients.User(user.ToString()).SendAsync("IncomingCallAnswered", callId);
         await messenger.NotifyChat(c.ChatId, "call-presence");
         return new
         {
@@ -226,6 +256,7 @@ public sealed class CallService(
         if (updated != 0)
         {
             var chatId = await db.Calls.Where(call => call.Id == callId).Select(call => call.ChatId).SingleAsync();
+            NotifyMissed(callId, chatId);
             await messenger.NotifyChat(chatId, "call");
         }
     }
@@ -304,7 +335,14 @@ public sealed class CallService(
             .SendAsync("CallEnded", new { callId });
         foreach (var p in peers)
             await Leave(p.ConnectionId);
+        NotifyMissed(callId, c.ChatId);
         await messenger.NotifyChat(c.ChatId, "call");
+    }
+
+    private void NotifyMissed(Guid callId, Guid chatId)
+    {
+        if (presence.Invitations.TryRemove(callId, out var invited))
+            androidPush?.QueueCall("missed", chatId, callId, invited.Keys.ToArray());
     }
 
     public static CallInfo Dto(CallEntity c) =>

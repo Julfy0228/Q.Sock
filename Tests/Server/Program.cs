@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Plugins.Moodle;
 using Q.Sock.Server.Services;
@@ -13,12 +14,57 @@ internal static class Program
 {
     private static async Task Main()
     {
+        BrowserPushInput();
+        PushAndTurnInput();
         await Check("access, idempotent messages, attachments and history", Messages);
         await Check("call lifetime and permissions", Calls);
         await Check("device sessions and refresh token rotation", Sessions);
         await Check("single-use launch codes", Launch);
         await Check("Moodle connector signatures and replay rejection", MoodleRequests);
         await Check("Moodle course synchronization and access removal", MoodleCourses);
+    }
+
+    private static void PushAndTurnInput()
+    {
+        var settings = new AndroidPushSettings(new string('x', 64) + ":device_token-1", Guid.NewGuid(), true, false, [], []);
+        Require(AndroidPushService.Validate(settings), "Подписка Android должна приниматься.");
+        Require(!AndroidPushService.Validate(settings with { Token = "https://example.org/push" }), "URL не является токеном FCM.");
+        Require(!AndroidPushService.Validate(settings with { Key = Guid.Empty }), "Нужен ключ установки.");
+        Require(!AndroidPushService.Validate(settings with { MutedChats = new Guid[501] }), "Список ограничен.");
+
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        var user = Guid.Parse("813a2a12-1847-4419-a49c-fe170f059026");
+        const string secret = "local-testing-only";
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["WebRtc:Turn:Urls:0"] = "turn:localhost:3478?transport=tcp",
+            ["WebRtc:Turn:Secret"] = secret,
+        }).Build();
+        var entry = TurnCredentials.Create(config, user, now)!;
+        Require(entry.Username == "1800043200:813a2a1218474419a49cfe170f059026", "TURN username contains expiry and user ID.");
+        var signature = HMACSHA1.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(entry.Username!));
+        Require(entry.Credential == Convert.ToBase64String(signature), "TURN password uses coturn REST authentication.");
+        Require(TurnCredentials.Create(new ConfigurationBuilder().Build(), user, now) is null, "TURN is optional.");
+        Console.WriteLine("PASS: Android push subscription and short-lived TURN credentials.");
+    }
+
+    private static void BrowserPushInput()
+    {
+        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var point = key.ExportParameters(false).Q;
+        var publicKey = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode([4, ..point.X!, ..point.Y!]);
+        var secret = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(16));
+        var request = new BrowserPushSettings("https://fcm.googleapis.com/fcm/send/a", publicKey, secret, true, [], []);
+        Require(BrowserPushService.Validate(request), "Подписка с настоящим ключом P-256 должна приниматься.");
+        Require(!BrowserPushService.Validate(request with { P256dh = new string('A', 87) }),
+            "Некорректная точка кривой отклоняется.");
+        foreach (var endpoint in new[] {
+            "http://fcm.googleapis.com/fcm/send/a", "https://127.0.0.1/push",
+            "https://fcm.googleapis.com.example.test/push", "https://fcm.googleapis.com:444/push",
+            "https://127.0.0.1@fcm.googleapis.com/push", "https://fcm.googleapis.com/push#fragment",
+        })
+            Require(!BrowserPushService.Validate(request with { Endpoint = endpoint }), "Произвольный адрес доставки отклоняется.");
+        Console.WriteLine("PASS: browser push endpoint and subscription validation.");
     }
 
     private static async Task Check(string name, Func<ServerFixture, Task> action)

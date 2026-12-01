@@ -10,7 +10,9 @@ namespace Q.Sock.Server.Services;
 public sealed class MessengerService(
     ChatDbContext db,
     AccessService access,
-    IHubContext<ChatHub> hub
+    IHubContext<ChatHub> hub,
+    BrowserPushService? browserPush = null,
+    AndroidPushService? androidPush = null
 )
 {
     public async Task NotifyChat(Guid chatId, string kind, object? value = null)
@@ -189,6 +191,8 @@ public sealed class MessengerService(
             title = chat.Type == "direct" ? sender : chat.Name,
             preview = text.Length == 0 ? "Вложение" : text[..Math.Min(text.Length, 150)],
         });
+        browserPush?.QueueMessage(chatId, chat.GuildId, userId, m.Id);
+        androidPush?.QueueMessage(chatId, chat.GuildId, userId, m.Id);
         return m.Id;
     }
 

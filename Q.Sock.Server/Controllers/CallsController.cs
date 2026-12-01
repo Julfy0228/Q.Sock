@@ -108,13 +108,18 @@ public sealed class CallsController(
     }
 
     [HttpGet("ice")]
-    public object Ice() =>
-        new { iceServers = config.GetSection("WebRtc:IceServers").Get<IceServerOptions[]>() ?? [] };
-}
-
-public sealed class IceServerOptions
-{
-    public string[] Urls { get; set; } = [];
-    public string? Username { get; set; }
-    public string? Credential { get; set; }
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public object Ice()
+    {
+        var servers = config.GetSection("WebRtc:IceServers").Get<IceServerOptions[]>() ?? [];
+        if (TurnCredentials.Create(config, User.UserId(), DateTimeOffset.UtcNow) is { } turn)
+            servers = [.. servers, turn];
+        return new
+        {
+            iceServers = servers,
+            iceTransportPolicy = config.GetValue<bool>("WebRtc:Turn:RelayOnly") &&
+                servers.Any(server => server.Urls.Any(url => url.StartsWith("turn:", StringComparison.OrdinalIgnoreCase) ||
+                    url.StartsWith("turns:", StringComparison.OrdinalIgnoreCase))) ? "relay" : "all",
+        };
+    }
 }

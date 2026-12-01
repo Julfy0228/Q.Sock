@@ -49,6 +49,12 @@ builder.Services.AddSingleton<ClientPluginCatalog>();
 builder.Services.AddSingleton<CallPresence>();
 builder.Services.AddHostedService<CallPolicyReconciler>();
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient("BrowserPush", client => client.Timeout = TimeSpan.FromSeconds(6))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<BrowserPushService>();
+builder.Services.AddSingleton<AndroidPushService>();
+builder.Services.AddHostedService(services => services.GetRequiredService<AndroidPushService>());
+builder.Services.AddHostedService(services => services.GetRequiredService<BrowserPushService>());
 builder.Services.AddMessengerModules(builder.Configuration);
 builder.Services.AddRateLimiter(options =>
     options.AddPolicy(
@@ -68,7 +74,7 @@ builder
     {
         options.User.RequireUniqueEmail = false;
         options.User.AllowedUserNameCharacters =
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
         options.Password.RequiredLength = 4;
         options.Password.RequireDigit = false;
         options.Password.RequireNonAlphanumeric = false;
