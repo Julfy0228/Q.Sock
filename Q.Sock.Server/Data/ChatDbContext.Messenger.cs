@@ -7,6 +7,8 @@ public sealed partial class ChatDbContext
 {
     public DbSet<GuildEntity> Guilds => Set<GuildEntity>();
     public DbSet<GuildMemberEntity> GuildMembers => Set<GuildMemberEntity>();
+    public DbSet<SpaceRoleEntity> SpaceRoles => Set<SpaceRoleEntity>();
+    public DbSet<SpaceRoleAssignment> SpaceRoleAssignments => Set<SpaceRoleAssignment>();
     public DbSet<ChatEntity> Chats => Set<ChatEntity>();
     public DbSet<ChatParticipantEntity> ChatParticipants => Set<ChatParticipantEntity>();
     public DbSet<AttachmentEntity> Attachments => Set<AttachmentEntity>();
@@ -37,6 +39,14 @@ public sealed partial class ChatDbContext
             .WithMany()
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
+        b.Entity<SpaceRoleEntity>().HasKey(role => new { role.GuildId, role.Id });
+        b.Entity<SpaceRoleEntity>().HasOne<GuildEntity>().WithMany()
+            .HasForeignKey(role => role.GuildId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<SpaceRoleAssignment>().HasKey(role => new { role.GuildId, role.UserId, role.RoleId });
+        b.Entity<SpaceRoleAssignment>().HasOne<SpaceRoleEntity>().WithMany()
+            .HasForeignKey(role => new { role.GuildId, Id = role.RoleId }).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<SpaceRoleAssignment>().HasOne<GuildMemberEntity>().WithMany()
+            .HasForeignKey(role => new { role.GuildId, role.UserId }).OnDelete(DeleteBehavior.Cascade);
         b.Entity<ChatEntity>().HasIndex(x => x.DirectKey).IsUnique();
         b.Entity<ChatEntity>()
             .HasOne<ChatEntity>()

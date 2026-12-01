@@ -38,6 +38,22 @@ public sealed class MessengerService(
             throw new ApiException(400, "Для сообщений выберите текстовый канал.");
     }
 
+    public async Task<int> MessageOffset(Guid chatId, Guid userId, Guid messageId)
+    {
+        await access.Chat(chatId, userId);
+        await RequireTextChat(chatId);
+        var target = await db.Messages.AsNoTracking().Where(message =>
+            message.ChatId == chatId && message.Id == messageId && message.DeletedAtUtc == null)
+            .Select(message => new { message.SentAt, message.Id }).SingleOrDefaultAsync()
+            ?? throw new ApiException(404, "Сообщение удалено.");
+        return await db.Database.SqlQuery<int>($"""
+            SELECT count(*) AS "Value" FROM "Messages"
+            WHERE "ChatId" = {chatId} AND "DeletedAtUtc" IS NULL
+              AND (julianday("SentAt") > julianday({target.SentAt})
+                OR (julianday("SentAt") = julianday({target.SentAt}) AND "Id" > {target.Id}))
+            """).SingleAsync();
+    }
+
     public async Task<ChatMessage[]> History(
         Guid chatId,
         Guid userId,
@@ -47,7 +63,7 @@ public sealed class MessengerService(
     {
         await access.Chat(chatId, userId);
         await RequireTextChat(chatId);
-        var skip = Math.Clamp(offset, 0, 100000);
+        var skip = Math.Max(offset, 0);
         var filter = string.IsNullOrWhiteSpace(search) ? "" : search;
         var page = await db
             .Messages.FromSqlInterpolated(

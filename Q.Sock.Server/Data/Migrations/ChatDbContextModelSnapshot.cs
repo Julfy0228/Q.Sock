@@ -614,6 +614,50 @@ namespace Q.Sock.Server.Data.Migrations
                     b.ToTable("Settings");
                 });
 
+            modelBuilder.Entity("Q.Sock.Server.Entities.SpaceRoleAssignment", b =>
+                {
+                    b.Property<Guid>("GuildId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "UserId", "RoleId");
+
+                    b.HasIndex("GuildId", "RoleId");
+
+                    b.ToTable("SpaceRoleAssignments");
+                });
+
+            modelBuilder.Entity("Q.Sock.Server.Entities.SpaceRoleEntity", b =>
+                {
+                    b.Property<Guid>("GuildId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Color")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("SeparateSection")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GuildId", "Id");
+
+                    b.ToTable("SpaceRoles");
+                });
+
             modelBuilder.Entity("Q.Sock.Server.Entities.UserEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -920,6 +964,30 @@ namespace Q.Sock.Server.Data.Migrations
                     b.HasOne("Q.Sock.Server.Entities.UserEntity", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Q.Sock.Server.Entities.SpaceRoleAssignment", b =>
+                {
+                    b.HasOne("Q.Sock.Server.Entities.SpaceRoleEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GuildId", "RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Q.Sock.Server.Entities.GuildMemberEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GuildId", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Q.Sock.Server.Entities.SpaceRoleEntity", b =>
+                {
+                    b.HasOne("Q.Sock.Server.Entities.GuildEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GuildId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

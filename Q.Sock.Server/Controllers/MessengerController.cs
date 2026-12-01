@@ -314,10 +314,12 @@ public sealed class MessengerController(
             var groups = await db
                 .GuildMembers.Where(x => x.GuildId == gid)
                 .ToDictionaryAsync(x => x.UserId, x => x.GroupsJson);
+            var roles = (await SpaceRolesControllerData.Assigned(db, gid)).ToLookup(row => row.UserId, row => row.Role);
             foreach (var m in rows)
-                m.Groups =
-                    JsonSerializer.Deserialize<string[]>(groups.GetValueOrDefault(m.UserId, "[]"))
-                    ?? [];
+            {
+                m.Groups = JsonSerializer.Deserialize<string[]>(groups.GetValueOrDefault(m.UserId, "[]")) ?? [];
+                m.Roles = roles[m.UserId].ToArray();
+            }
         }
         return rows;
     }
@@ -401,6 +403,9 @@ public sealed class MessengerController(
         [FromQuery] int offset = 0,
         [FromQuery] string? search = null
     ) => messenger.History(id, Me, offset, search);
+
+    [HttpGet("chats/{id:guid}/messages/{messageId:guid}/offset")]
+    public Task<int> MessageOffset(Guid id, Guid messageId) => messenger.MessageOffset(id, Me, messageId);
 
     [HttpPost("chats/{id:guid}/messages")]
     public async Task<object> Send(Guid id, SendMessageRequest r) =>

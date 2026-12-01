@@ -10,7 +10,7 @@ using Q.Sock.Shared.Models;
 namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api")]
-public sealed class SpacesController(
+public sealed partial class SpacesController(
     ChatDbContext db,
     AccessService access,
     MessengerService messenger
@@ -95,7 +95,8 @@ public sealed class SpacesController(
     {
         if (!await db.GuildMembers.AnyAsync(x => x.GuildId == id && x.UserId == Me && x.Active))
             throw new ApiException(403, "Нет доступа.");
-        return await db
+        await access.User(Me);
+        var members = await db
             .GuildMembers.Where(x => x.GuildId == id && x.Active)
             .Join(
                 db.Users,
@@ -113,6 +114,13 @@ public sealed class SpacesController(
                     }
             )
             .ToArrayAsync();
+        var roles = (await SpaceRolesControllerData.Assigned(db, id)).ToLookup(row => row.UserId, row => row.Role);
+        return members.Select(member => new
+        {
+            member.userId, member.UserName, member.DisplayName, member.AvatarVersion, member.Role,
+            member.GroupsJson, Groups = JsonSerializer.Deserialize<string[]>(member.GroupsJson) ?? [],
+            Roles = roles[member.userId].ToArray(),
+        });
     }
 
     [HttpPut("guilds/{id:guid}/members/{userId:guid}")]

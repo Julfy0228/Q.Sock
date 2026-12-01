@@ -1,0 +1,96 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Q.Sock.Server.Data;
+using Q.Sock.Server.Entities;
+using Q.Sock.Server.Services;
+using Q.Sock.Shared.Models;
+
+namespace Q.Sock.Server.Controllers;
+
+public sealed partial class SpacesController
+{
+    [HttpGet("guilds/{id:guid}/roles")]
+    public async Task<SpaceRoleInfo[]> Roles(Guid id)
+    {
+        await access.User(Me);
+        if (!await db.GuildMembers.AnyAsync(member => member.GuildId == id && member.UserId == Me && member.Active))
+            throw new ApiException(403, "Нет доступа к пространству.");
+        return (await db.SpaceRoles.Where(role => role.GuildId == id).ToArrayAsync())
+            .Select(SpaceRolesControllerData.Info).OrderByDescending(role => role.Position)
+            .ThenBy(role => role.Name).ToArray();
+    }
+
+    [HttpPost("guilds/{id:guid}/roles")]
+    public async Task<SpaceRoleInfo> SaveRole(Guid id, SpaceRoleInfo request)
+    {
+        await access.ManageGuild(id, Me);
+        var name = request.Name.Trim();
+        var color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color.Trim();
+        if (name.Length is < 1 or > 64 || request.Position is < 1 or > 1000 ||
+            (color is not null && (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(Uri.IsHexDigit))))
+            throw new ApiException(400, "Проверьте название, цвет и приоритет роли (1–1000).");
+
+        var role = request.Id == Guid.Empty
+            ? new SpaceRoleEntity { GuildId = id, Id = Guid.NewGuid() }
+            : await db.SpaceRoles.FindAsync(id, request.Id)
+                ?? throw new ApiException(404, "Роль не найдена.");
+        role.Name = name;
+        role.Color = color;
+        role.Position = request.Position;
+        role.SeparateSection = request.SeparateSection;
+        if (request.Id == Guid.Empty)
+            db.SpaceRoles.Add(role);
+        await db.SaveChangesAsync();
+        return SpaceRolesControllerData.Info(role);
+    }
+
+    [HttpDelete("guilds/{id:guid}/roles/{roleId:guid}")]
+    public async Task<IActionResult> DeleteRole(Guid id, Guid roleId)
+    {
+        await access.ManageGuild(id, Me);
+        await db.SpaceRoles.Where(role => role.GuildId == id && role.Id == roleId).ExecuteDeleteAsync();
+        return NoContent();
+    }
+
+    [HttpPut("guilds/{id:guid}/roles/{roleId:guid}/members/{userId:guid}")]
+    public async Task<IActionResult> SetRoleAssignment(Guid id, Guid roleId, Guid userId, RoleAssignmentRequest request)
+    {
+        await access.ManageGuild(id, Me);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        if (await db.GuildMembers.FindAsync(id, userId) is not { Active: true }
+            || !await db.SpaceRoles.AnyAsync(role => role.GuildId == id && role.Id == roleId))
+            throw new ApiException(404, "Роль или участник не найдены.");
+        var assignment = await db.SpaceRoleAssignments.FindAsync(id, userId, roleId);
+        if (request.Assigned && assignment is null)
+            db.SpaceRoleAssignments.Add(new() { GuildId = id, UserId = userId, RoleId = roleId });
+        if (!request.Assigned && assignment is not null)
+            db.SpaceRoleAssignments.Remove(assignment);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return NoContent();
+    }
+
+    public sealed record RoleAssignmentRequest(bool Assigned);
+}
+
+internal static class SpaceRolesControllerData
+{
+    public static SpaceRoleInfo Info(SpaceRoleEntity role) => new()
+    {
+        Id = role.Id,
+        Name = role.Name,
+        Color = role.Color,
+        Position = role.Position,
+        SeparateSection = role.SeparateSection,
+        Section = role.SeparateSection ? role.Name : null,
+    };
+
+    public static async Task<(Guid UserId, SpaceRoleInfo Role)[]> Assigned(ChatDbContext db, Guid guildId)
+    {
+        var assignments = await db.SpaceRoleAssignments.Where(assignment => assignment.GuildId == guildId)
+            .Join(db.SpaceRoles, row => new { row.GuildId, Id = row.RoleId },
+                role => new { role.GuildId, role.Id }, (row, role) => new { row.UserId, Role = role })
+            .ToArrayAsync();
+        return assignments.Select(row => (row.UserId, Info(row.Role))).ToArray();
+    }
+}

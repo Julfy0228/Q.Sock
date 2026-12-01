@@ -38,6 +38,16 @@ public sealed class GuildInfo
     public bool CanManage { get; set; }
 }
 
+public sealed class SpaceRoleInfo
+{
+    public Guid Id { get; set; }
+    public bool SeparateSection { get; set; }
+    public string Name { get; set; } = "";
+    public string? Color { get; set; }
+    public string? Section { get; set; }
+    public int Position { get; set; }
+}
+
 public sealed class MemberInfo
 {
     public Guid UserId { get; set; }
@@ -46,6 +56,7 @@ public sealed class MemberInfo
     public string Role { get; set; } = "member";
     public Guid? AvatarVersion { get; set; }
     public string[] Groups { get; set; } = [];
+    public SpaceRoleInfo[] Roles { get; set; } = [];
     public bool CanWrite { get; set; }
     public bool CanSpeak { get; set; }
     public bool CanConnect { get; set; }
