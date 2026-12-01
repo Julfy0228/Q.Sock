@@ -17,9 +17,3 @@ New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 foreach ($name in @('Q.Sock.Server.Plugins.Moodle.dll', 'Q.Sock.Server.Plugins.Moodle.deps.json')) {
     Copy-Item -LiteralPath (Join-Path $repository "Q.Sock.Server.Plugins.Moodle/bin/$Configuration/net10.0/$name") -Destination $OutputDirectory -Force
 }
-@{
-    id = 'moodle'
-    assembly = 'Q.Sock.Server.Plugins.Moodle.dll'
-    entryType = 'Q.Sock.Server.Plugins.Moodle.MoodleModule'
-    apiVersion = 1
-} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory 'module.json') -Encoding utf8NoBOM

@@ -3,33 +3,15 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Q.Sock.Core.Plugins;
 using Q.Sock.Server.Services;
 using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Modules;
 
-public interface IMessengerModule
-{
-    string Id { get; }
-    Task Initialize(IServiceProvider services) => Task.CompletedTask;
-    bool IsEnabled(IConfiguration configuration) => true;
-    void ConfigureServices(IServiceCollection services, IConfiguration configuration);
-    void MapEndpoints(WebApplication app);
-    UiModule Describe(IWebHostEnvironment environment);
-}
-
-public sealed class ServerModuleManifest
-{
-    public string Id { get; set; } = "";
-    public string Assembly { get; set; } = "";
-    public string EntryType { get; set; } = "";
-    public int ApiVersion { get; set; } = 1;
-}
-
 public sealed class ModuleRegistry
 {
-    private readonly List<AssemblyLoadContext> contexts = [];
-    public List<IMessengerModule> Modules { get; } = [];
+    public List<ServerModule> Modules { get; } = [];
 
     public static ModuleRegistry Load(IConfiguration configuration)
     {
@@ -40,44 +22,31 @@ public sealed class ModuleRegistry
         );
         if (!Directory.Exists(directory))
             return registry;
-        foreach (
-            var manifestPath in Directory
-                .EnumerateFiles(directory, "module.json", SearchOption.AllDirectories)
-                .Order()
-        )
+
+        var registered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(directory, "*.dll", SearchOption.AllDirectories).Order())
         {
-            var manifest =
-                JsonSerializer.Deserialize<ServerModuleManifest>(
-                    File.ReadAllText(manifestPath),
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web)
-                ) ?? throw new InvalidDataException($"Пустой манифест: {manifestPath}");
-            if (manifest.ApiVersion != 1 || !Regex.IsMatch(manifest.Id, "^[a-z][a-z0-9.-]{0,63}$"))
-                throw new InvalidDataException($"Некорректный модуль: {manifestPath}");
-            var root = Path.GetDirectoryName(manifestPath)!;
-            var assemblyPath = Path.GetFullPath(Path.Combine(root, manifest.Assembly));
-            var relativePath = Path.GetRelativePath(root, assemblyPath);
-            if (
-                Path.IsPathRooted(relativePath)
-                || relativePath == ".."
-                || relativePath.StartsWith(".." + Path.DirectorySeparatorChar)
-                || !assemblyPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-            )
-                throw new InvalidDataException($"Сборка вне каталога модуля: {manifestPath}");
-            var context = new ServerModuleLoadContext(assemblyPath);
-            var assembly = context.LoadFromAssemblyPath(assemblyPath);
-            var type = assembly.GetType(manifest.EntryType, throwOnError: true)!;
-            if (
-                !typeof(IMessengerModule).IsAssignableFrom(type)
-                || Activator.CreateInstance(type) is not IMessengerModule module
-                || module.Id != manifest.Id
-                || registry.Modules.Any(item => item.Id == module.Id)
-            )
-                throw new InvalidDataException(
-                    $"Несовместимый или повторный модуль: {manifestPath}"
-                );
-            registry.contexts.Add(context);
-            if (module.IsEnabled(configuration))
-                registry.Modules.Add(module);
+            Assembly assembly;
+            try
+            {
+                assembly = new ServerModuleLoadContext(path).LoadFromAssemblyPath(path);
+            }
+            catch (BadImageFormatException)
+            {
+                continue;
+            }
+
+            foreach (var type in PluginDiscovery.Find<ServerModule>(assembly))
+            {
+                var module = (ServerModule)Activator.CreateInstance(type)!;
+                if (!Regex.IsMatch(module.Id, "^[a-z][a-z0-9.-]{0,63}$") ||
+                    !PluginDiscovery.IsVersion(module.Version))
+                    throw new InvalidDataException($"Некорректный модуль: {type.FullName} ({path}).");
+                if (!registered.Add(module.Id))
+                    throw new InvalidDataException($"Повторный модуль «{module.Id}»: {path}.");
+                if (module.IsEnabled(configuration))
+                    registry.Modules.Add(module);
+            }
         }
         return registry;
     }
@@ -94,8 +63,9 @@ public sealed class ModuleRegistry
             );
             if (shared is not null)
                 return shared;
-            var resolved = resolver.ResolveAssemblyToPath(name);
-            return resolved is null ? null : LoadFromAssemblyPath(resolved);
+            var resolved = resolver.ResolveAssemblyToPath(name)
+                ?? Path.Combine(Path.GetDirectoryName(path)!, name.Name + ".dll");
+            return File.Exists(resolved) ? LoadFromAssemblyPath(resolved) : null;
         }
     }
 }
@@ -140,7 +110,17 @@ public static class ModuleExtensions
             (ModuleRegistry registry, IWebHostEnvironment environment) =>
             {
                 var modules = registry
-                    .Modules.Select(module => module.Describe(environment))
+                    .Modules.Select(module =>
+                    {
+                        var description = module.Describe(environment);
+                        if (description is not null)
+                        {
+                            description.Id = module.Id;
+                            description.Version = module.Version;
+                        }
+                        return description;
+                    })
+                    .OfType<UiModule>()
                     .ToList();
                 var version = Convert
                     .ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(modules)))

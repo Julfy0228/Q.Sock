@@ -34,6 +34,7 @@ public sealed class MoodleMember
     public string Subject { get; set; } = "";
     public string Role { get; set; } = "student";
     public string[] Groups { get; set; } = [];
+    public MoodleGroup[]? GroupDetails { get; set; }
 }
 
 public sealed class MoodleCourse
@@ -130,15 +131,13 @@ public sealed class MoodleService(
         var link = await db.ExternalIdentities.SingleOrDefaultAsync(x =>
             x.Provider == c.Provider && x.Subject == source.Subject
         );
+        var identityHash = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(c.Provider + ":" + source.Subject))).ToLowerInvariant();
+        var legacyName = "m" + identityHash[..24];
         UserEntity u;
         if (link == null)
         {
-            var key = Convert
-                .ToHexString(
-                    SHA256.HashData(Encoding.UTF8.GetBytes(c.Provider + ":" + source.Subject))
-                )
-                .ToLowerInvariant();
-            u = new() { Id = Guid.NewGuid(), UserName = "m" + key[..24] };
+            u = new() { Id = Guid.NewGuid(), UserName = await AvailableLogin(source.UserName, legacyName) };
             var result = await users.CreateAsync(u);
             if (!result.Succeeded)
                 throw new ApiException(409, "Не удалось создать учебную учётную запись.");
@@ -163,6 +162,12 @@ public sealed class MoodleService(
             ) ?? Connections.First(connection => connection.Provider == c.Provider);
         if (c.Id == authority.Id || link is null)
         {
+            if (link is not null && u.UserName == legacyName)
+            {
+                var preferredName = await AvailableLogin(source.UserName, legacyName);
+                if (preferredName != legacyName && !(await users.SetUserNameAsync(u, preferredName)).Succeeded)
+                    throw new ApiException(409, "Не удалось обновить учебный логин.");
+            }
             u.DisplayName = source.DisplayName;
             u.UniversityLogin = source.UserName;
             u.IsAdmin = c.Id == authority.Id && source.IsAdmin;
@@ -177,6 +182,41 @@ public sealed class MoodleService(
                 );
         await db.SaveChangesAsync();
         return u;
+    }
+
+    private async Task<string> AvailableLogin(string source, string fallback)
+    {
+        var normalized = string.Concat(source.Trim().Where(character =>
+            char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-'));
+        if (normalized.Length is 0 or > 32)
+            return fallback;
+        if (await users.FindByNameAsync(normalized) is null)
+            return normalized;
+        var candidate = normalized[..Math.Min(normalized.Length, 23)] + "-" + fallback[1..9];
+        return await users.FindByNameAsync(candidate) is null ? candidate : fallback;
+    }
+
+    private void SyncGroups(Guid guildId, Guid userId, MoodleMember member, IEnumerable<CourseGroupMember> existing)
+    {
+        var old = existing.ToArray();
+        var groups = member.GroupDetails is { } details
+            ? details.Where(group => group.Id > 0).Select(group => (Key: $"id:{group.Id}", group.Name))
+            : member.Groups.Select(name => (Key: old.FirstOrDefault(row => row.GroupName == name && row.GroupKey.StartsWith("id:"))?.GroupKey ?? "name:" + name, Name: name));
+        foreach (var group in groups.Where(group => !string.IsNullOrWhiteSpace(group.Name)).DistinctBy(group => group.Key))
+        {
+            var row = old.FirstOrDefault(row => row.GroupKey == group.Key);
+            if (row is null)
+            {
+                row = new() { GuildId = guildId, UserId = userId, GroupKey = group.Key };
+                if (group.Key.StartsWith("id:") && member.GroupDetails?.Count(item => item.Name == group.Name) == 1)
+                    row.Subgroup = old.FirstOrDefault(item => item.GroupKey == "name:" + group.Name)?.Subgroup;
+                integration.CourseGroupMembers.Add(row);
+            }
+            row.GroupName = group.Name;
+            row.Active = true;
+            if (member.Role == "teacher")
+                row.Subgroup = null;
+        }
     }
 
     public async Task Sync(MoodleConnection c, MoodleSnapshot snapshot)
@@ -244,6 +284,10 @@ public sealed class MoodleService(
                 await db.SaveChangesAsync();
                 await integration.SaveChangesAsync();
             }
+            var roster = await integration.CourseGroupMembers.Where(row => row.GuildId == link.GuildId).ToArrayAsync();
+            foreach (var row in roster)
+                row.Active = false;
+            var byMember = roster.ToLookup(row => row.UserId);
             var g = await db.Guilds.FindAsync(link.GuildId);
             g!.Name = course.Name;
             g.OwnerId = owner;
@@ -273,7 +317,8 @@ public sealed class MoodleService(
                 }
                 m.Active = true;
                 m.Role = role;
-                m.GroupsJson = JsonSerializer.Serialize(member.Groups);
+                m.GroupsJson = JsonSerializer.Serialize(member.GroupDetails?.Select(group => group.Name) ?? member.Groups);
+                SyncGroups(link.GuildId, u.Id, member, byMember[u.Id]);
                 foreach (var cid in chatIds)
                 {
                     var p = participants.SingleOrDefault(x => x.ChatId == cid && x.UserId == u.Id);

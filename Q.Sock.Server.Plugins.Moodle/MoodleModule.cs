@@ -12,7 +12,7 @@ using Q.Sock.Shared.Models.Auth;
 
 namespace Q.Sock.Server.Plugins.Moodle;
 
-public sealed class MoodleModule : IMessengerModule
+public sealed partial class MoodleModule : ServerModule
 {
     private const string DescriptorPath = "/modules/moodle/ui.json";
     private static readonly byte[] Descriptor = JsonSerializer.SerializeToUtf8Bytes(
@@ -23,12 +23,13 @@ public sealed class MoodleModule : IMessengerModule
             version = "2",
         }
     );
-    public string Id => "moodle";
+    public override string Id => "moodle";
+    public override string Version => "1.1.0";
 
-    public bool IsEnabled(IConfiguration configuration) =>
+    public override bool IsEnabled(IConfiguration configuration) =>
         configuration.GetValue<bool?>("Moodle:Enabled") ?? true;
 
-    public void ConfigureServices(IServiceCollection services, IConfiguration cfg)
+    public override void ConfigureServices(IServiceCollection services, IConfiguration cfg)
     {
         services.AddScoped(provider => new MoodleDbContext(
             new DbContextOptionsBuilder<MoodleDbContext>()
@@ -45,16 +46,16 @@ public sealed class MoodleModule : IMessengerModule
         services.AddHostedService<LessonReminderService>();
     }
 
-    public async Task Initialize(IServiceProvider services) =>
+    public override async Task Initialize(IServiceProvider services) =>
         await services.GetRequiredService<MoodleDbContext>().Database.MigrateAsync();
 
-    public UiModule Describe(IWebHostEnvironment env)
+    public override UiModule Describe(IWebHostEnvironment env)
     {
         return new()
         {
             Id = Id,
             Title = "Запланировать занятие",
-            Version = "1",
+            Version = Version,
             AssetUrl = DescriptorPath,
             Sha256 = Convert.ToHexString(SHA256.HashData(Descriptor)).ToLowerInvariant(),
             ActionUrl = "/api/modules/moodle/lessons",
@@ -108,8 +109,9 @@ public sealed class MoodleModule : IMessengerModule
         };
     }
 
-    public void MapEndpoints(WebApplication app)
+    public override void MapEndpoints(WebApplication app)
     {
+        MapCourseGroupEndpoints(app);
         app.MapGet(DescriptorPath, () => Results.Bytes(Descriptor, "application/json"));
         app.MapGet(
             "/api/modules/moodle/ui.json",

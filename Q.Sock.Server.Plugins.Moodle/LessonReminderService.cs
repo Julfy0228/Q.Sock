@@ -118,6 +118,13 @@ public sealed class LessonReminderService(
             {
                 try
                 {
+                    if (await db.Messages.AnyAsync(message => message.ChatId == course.ChatId &&
+                        message.ClientOperationId == call.Id, token))
+                    {
+                        call.ReminderSent = true;
+                        await db.SaveChangesAsync(token);
+                        continue;
+                    }
                     var sender = await db
                         .ChatParticipants.Where(member =>
                             member.ChatId == course.ChatId
@@ -137,7 +144,7 @@ public sealed class LessonReminderService(
                         new SendMessageRequest
                         {
                             Text =
-                                $"Занятие «{call.Title}» · {call.StartsAtUtc:dd.MM.yyyy HH:mm} UTC. Откройте раздел «Занятия» в учебном чате.",
+                                $"Скоро занятие «{call.Title}».\n\n[Открыть занятие](qsock-lesson:{call.Id:D})",
                             ClientOperationId = call.Id,
                         }
                     );

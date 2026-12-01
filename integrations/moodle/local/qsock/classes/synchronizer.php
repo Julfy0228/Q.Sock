@@ -48,13 +48,16 @@ final class synchronizer {
                 }
                 $knownusers[$user->id] = self::user($user);
                 $groupnames = [];
+                $groups = [];
                 foreach (groups_get_all_groups($course->id, $user->id) as $group) {
                     $groupnames[] = $group->name;
+                    $groups[] = ['id' => (int)$group->id, 'name' => $group->name];
                 }
                 $members[] = [
                     'subject' => $knownusers[$user->id]['subject'],
                     'role' => has_capability('moodle/course:manageactivities', $context, $user) ? 'teacher' : 'student',
-                    'groups' => array_values($groupnames),
+                    'groups' => $groupnames,
+                    'groupDetails' => $groups,
                 ];
             }
             $payload['courses'][] = ['id' => (int)$course->id, 'name' => $course->fullname, 'members' => $members];

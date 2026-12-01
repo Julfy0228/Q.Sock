@@ -17,6 +17,32 @@ namespace Q.Sock.Server.Plugins.Moodle.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
 
+            modelBuilder.Entity("Q.Sock.Server.Plugins.Moodle.CourseGroupMember", b =>
+                {
+                    b.Property<Guid>("GuildId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GroupKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GroupName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Subgroup")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GuildId", "GroupKey", "UserId");
+
+                    b.ToTable("CourseGroupMembers");
+                });
+
             modelBuilder.Entity("Q.Sock.Server.Plugins.Moodle.CourseLinkEntity", b =>
                 {
                     b.Property<Guid>("Id")

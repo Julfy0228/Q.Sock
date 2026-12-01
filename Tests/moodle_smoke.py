@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import sqlite3
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -54,6 +55,79 @@ def launch(subject, course, connection="department"):
     return request("/api/auth/launch", "POST", {
         "code": code, "deviceId": uuid.uuid4().hex, "deviceName": "Moodle integration test",
     })
+
+
+def course_audience():
+    suffix = uuid.uuid4().hex[:8]
+    users = [
+        {"subject": label + suffix, "userName": label + suffix, "displayName": label,
+         "isStudent": label != "teacher"}
+        for label in ("teacher", "first", "second")
+    ]
+    first_group = {"id": 101, "name": "ИСТ-123"}
+    second_group = {"id": 102, "name": "ПРИ-123"}
+    members = [
+        {"subject": users[0]["subject"], "role": "teacher", "groupDetails": []},
+        {"subject": users[1]["subject"], "role": "student", "groupDetails": [first_group, second_group]},
+        {"subject": users[2]["subject"], "role": "student", "groupDetails": [first_group]},
+    ]
+    course_id = int(suffix, 16)
+    snapshot = {"users": users, "courses": [{"id": course_id, "name": "Поток", "members": members}]}
+    signed("sync", snapshot)
+    teacher, first, second = [launch(user["subject"], course_id) for user in users]
+    teacher_token = teacher["auth"]["accessToken"]
+    student_token = first["auth"]["accessToken"]
+    first_profile = request("/api/me", token=student_token)
+    assert first_profile["userName"] == users[1]["userName"]
+    first_id = first_profile["id"]
+    second_id = request("/api/me", token=second["auth"]["accessToken"])["id"]
+    guild_id = next(
+        chat["guildId"] for chat in request("/api/chats", token=teacher_token) if chat["id"] == teacher["chatId"]
+    )
+    route = f"/api/modules/moodle/spaces/{guild_id}"
+    update = {"groupKey": "id:101", "subgroup": 1, "userIds": [first_id]}
+    request(route + "/subgroup", "PUT", update, student_token, expected=403)
+    request(route + "/subgroup", "PUT", update, teacher_token, expected=204)
+    request(route + "/subgroup", "PUT", dict(update, subgroup=2, userIds=[second_id]), teacher_token, expected=204)
+    request(route + "/subgroup", "PUT", dict(update, groupKey="id:102", userIds=[second_id]), teacher_token, expected=400)
+    request(route + "/subgroup", "PUT", dict(update, groupKey="id:102", subgroup=2), teacher_token, expected=204)
+
+    role_route = f"/api/guilds/{guild_id}/roles"
+    role = request(role_route, "POST", {"name": "Староста", "color": "#78ABEF", "position": 20}, teacher_token)
+    second_role = request(role_route, "POST", {"name": "Лаборант", "position": 10}, teacher_token)
+    for entry in (role, second_role):
+        assignment = f"{role_route}/{entry['id']}/members/{first_id}"
+        request(assignment, "PUT", {"assigned": True}, student_token, expected=403)
+        request(assignment, "PUT", {"assigned": True}, teacher_token, expected=204)
+
+    first_group["name"] = "ИСТ-123 (переименована)"
+    signed("sync", snapshot)
+    roster = {group["key"]: group for group in request(route + "/groups", token=student_token)}
+    assert roster["id:101"]["name"] == first_group["name"]
+    assert {row["userId"]: row["subgroup"] for row in roster["id:101"]["members"]} == {first_id: 1, second_id: 2}
+    assert [row["subgroup"] for row in roster["id:102"]["members"]] == [2]
+    room_members = request(f"/api/chats/{teacher['chatId']}/members", token=student_token)
+    assert {role["name"] for row in room_members if row["userId"] == first_id for role in row["roles"]} == {"Староста", "Лаборант"}
+    selection = {"groups": [{"key": "id:101", "subgroup": 1}], "excludedUserIds": []}
+    request(route + "/calls", "POST", selection, student_token, expected=403)
+    request(route + "/calls", "POST", dict(selection, excludedUserIds=[first_id]), teacher_token, expected=400)
+
+    if os.environ.get("QSOCK_TEST_DOTNET"):
+        subprocess.run(
+            [os.environ["QSOCK_TEST_DOTNET"], "Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll",
+             "--course-audience", SERVER],
+            input=json.dumps({
+                "teacher": teacher["auth"], "invited": first["auth"], "excluded": second["auth"],
+                "route": (route + "/calls").lstrip("/"),
+                "cases": [
+                    {"request": selection},
+                    {"request": {"groups": [{"key": "id:101"}, {"key": "id:102"}], "excludedUserIds": [second_id]}},
+                ],
+            }), text=True, check=True, timeout=30
+        )
+    request(f"{role_route}/{role['id']}", "DELETE", token=teacher_token, expected=204)
+    room_members = request(f"/api/chats/{teacher['chatId']}/members", token=student_token)
+    assert [role["name"] for row in room_members if row["userId"] == first_id for role in row["roles"]] == ["Лаборант"]
 
 
 def main():
@@ -148,3 +222,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    course_audience()

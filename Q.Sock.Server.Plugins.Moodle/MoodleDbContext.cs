@@ -7,6 +7,8 @@ public sealed class MoodleDbContext(DbContextOptions<MoodleDbContext> options) :
 {
     public DbSet<CourseLinkEntity> CourseLinks => Set<CourseLinkEntity>();
 
+    public DbSet<CourseGroupMember> CourseGroupMembers => Set<CourseGroupMember>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder
@@ -15,6 +17,7 @@ public sealed class MoodleDbContext(DbContextOptions<MoodleDbContext> options) :
             .IsUnique();
         modelBuilder.Entity<CourseLinkEntity>().HasIndex(link => link.GuildId);
         modelBuilder.Entity<CourseLinkEntity>().HasIndex(link => link.ChatId);
+        modelBuilder.Entity<CourseGroupMember>().HasKey(row => new { row.GuildId, row.GroupKey, row.UserId });
     }
 }
 
