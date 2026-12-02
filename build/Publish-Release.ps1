@@ -68,42 +68,61 @@ function Publish-Server {
     Add-Zip -SourceDirectory $output -Name "Q.Sock-Server-$Runtime.zip"
 }
 
+$expectedArchiveCount = 14
+$existingReleaseFiles = @()
+$resumeUpload = $false
 if (Test-Path -LiteralPath $releaseDirectory) {
-    throw "Папка релиза уже существует: $releaseDirectory. Укажи новую версию."
+    $existingReleaseFiles = @(Get-ChildItem -LiteralPath $releaseDirectory -Filter '*.zip' -File)
+    if ($Upload -and $existingReleaseFiles.Count -eq $expectedArchiveCount) {
+        $resumeUpload = $true
+    }
+    else {
+        throw "Папка релиза уже существует: $releaseDirectory. Удали незавершённую папку или укажи новую версию."
+    }
 }
 
 if ($Upload) {
-    $status = @(& git -C $repository status --porcelain)
-    if ($status.Count -gt 0) {
-        throw 'Перед публикацией закоммить изменения. Рабочая копия должна быть чистой.'
-    }
-
     Invoke-Checked -File 'gh' -Arguments @('auth', 'status') -Description 'Проверка авторизации GitHub CLI'
-    Invoke-Checked -File 'git' -Arguments @('-C', $repository, 'fetch', 'origin') -Description 'Обновление ссылок GitHub'
+    if (-not $resumeUpload) {
+        $status = @(& git -C $repository status --porcelain)
+        if ($status.Count -gt 0) {
+            throw 'Перед публикацией закоммить изменения. Рабочая копия должна быть чистой.'
+        }
 
-    $upstream = (& git -C $repository rev-parse --abbrev-ref --symbolic-full-name '@{u}').Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($upstream)) {
-        throw 'Для текущей ветки Git не настроена upstream-ветка.'
-    }
-    $head = (& git -C $repository rev-parse HEAD).Trim()
-    $upstreamHead = (& git -C $repository rev-parse $upstream).Trim()
-    if ($head -ne $upstreamHead) {
-        throw 'Сначала отправь текущую ветку в GitHub, чтобы релиз ссылался на опубликованный коммит.'
-    }
+        Invoke-Checked -File 'git' -Arguments @('-C', $repository, 'fetch', 'origin') -Description 'Обновление ссылок GitHub'
 
-    $localTag = @(& git -C $repository tag --list $Version)
-    $remoteTag = @(& git -C $repository ls-remote --tags origin "refs/tags/$Version")
-    if ($localTag.Count -gt 0 -or $remoteTag.Count -gt 0) {
-        throw "Тег $Version уже существует. Выбери новую версию."
-    }
+        $upstream = (& git -C $repository rev-parse --abbrev-ref --symbolic-full-name '@{u}').Trim()
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($upstream)) {
+            throw 'Для текущей ветки Git не настроена upstream-ветка.'
+        }
+        $head = (& git -C $repository rev-parse HEAD).Trim()
+        $upstreamHead = (& git -C $repository rev-parse $upstream).Trim()
+        if ($head -ne $upstreamHead) {
+            throw 'Сначала отправь текущую ветку в GitHub, чтобы релиз ссылался на опубликованный коммит.'
+        }
 
+        $localTag = @(& git -C $repository tag --list $Version)
+        $remoteTag = @(& git -C $repository ls-remote --tags origin "refs/tags/$Version")
+        if ($localTag.Count -gt 0 -or $remoteTag.Count -gt 0) {
+            throw "Тег $Version уже существует. Выбери новую версию."
+        }
+    }
 }
-
 New-Item -ItemType Directory -Path (Join-Path $artifactRoot 'release-work') -Force | Out-Null
 New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
 New-Item -ItemType Directory -Path $stagedAssets -Force | Out-Null
 
 try {
+    if ($resumeUpload) {
+        foreach ($file in $existingReleaseFiles) {
+            $assets.Add($file.FullName)
+        }
+        Write-Host "Возобновляю загрузку готовых архивов из $releaseDirectory" -ForegroundColor Cyan
+        $arguments = @('release', 'upload', $Version) + $assets.ToArray() + @('--clobber')
+        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Дозагрузка ZIP-архивов в GitHub Release $Version"
+        return
+    }
+
     Invoke-Checked -File $Dotnet -Arguments @('--version') -Description 'Проверка .NET SDK'
 
     & (Join-Path $PSScriptRoot 'Build-Browser.ps1') -Dotnet $Dotnet -Configuration Release -Publish
