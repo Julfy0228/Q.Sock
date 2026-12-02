@@ -14,5 +14,7 @@ artifacts
 **/*.key
 **/*.pfx
 **/appsettings.Local.json
+**/google-services.json
+**/.firebase-service-account.json
 Q.Sock.Server/wwwroot/avalonia
 integrations/moodle/local/qsock/server

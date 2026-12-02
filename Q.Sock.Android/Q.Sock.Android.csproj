@@ -16,6 +16,16 @@
         <AndroidUseInterpreter Condition="'$(RuntimeIdentifier)' == 'android-x86'">false</AndroidUseInterpreter>
         <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     </PropertyGroup>
+    <PropertyGroup Condition="'$(QsockFirebaseConfig)' == '' and Exists('google-services.json')">
+        <QsockFirebaseConfig>google-services.json</QsockFirebaseConfig>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(QsockFirebaseConfig)' != ''">
+        <DefineConstants>$(DefineConstants);QSOCK_FCM</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(QsockFirebaseConfig)' != ''">
+        <PackageReference Include="Xamarin.Firebase.Messaging" Version="125.0.1" />
+        <GoogleServicesJson Include="$(QsockFirebaseConfig)" />
+    </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Avalonia.Android" Version="12.1.3" />
         <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
