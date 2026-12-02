@@ -70,6 +70,9 @@ dotnet run --project Q.Sock.Client
 | Клиент Windows | `./build/Publish-Client.ps1` | `artifacts/products/client` |
 | Клиент Android | `dotnet build Q.Sock.Android -c Debug` | Подписанный отладочный APK в `Q.Sock.Android/bin/Debug/net10.0-android` |
 | Комплект Moodle для Windows | `./build/Package-Moodle.ps1 -Runtime win-x64` | `artifacts/products/moodle` |
+| ZIP-пакеты всех платформ и GitHub Release | `./build/Publish-Release.ps1 -Version v0.1.0 -Upload` | `artifacts/releases/v0.1.0` |
+
+Скрипт релиза собирает браузерные файлы, серверы Linux x64/ARM64 и Windows x64, клиент Windows, тестовые APK Android ARM64/x64/x86 и комплекты Moodle для Linux x64/ARM64 и Windows x64. Для браузера нужен workload `wasm-tools`, для Android — `android`, Android SDK API 36 и JDK 21. Android APK собираются в Debug и подписываются ключом разработчика; для магазинов приложений настройте собственную подпись. Перед `-Upload` отправьте текущую ветку в GitHub и войдите в `gh auth login`. Скрипт проверяет чистую рабочую копию и создаёт GitHub Release с архивами из локальной папки. Для standalone-сервера есть [инструкция установки на Debian 13](Deployment/Debian-13.md).
 
 Android-клиент требует Android 7.0 (API 24) или новее. Сборка без указания архитектуры включает ARM64 и x64. Для установки на конкретное устройство выберите нужную архитектуру.
 
