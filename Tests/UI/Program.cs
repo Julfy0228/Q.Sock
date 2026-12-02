@@ -64,6 +64,19 @@ internal static class Program
         Check(!AppIcons.Exists("material/ThisIconDoesNotExist"), "Неизвестное имя не должно приниматься.");
 
         var originalMessage = ":ChatBubble: :smile: :material/Call: `:Call:`";
+        var lesson = Guid.NewGuid();
+        Guid? openedLesson = null;
+        var lessonMessage = new MarkdownView($"[Открыть занятие](qsock-lesson:{lesson:D})", id =>
+        {
+            openedLesson = id;
+            return Task.CompletedTask;
+        });
+        var lessonAction = ((SelectableTextBlock)lessonMessage.Children.Single()).Inlines!
+            .OfType<InlineUIContainer>().Single().Child as Button;
+        Check(lessonAction is not null, "Напоминание должно содержать действие перехода.");
+        lessonAction!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Check(openedLesson == lesson, "Действие напоминания должно передать ID занятия.");
+
         var markdown = new MarkdownView(originalMessage);
         var paragraph = (SelectableTextBlock)markdown.Children.Single();
         var inlines = paragraph.Inlines!.ToArray();

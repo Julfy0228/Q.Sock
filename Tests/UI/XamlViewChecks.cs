@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -18,8 +20,11 @@ internal static class XamlViewChecks
     {
         CheckLoginBindings();
         CheckSettingsBindings();
+        CheckDeviceSessionConfirmation();
         CheckAppearanceBindings();
         CheckWorkspaceLayout();
+        CheckLongPressMenu();
+        CheckMenuIconColor();
         Console.WriteLine(
             "PASS: XAML login bindings and Enter, saved accounts, settings commands and rotation, theme editing and live resources, adaptive workspace."
         );
@@ -67,6 +72,22 @@ internal static class XamlViewChecks
                     loginCount == 1 && received == "BindingCheck:test-password",
                     "Вход по Enter потерял значения полей."
                 );
+                var visibility = view.FindControl<Button>("PasswordVisibility")!;
+                Check(password.PasswordChar == '*', "Пароль должен быть скрыт при открытии входа.");
+                visibility.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+                Check(
+                    password.PasswordChar == '\0' && password.Text == "test-password" &&
+                        password.IsFocused && AutomationProperties.GetName(visibility) == "Скрыть пароль",
+                    "Показ пароля должен сохранять текст, фокус и подпись кнопки."
+                );
+                visibility.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+                Check(password.PasswordChar == '*', "Повторное нажатие должно скрывать пароль.");
+                view.SetViewport(new(390, 740));
+                Check(Button(view, "Войти").HorizontalAlignment == Avalonia.Layout.HorizontalAlignment.Stretch,
+                    "На узком экране кнопка входа должна занимать ширину формы.");
+                view.SetViewport(new(1000, 740));
+                Check(Button(view, "Войти").HorizontalAlignment == Avalonia.Layout.HorizontalAlignment.Center,
+                    "На широком экране кнопка входа должна быть по центру формы.");
                 var register = Button(view, "Создать аккаунт");
                 Check(!register.IsVisible, "Регистрация должна зависеть от политики сервера.");
                 model.AllowRegistration = true;
@@ -85,9 +106,9 @@ internal static class XamlViewChecks
                 );
                 var logo = view.FindControl<Control>("LoginLogo")!;
                 view.SetViewport(new(390, 600));
-                Check(logo.Width == 32 && logo.Height == 32, "На низком экране логотип должен уменьшаться.");
+                Check(logo.Width == 38 && logo.Height == 38, "На низком экране логотип должен уменьшаться.");
                 view.SetViewport(new(390, 740));
-                Check(logo.Width == 46 && logo.Height == 46, "При достаточной высоте возвращается обычный размер логотипа.");
+                Check(logo.Width == 54 && logo.Height == 54, "При достаточной высоте возвращается обычный размер логотипа.");
             }
         );
         var browser = new LoginView { DataContext = new LoginViewModel { ShowServer = false } };
@@ -104,7 +125,6 @@ internal static class XamlViewChecks
     private static void CheckSettingsBindings()
     {
         var removed = 0;
-        var revoked = 0;
         var rotationCount = 0;
         var model = new SettingsViewModel { ShowRotation = true, AllowRotation = true };
         model.RotationChanged += (_, _) => rotationCount++;
@@ -124,27 +144,17 @@ internal static class XamlViewChecks
                         })
                     )
                 );
-                model.Sessions.Add(
-                    new(
-                        "Тестовое устройство",
-                        "Это устройство",
-                        new(() =>
-                        {
-                            revoked++;
-                            return Task.CompletedTask;
-                        })
-                    )
-                );
                 Dispatcher.UIThread.RunJobs();
                 view.UpdateLayout();
                 Button(view, "Удалить сохранённый вход").Command!.Execute(null);
-                Button(view, "Завершить сессию").Command!.Execute(null);
-                var rotation = view.GetVisualDescendants().OfType<CheckBox>().Single();
+                var rotation = view.GetVisualDescendants().OfType<ToggleSwitch>().Single();
+                Check(Equals(rotation.OnContent, "Вкл") && Equals(rotation.OffContent, "Выкл"),
+                    "У переключателей должны быть русские подписи состояний.");
                 rotation.IsChecked = false;
                 Dispatcher.UIThread.RunJobs();
                 Check(
-                    removed == 1 && revoked == 1,
-                    "Динамические команды аккаунтов или сессий потеряны."
+                    removed == 1,
+                    "Динамическая команда аккаунта потеряна."
                 );
                 Check(
                     !model.AllowRotation && rotationCount == 1,
@@ -222,16 +232,34 @@ internal static class XamlViewChecks
                     sidebar.IsEffectivelyVisible && sidebar.Bounds.Width == view.Workspace.Bounds.Width,
                     "Список чатов должен занимать всю ширину узкого окна."
                 );
-                foreach (var title in new[] { "Чаты", "Пространства" })
+                view.SidebarTitle.IsVisible = true;
+                var heading = view.FindControl<Grid>("SidebarHeading")!;
+                var searchButton = view.FindControl<Button>("OpenSidebarSearch")!;
+                Point? headingPosition = null;
+                foreach (var section in new[] { "Чаты", "Пространства", "Звонки", "Профиль" })
                 {
-                    view.SidebarTitle.Text = title;
-                    Arrange(390, false, false);
-                    Check(Grid.GetRow(view.SearchBackground) == 0 && Grid.GetColumn(view.SearchBackground) == 1,
-                        $"На ширине 390 поиск в разделе «{title}» должен быть в общей строке.");
-                    Arrange(349, false, false);
-                    Check(Grid.GetRow(view.SearchBackground) == 1 && Grid.GetColumnSpan(view.SearchBackground) == 3,
-                        $"На очень узком экране поиск в разделе «{title}» должен перенестись.");
+                    var hasSearch = section is "Чаты" or "Пространства";
+                    view.SidebarTitle.Text = section;
+                    view.SetActions(hasSearch ? new Button { Content = "+" } : null);
+                    view.SetLayout(390, false, false, navigationCanSearch: hasSearch);
+                    window.UpdateLayout();
+                    var currentPosition = view.SidebarTitle.TranslatePoint(default, sidebar);
+                    headingPosition ??= currentPosition;
+                    Check(currentPosition == headingPosition && currentPosition is not null,
+                        $"Заголовок «{section}» сместился.");
+                    Check(searchButton.IsVisible == hasSearch && !view.SearchBackground.IsVisible,
+                        $"Поиск в разделе «{section}» должен быть свёрнут.");
                 }
+                view.SetLayout(390, false, false, navigationCanSearch: true, navigationSearchOpen: true);
+                Check(!heading.IsVisible && view.SearchBackground.IsVisible && Grid.GetRow(view.SearchBackground) == 0,
+                    "Раскрытый поиск должен заменять заголовок.");
+                view.SetLayout(1280, false, false, navigationCanSearch: true);
+                Check(heading.IsVisible && searchButton.IsVisible && !view.SearchBackground.IsVisible,
+                    "На широком экране поиск должен открываться по кнопке в заголовке.");
+                view.SetLayout(1280, false, false, navigationCanSearch: true, navigationSearchOpen: true);
+                Check(!heading.IsVisible && view.SearchBackground.IsVisible && Grid.GetRow(view.SearchBackground) == 0,
+                    "На широком экране раскрытый поиск тоже должен заменять заголовок.");
+                view.SetActions(null);
                 Arrange(390, true, false);
                 Check(
                     !sidebar.IsVisible
@@ -242,11 +270,43 @@ internal static class XamlViewChecks
                 Arrange(1280, true, false);
                 Check(
                     members.IsVisible
-                        && sidebar.Bounds.Right == view.Conversation.Bounds.Left
-                        && view.Conversation.Bounds.Right == members.Bounds.Left
+                        && sidebar.Bounds.Right + 6 == view.Conversation.Bounds.Left
+                        && view.Conversation.Bounds.Right + 6 == members.Bounds.Left
                         && members.Bounds.Right == view.Workspace.Bounds.Width,
                     "В широком окне чат должен быть между каналами и участниками."
                 );
+                var left = view.FindControl<GridSplitter>("SidebarSplitter")!;
+                var right = view.FindControl<GridSplitter>("DetailsSplitter")!;
+                Check(left.IsEffectivelyVisible && right.IsEffectivelyVisible,
+                    "Границы обеих панелей должны быть доступны в широком окне.");
+                var initialSidebar = sidebar.Bounds.Width;
+                var initialMembers = members.Bounds.Width;
+                Drag(left, 36);
+                Drag(right, -30);
+                Arrange(850, true, false);
+                Check(!left.IsVisible && !right.IsVisible, "В среднем окне разделители должны скрываться.");
+                Arrange(1280, true, false);
+                Check(sidebar.Bounds.Width == initialSidebar + 36 && members.Bounds.Width == initialMembers + 30,
+                    "Перетаскивание и сужение окна должны сохранять размеры панелей.");
+                void Drag(GridSplitter splitter, double delta)
+                {
+                    var start = splitter.TranslatePoint(new Point(3, 10), window)!.Value;
+                    window.MouseDown(start, MouseButton.Left);
+                    window.MouseMove(start + new Vector(delta, 0), RawInputModifiers.LeftMouseButton);
+                    window.MouseUp(start + new Vector(delta, 0), MouseButton.Left);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                }
+
+                view.Activity.IsVisible = true;
+                view.SetLayout(1280, true, false, profilePage: true);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Check(sidebar.IsVisible && !view.Conversation.IsVisible && !members.IsVisible &&
+                    view.Activity.Bounds.Left >= sidebar.Bounds.Right && view.Activity.Bounds.Width >= 400,
+                    "Страница профиля должна открываться в рабочей области рядом с навигацией.");
+                view.Activity.IsVisible = false;
+
                 Arrange(1280, true, true);
                 Check(
                     !members.IsVisible
@@ -273,10 +333,77 @@ internal static class XamlViewChecks
         );
     }
 
+    private static void CheckDeviceSessionConfirmation()
+    {
+        var revoked = 0;
+        var row = MessengerView.DeviceSessionRow("Android · Test", "localhost:5211", "02.12.2026 10:25",
+            "PhoneAndroid", () =>
+            {
+                revoked++;
+                return Task.CompletedTask;
+            });
+        WithWindow(row, _ =>
+        {
+            var confirm = Button(row, "Завершить");
+            Check(!confirm.IsEffectivelyVisible, "Опасная команда требует подтверждения.");
+            Button(row, "Завершить сессию").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+            Check(revoked == 0 && confirm.IsEffectivelyVisible, "Первое нажатие только показывает подтверждение.");
+            Button(row, "Отмена").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+            Check(!confirm.IsEffectivelyVisible && revoked == 0, "Отмена закрывает подтверждение.");
+            Button(row, "Завершить сессию").RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+            confirm.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+            Check(revoked == 1, "Подтверждение завершает выбранный сеанс один раз.");
+        });
+    }
+
+    private static void CheckMenuIconColor()
+    {
+        var item = new MenuItem { Foreground = Brushes.Red };
+        MessengerView.SetMenuIcon(item, "DeleteOutlineOutlined");
+        var icon = (MaterialIcon)item.Icon!;
+        Check(Equals(icon.Foreground, Brushes.Red), "Значок должен брать цвет текста пункта меню.");
+        item.Foreground = Brushes.Gray;
+        Check(Equals(icon.Foreground, Brushes.Gray), "Значок должен обновляться при смене цвета пункта.");
+    }
+
+    private static void CheckLongPressMenu()
+    {
+        var row = new Border
+        {
+            Background = Brushes.Transparent,
+            Child = new SelectableTextBlock { Text = "Сообщение для проверки удержания" },
+        };
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = "Изменить" });
+        row.ContextMenu = menu;
+        MessengerView.AttachAndroidMenuGesture(row, menu);
+        WithWindow(row, window =>
+        {
+            var point = new Point(20, 10);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Check(!menu.IsOpen, "Короткое касание не должно открывать меню.");
+
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseMove(point + new Vector(30, 0), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(point + new Vector(30, 0), MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Check(!menu.IsOpen, "Прокрутка или выделение не должны открывать меню.");
+
+            window.MouseDown(point, MouseButton.Left);
+            Thread.Sleep(520);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Check(menu.IsOpen, "Удержание над текстом должно открыть меню после отпускания.");
+            menu.Close();
+        });
+    }
+
     private static Button Button(Control view, string label) =>
         view.GetVisualDescendants()
             .OfType<Button>()
-            .Single(button => Equals(button.Content, label));
+            .Single(button => Equals(button.Content, label) || AutomationProperties.GetName(button) == label);
 
     private static void WithWindow(Control content, Action<Window> action)
     {
