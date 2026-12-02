@@ -290,8 +290,50 @@ public sealed class MessengerClient : IAsyncDisposable
         try
         {
             using var d = JsonDocument.Parse(text);
-            if (d.RootElement.TryGetProperty("error", out var e))
+            if (d.RootElement.ValueKind == JsonValueKind.String)
+                text = d.RootElement.GetString() ?? text;
+            else if (d.RootElement.TryGetProperty("error", out var e))
                 text = e.GetString()!;
+            else if (d.RootElement.TryGetProperty("errors", out var errors)
+                && errors.ValueKind == JsonValueKind.Object)
+            {
+                var messages = new List<string>();
+                foreach (var property in errors.EnumerateObject())
+                {
+                    var friendly = property.Name switch
+                    {
+                        "DuplicateUserName" => "Этот логин уже занят.",
+                        "InvalidUserName" => "Логин может содержать латинские буквы, цифры, точку, дефис и подчёркивание.",
+                        "PasswordTooShort" => "Пароль должен содержать не менее 4 символов.",
+                        "PasswordRequiresDigit" => "Добавьте в пароль хотя бы одну цифру.",
+                        "PasswordRequiresUpper" => "Добавьте в пароль заглавную латинскую букву.",
+                        "PasswordRequiresLower" => "Добавьте в пароль строчную латинскую букву.",
+                        "PasswordRequiresNonAlphanumeric" => "Добавьте в пароль специальный символ.",
+                        _ => null,
+                    };
+                    if (friendly is not null)
+                    {
+                        messages.Add(friendly);
+                        continue;
+                    }
+                    if (property.Value.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in property.Value.EnumerateArray())
+                            if (item.GetString() is { Length: > 0 } message)
+                                messages.Add(message);
+                    }
+                    else if (property.Value.GetString() is { Length: > 0 } message)
+                    {
+                        messages.Add(message);
+                    }
+                }
+                if (messages.Count > 0)
+                    text = string.Join("\n", messages.Distinct(StringComparer.Ordinal));
+                else if (d.RootElement.TryGetProperty("detail", out var detail))
+                    text = detail.GetString() ?? text;
+                else if (d.RootElement.TryGetProperty("title", out var title))
+                    text = title.GetString() ?? text;
+            }
             else if (d.RootElement.TryGetProperty("status", out _))
                 text = r.StatusCode switch
                 {

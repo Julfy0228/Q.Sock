@@ -299,6 +299,32 @@ public sealed partial class MessengerView : UserControl
 
     private async Task Authenticate(string server, string username, string password, bool register)
     {
+        if (register)
+        {
+            username = username.Trim();
+            if (username.Length == 0)
+            {
+                await ShowDialog("Проверьте логин", Column(Text("Введите логин.")));
+                return;
+            }
+            if (username.Length > 256)
+            {
+                await ShowDialog("Проверьте логин", Column(Text("Логин слишком длинный. Максимум — 256 символов.")));
+                return;
+            }
+            if (username.Any(character =>
+                !char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-')))
+            {
+                await ShowDialog("Проверьте логин", Column(Text("В логине можно использовать латинские буквы, цифры, точку, дефис и подчёркивание.")));
+                return;
+            }
+            if (password.Length < 4)
+            {
+                await ShowDialog("Проверьте пароль", Column(Text("Пароль должен содержать не менее 4 символов.")));
+                return;
+            }
+        }
+
         await using var transport = new MessengerClient(server);
         var device = await accountRepository.GetOrCreateDeviceIdAsync();
         var auth = await transport.Login(

@@ -8,6 +8,7 @@
     <style>
       html, body, #out { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #171a22; }
       .loading { display: grid; place-items: center; height: 100%; color: #eceef5; font: 16px system-ui; }
+      .startup-error { box-sizing: border-box; padding: 24px; text-align: center; overflow: auto; overflow-wrap: anywhere; color: #ffb4ab; }
       .call-media {
         display: grid;
         container-type: size;
@@ -114,6 +115,15 @@
   </head>
   <body>
     <div id="out"><div class="loading">Загрузка Q.Sock…</div></div>
-    <script type="module" src="./main.js"></script>
+    <script type="module">
+      import('./main.js').catch(error => {
+        console.error('Q.Sock browser modules failed to load', error);
+        const loading = document.querySelector('#out > .loading');
+        if (loading) {
+          loading.textContent = `Не удалось загрузить Q.Sock: ${error?.message || error}`;
+          loading.classList.add('startup-error');
+        }
+      });
+    </script>
   </body>
 </html>

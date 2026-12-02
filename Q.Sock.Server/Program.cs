@@ -171,7 +171,23 @@ app.UseDefaultFiles();
 var contentTypes = new FileExtensionContentTypeProvider();
 contentTypes.Mappings[".pdb"] = "application/octet-stream";
 contentTypes.Mappings[".dat"] = "application/octet-stream";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
+app.UseStaticFiles(
+    new StaticFileOptions
+    {
+        ContentTypeProvider = contentTypes,
+        OnPrepareResponse = context =>
+        {
+            var path = context.Context.Request.Path.Value;
+            if (path?.StartsWith("/avalonia/", StringComparison.OrdinalIgnoreCase) == true
+                && (path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".js", StringComparison.OrdinalIgnoreCase)))
+            {
+                // Keep the browser bootstrap and its module graph in sync across deployments.
+                context.Context.Response.Headers.CacheControl = "no-cache";
+            }
+        },
+    }
+);
 app.UseRateLimiter();
 
 app.UseAuthentication();

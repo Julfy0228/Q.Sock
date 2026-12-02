@@ -6,6 +6,17 @@ import { pluginCache, verifyPluginSignature } from './plugin-cache.js';
 import { configureClipboard, readClipboardText } from './clipboard.js';
 import { configureNotifications, notificationPageActive, requestMessageNotifications, showMessageNotification, dismissCallNotification } from './notifications.js';
 
+const loading = document.querySelector('#out > .loading');
+
+function showStartupError(error) {
+  console.error('Q.Sock browser startup failed', error);
+  if (!loading) return;
+  loading.textContent = `Не удалось запустить Q.Sock: ${error?.message || error}`;
+  loading.classList.add('startup-error');
+  document.querySelector('#out')?.replaceChildren(loading);
+}
+
+try {
 const { setModuleImports, runMain, getConfig, getAssemblyExports } = await dotnet
   .withResourceLoader((type, name, url, integrity) => {
     if (type === 'dotnetjs') return url;
@@ -50,6 +61,10 @@ const browser = (await getAssemblyExports('Q.Sock.Browser.dll')).Q.Sock.Browser;
 configureMedia(browser.BrowserMediaExports);
 configureClipboard(browser.BrowserTextClipboard);
 configureNotifications(browser.BrowserMessageNotifications.Open);
-await runMain(getConfig().mainAssemblyName, []);
+const mainTask = runMain(getConfig().mainAssemblyName, []);
+loading?.remove();
 observePushNavigation(browser.BrowserMessageNotifications.OpenPushMessage);
-document.querySelector('#out > .loading')?.remove();
+await mainTask;
+} catch (error) {
+  showStartupError(error);
+}
