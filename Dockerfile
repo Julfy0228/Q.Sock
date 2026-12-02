@@ -16,15 +16,6 @@ RUN dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r linux-x64 --
     && cp Q.Sock.Server.Plugins.Moodle/bin/Release/net10.0/Q.Sock.Server.Plugins.Moodle.dll \
           Q.Sock.Server.Plugins.Moodle/bin/Release/net10.0/Q.Sock.Server.Plugins.Moodle.deps.json /out/server/server-plugins/moodle/ \
     && cp Q.Sock.Plugins.Moodle/bin/Release/net10.0/Q.Sock.Plugins.Moodle.dll /out/client-plugin/
-COPY <<'JSON' /out/server/server-plugins/moodle/module.json
-{
-  "id": "moodle",
-  "assembly": "Q.Sock.Server.Plugins.Moodle.dll",
-  "entryType": "Q.Sock.Server.Plugins.Moodle.MoodleModule",
-  "apiVersion": 1
-}
-JSON
-
 FROM ghcr.io/moodlehq/moodle-php-apache:8.2-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends curl util-linux libicu72 libssl3 zlib1g \
     && rm -rf /var/lib/apt/lists/* && a2enmod proxy proxy_http proxy_wstunnel
@@ -128,6 +119,11 @@ set -euo pipefail
 
 mkdir -p /var/moodledata
 chown www-data:www-data /var/moodledata
+if [ "${GOOGLE_APPLICATION_CREDENTIALS:-}" = /run/secrets/qsock-firebase ]; then
+  install -d -m 0755 /run/qsock
+  install -m 0600 -o www-data -g www-data /run/secrets/qsock-firebase /run/qsock/firebase.json
+  export GOOGLE_APPLICATION_CREDENTIALS=/run/qsock/firebase.json
+fi
 cd /var/www/html
 if [ ! -e /var/moodledata/.installed ]; then
   if [ ! -s /var/moodledata/.admin-password ]; then
@@ -147,8 +143,7 @@ mkdir -p "$bundle/client-modules" /var/moodledata/qsock-demo-keys
 chown -R www-data:www-data "$bundle/client-modules" /var/moodledata/qsock-demo-keys
 runuser -u www-data -- /opt/qsock-packer/Q.Sock.Tools.ModulePack \
   /opt/qsock-client-plugin/Q.Sock.Plugins.Moodle.dll "$bundle/client-modules" \
-  /var/moodledata/qsock-demo-keys/publisher.pem moodle 1.0.3 'Планирование занятий Moodle' \
-  Q.Sock.Plugins.Moodle.MoodleClientPlugin lesson-planning
+  /var/moodledata/qsock-demo-keys/publisher.pem
 
 apache2-foreground &
 apache_pid=$!

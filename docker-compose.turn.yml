@@ -1,0 +1,36 @@
+services:
+  moodle:
+    environment:
+      WebRtc__Turn__Urls__0: turn:${QSOCK_TURN_HOST:-127.0.0.1}:3478?transport=tcp
+      WebRtc__Turn__Secret: ${QSOCK_TURN_SECRET:?Set QSOCK_TURN_SECRET}
+      WebRtc__Turn__RelayOnly: 'true'
+
+  turn:
+    image: coturn/coturn:4.7.0
+    command:
+      - -n
+      - --log-file=stdout
+      - --use-auth-secret
+      - --static-auth-secret=${QSOCK_TURN_SECRET:?Set QSOCK_TURN_SECRET}
+      - --realm=qsock-demo
+      - --min-port=49160
+      - --max-port=49191
+      - --no-tls
+      - --no-dtls
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=0.0.0.0-255.255.255.255
+      - --allowed-peer-ip=172.29.231.2
+      - --listening-ip=172.29.231.2
+      - --relay-ip=172.29.231.2
+    ports:
+      - '127.0.0.1:3478:3478/tcp'
+    networks:
+      relay:
+        ipv4_address: 172.29.231.2
+
+networks:
+  relay:
+    ipam:
+      config:
+        - subnet: 172.29.231.0/29

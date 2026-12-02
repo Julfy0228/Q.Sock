@@ -1,0 +1,11 @@
+services:
+  moodle:
+    environment:
+      AndroidPush__ProjectId: ${QSOCK_FCM_PROJECT_ID:?Set QSOCK_FCM_PROJECT_ID}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/qsock-firebase
+    secrets:
+      - qsock-firebase
+
+secrets:
+  qsock-firebase:
+    file: ${QSOCK_FCM_CREDENTIALS_FILE:?Set QSOCK_FCM_CREDENTIALS_FILE}
