@@ -7,7 +7,6 @@
     x:CompileBindings="True"
     Design.Width="560"
     Design.Height="1100"
-    Background="{DynamicResource background}"
 >
     <UserControl.Styles>
         <Style Selector="TextBlock">
@@ -55,7 +54,7 @@
             <Button Content="Модули интерфейса" Command="{Binding PluginsCommand}" />
         </StackPanel>
         <TextBlock Text="Оформление" Classes="section" />
-        <CheckBox
+        <ToggleSwitch
             Content="Разрешить поворот экрана"
             IsVisible="{Binding ShowRotation}"
             IsChecked="{Binding AllowRotation, Mode=TwoWay}"
@@ -70,25 +69,6 @@
         <Button Content="Экспорт темы" Command="{Binding ExportThemeCommand}" />
         <Button Content="Показать QR-код темы" Command="{Binding ExportQrCommand}" />
         <Button Content="Настроить цвета" Command="{Binding EditThemeCommand}" />
-        <TextBlock Text="Активные устройства" Classes="section" />
-        <ItemsControl ItemsSource="{Binding Sessions}" IsVisible="{Binding HasSessions}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Spacing="12" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:SessionSettingsItem">
-                    <Border Padding="16" CornerRadius="12" Background="{DynamicResource panel}">
-                        <StackPanel Spacing="12">
-                            <TextBlock Text="{Binding DeviceName}" />
-                            <TextBlock Text="{Binding Activity}" FontSize="11" LineHeight="15.4" />
-                            <Button Content="Завершить сессию" Classes="danger" Command="{Binding RevokeCommand}" />
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
         <Button
             Content="Управление сервером и резервные копии"
             Command="{Binding AdminCommand}"

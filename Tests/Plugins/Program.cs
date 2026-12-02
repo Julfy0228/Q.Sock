@@ -1,5 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Configuration;
+using Q.Sock.Server.Modules;
 using Q.Sock.Core;
 using Q.Sock.Core.Plugins;
 using Q.Sock.Shared.Models.Auth;
@@ -18,10 +20,9 @@ internal static class Program
         var package = new PluginPackage
         {
             Id = "moodle",
-            Version = "1.0.0",
+            Version = "1.1.0",
             Target = "avalonia",
             Title = "Планирование занятий",
-            EntryType = "Q.Sock.Plugins.Moodle.MoodleClientPlugin",
             Slot = "lesson-planning",
             Sha256 = Convert.ToHexString(SHA256.HashData(bytes)),
             PublisherKey = Convert.ToBase64String(publisher.ExportSubjectPublicKeyInfo()),
@@ -38,7 +39,8 @@ internal static class Program
         await trust.Trust(server, package);
         await using var loaded = await loader.Load(server, package, bytes);
         Check(loaded.Instance.Id == "moodle", "Не удалось создать реальный отдельно собранный модуль.");
-        Check(loaded.Instance is IClientPlugin, "Контракт дублируется между контекстами загрузки.");
+        Check(loaded.Instance.GetType().BaseType == typeof(ClientPlugin), "Контракт дублируется между контекстами загрузки.");
+        Check(loaded.Instance.Version == package.Version, "Версия плагина не совпала с манифестом.");
         await Denied(() => loader.Load(new Uri("https://another-server.example/"), package, bytes));
         var title = package.Title;
         package.Title += " подмена";
@@ -104,19 +106,49 @@ internal static class Program
                 && await cache.Read(anotherKey, "another") is not null,
             "Очистка должна удалять только устаревшие пакеты текущего сервера."
         );
-        package.Version = "1.1.0";
+        package.Version = "99.0.0";
+        Sign(package, publisher);
+        await Invalid(() => loader.Load(server, package, bytes));
+        package.Version = loaded.Instance.Version;
         Sign(package, publisher);
         await using var update = await loader.Load(server, package, bytes);
         Check(
             update.Instance.GetType().Assembly != loaded.Instance.GetType().Assembly,
             "Обновление должно загружаться в отдельный контекст."
         );
+        var fixturePath = args.ElementAtOrDefault(1)
+            ?? "Tests/PluginFixture/bin/Debug/net10.0/PluginFixture.dll";
+        var fixtureBytes = await File.ReadAllBytesAsync(fixturePath);
+        var fixtureFolder = Directory.CreateDirectory(Path.Combine(directory, "server"));
+        await File.WriteAllBytesAsync(Path.Combine(fixtureFolder.FullName, "fixture.dll"), fixtureBytes);
+        var registry = ModuleRegistry.Load(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ServerPlugins:Directory"] = fixtureFolder.FullName }).Build());
+        Check(registry.Modules.Select(module => (module.Id, module.Version)).OrderBy(module => module.Id)
+            .SequenceEqual(new[] { ("first-server", "3.4.0"), ("second-server", "4.5.0") }),
+            "Оба серверных модуля должны загрузиться из одной DLL.");
+
+        package.Sha256 = Convert.ToHexString(SHA256.HashData(fixtureBytes));
+        foreach (var (id, version) in new[] { ("second-client", "2.3.0"), ("first-client", "1.2.0") })
+        {
+            package.Id = id;
+            package.Version = version;
+            Sign(package, publisher);
+            await trust.Trust(server, package);
+            await using var multiple = await loader.Load(server, package, fixtureBytes);
+            Check(multiple.Instance.Id == id && multiple.Instance.Version == version,
+                "Загружен чужой клиентский модуль из общей DLL.");
+        }
+        package.Id = "unknown";
+        Sign(package, publisher);
+        await trust.Trust(server, package);
+        await Invalid(() => loader.Load(server, package, fixtureBytes));
+
         using var changedPublisher = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         package.PublisherKey = Convert.ToBase64String(changedPublisher.ExportSubjectPublicKeyInfo());
         Sign(package, changedPublisher);
-        await Denied(() => loader.Load(server, package, bytes));
+        await Denied(() => loader.Load(server, package, fixtureBytes));
         Console.WriteLine(
-            "PASS: unsigned and untrusted rejection before load, real DLL loading, shared contract, origin isolation, metadata and byte tampering, cache reuse and repair, scoped pruning, updates and publisher rotation."
+            "PASS: unsigned and untrusted rejection before load, real DLL loading, shared contract, origin isolation, metadata and byte tampering, cache reuse and repair, scoped pruning, updates, publisher rotation and independent discovery of multiple plugins from one assembly."
         );
 
         static bool HasModule() =>

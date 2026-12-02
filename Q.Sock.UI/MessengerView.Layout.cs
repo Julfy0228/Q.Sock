@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Q.Sock.Shared.Models;
+using Q.Sock.UI.Views;
 using static Q.Sock.UI.UiFactory;
 
 namespace Q.Sock.UI;
@@ -13,18 +15,59 @@ public sealed partial class MessengerView
     private TextBox navigationSearch => workspaceView.Search;
     private StackPanel memberList => workspaceView.Members;
     private Grid bottomNavigation => workspaceView.BottomNavigation;
-    private Border searchSurface => workspaceView.SearchBackground;
+    private bool navigationSearchOpen;
+    private bool NavigationCanSearch => navigationSection is "Чаты" or "Пространства";
+
+    private void SetNavigationSearch(bool open)
+    {
+        navigationSearchOpen = open;
+        if (!open)
+            navigationSearch.Text = "";
+        UpdateLayoutMode();
+        if (open)
+            navigationSearch.Focus();
+    }
     private string navigationSection = "Чаты";
     private CallInfo[] availableCalls = [];
     private MemberInfo[] conversationMembers = [];
     private bool composingLayout;
     private bool compactWorkspace;
     private bool? membersOpen;
+    private Vector navigationOffset;
+
+    private void RestoreNavigationScroll() => Avalonia.Threading.Dispatcher.UIThread.Post(
+        () => workspaceView.NavigationScroller.Offset = navigationOffset,
+        Avalonia.Threading.DispatcherPriority.Loaded);
 
     private string DisplayName =>
         string.IsNullOrWhiteSpace(profile?.DisplayName)
             ? account?.UserName ?? "Пользователь"
             : profile.DisplayName;
+
+    private async Task LoadPanelPreferences()
+    {
+        if (await preferences.Read("workspace-panels") is not { } json)
+            return;
+        try
+        {
+            workspaceView.Panels = JsonSerializer.Deserialize<Views.WorkspaceView.PanelPreferences>(json) ?? new();
+        }
+        catch (JsonException)
+        {
+            workspaceView.Panels = new();
+        }
+    }
+
+    private Task SavePanelPreferences() =>
+        preferences.Write("workspace-panels", JsonSerializer.Serialize(workspaceView.Panels));
+
+    private async Task ToggleSidebar()
+    {
+        workspaceView.Panels = workspaceView.Panels with { SidebarVisible = !workspaceView.Panels.SidebarVisible };
+        RebuildNavigation();
+        UpdateLayoutMode();
+        await SavePanelPreferences();
+    }
 
     private void BuildWorkspace()
     {
@@ -56,8 +99,7 @@ public sealed partial class MessengerView
             loginView?.SetViewport(viewport);
             if (documentation is not null)
                 documentation.Height = Math.Max(100, viewport.Height - 210);
-            if (dialog?.Child is Border card)
-                card.MaxHeight = Math.Max(0, viewport.Height - card.Margin.Top - card.Margin.Bottom);
+            updateDialogLayout?.Invoke();
             var narrow = Bounds.Width < 760;
             if (compactWorkspace != narrow)
             {
@@ -69,13 +111,20 @@ public sealed partial class MessengerView
                 else
                     RebuildNavigation();
             }
+            if (spaceBack is not null)
+                spaceBack.IsVisible = narrow;
+            if (sidebarToggle is not null)
+                sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль";
             workspaceView.SetLayout(
                 Bounds.Width, showConversation, selectedChat?.Type == "direct", membersOpen,
-                profilePage: navigationSection == "Профиль"
+                profilePage: navigationSection == "Профиль", searching: searchingMessages,
+                searchResultsVisible: searchResultsVisible, navigationCanSearch: NavigationCanSearch,
+                navigationSearchOpen: navigationSearchOpen
             );
             messageList.Margin = new Thickness(narrow ? 16 : 28, 20);
             if (conversationHeaderTitle is not null)
                 conversationHeaderTitle.FontSize = narrow ? 18 : 24;
+            updateSearchLayout?.Invoke();
             if (conversationBack is not null)
                 conversationBack.IsVisible = narrow;
         }
@@ -87,6 +136,7 @@ public sealed partial class MessengerView
 
     private void ShowEmptyConversation(string title, string description)
     {
+        ResetMessageSearch();
         conversation.Children.Clear();
         var content = Column(Text(title, 24, strong: true));
         if (description.Length != 0)

@@ -9,11 +9,9 @@ public sealed class SettingsViewModel : ViewModel
     public SettingsViewModel()
     {
         Accounts.CollectionChanged += (_, _) => Notify(nameof(HasAccounts));
-        Sessions.CollectionChanged += (_, _) => Notify(nameof(HasSessions));
     }
 
     public bool HasAccounts => Accounts.Count > 0;
-    public bool HasSessions => Sessions.Count > 0;
     public string AccountHeading { get; init; } = "Аккаунты и серверы";
     public string AddAccountLabel { get; init; } = "Добавить аккаунт или сервер";
     public bool SessionOnly { get; init; }
@@ -32,7 +30,6 @@ public sealed class SettingsViewModel : ViewModel
     }
     public event EventHandler? RotationChanged;
     public ObservableCollection<AccountSettingsItem> Accounts { get; } = [];
-    public ObservableCollection<SessionSettingsItem> Sessions { get; } = [];
     public AsyncCommand PluginsCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand AddAccountCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand ImportThemeCommand { get; init; } = new(() => Task.CompletedTask);
@@ -49,10 +46,4 @@ public sealed record AccountSettingsItem(
     AsyncCommand SwitchCommand,
     AsyncCommand RemoveCommand,
     bool IsCurrent = false
-);
-
-public sealed record SessionSettingsItem(
-    string DeviceName,
-    string Activity,
-    AsyncCommand RevokeCommand
 );

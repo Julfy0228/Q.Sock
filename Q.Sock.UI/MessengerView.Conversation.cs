@@ -1,11 +1,14 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Q.Sock.Core;
 using Q.Sock.Shared.Models;
 using Q.Sock.UI.Plugins;
+using Q.Sock.UI.Views;
 using static Q.Sock.UI.UiFactory;
 
 namespace Q.Sock.UI;
@@ -18,15 +21,25 @@ public sealed partial class MessengerView
     private Button? attachFileButton;
     private Border? conversationLesson;
     private readonly StackPanel attachmentList = new() { Spacing = 8 };
+    private readonly Grid editingBanner = new()
+    {
+        IsVisible = false,
+        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+        ColumnSpacing = 8,
+    };
+    private ChatMessage? editedMessage;
+    private string? draftBeforeEdit;
     private readonly TextBlock composerNotice = Text("", 12, "muted");
 
     private void BuildConversation(ChatInfo chat)
     {
+        ResetMessageSearch();
         conversation.Children.Clear();
         Detach(messageScroll);
         Detach(messageInput);
         Detach(attachmentList);
         Detach(composerNotice);
+        Detach(editingBanner);
         var content = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
         var toolbar = new Grid
         {
@@ -39,8 +52,7 @@ public sealed partial class MessengerView
             "Назад к чатам",
             () =>
             {
-                showConversation = false;
-                UpdateLayoutMode();
+                ReturnToNavigation();
                 return Task.CompletedTask;
             },
             compact: true
@@ -65,7 +77,7 @@ public sealed partial class MessengerView
         if (chat.Type != "direct")
             actions.Children.Add(IconButton("PeopleOutlined", "Участники", ToggleMembers, compact: true));
         if (chat.Type != "room")
-            actions.Children.Add(IconButton("Search", "Поиск сообщений", () => Run(SearchMessages), compact: true));
+            AddConversationSearch(chat, toolbar, actions);
         var pluginActions = PluginActions(ClientUiLocation.Chat);
         if (pluginActions.Count > 0 || chat is { Type: "room", CanManage: true })
             actions.Children.Add(ConversationMenu(pluginActions, chat));
@@ -116,9 +128,9 @@ public sealed partial class MessengerView
         sendMessageButton.VerticalAlignment = VerticalAlignment.Bottom;
         Grid.SetColumn(sendMessageButton, 1);
         composer.Children.Add(sendMessageButton);
-        var footer = Column(attachmentList, composerNotice, composer);
+        var footer = Column(editingBanner, attachmentList, composerNotice, composer);
         footer.Spacing = 8;
-        var composerSurface = Surface(footer, "chrome", new Thickness(16));
+        var composerSurface = Surface(footer, "chrome", new Thickness(8, 6));
         Grid.SetRow(composerSurface, 3);
         content.Children.Add(composerSurface);
         conversation.Children.Add(content);
@@ -150,17 +162,42 @@ public sealed partial class MessengerView
         var members = await source.Get<MemberInfo[]>($"api/chats/{chat.Id}/members");
         if (client != source || selectedChat?.Id != chat.Id)
             return;
+        await EnrichSpaceMembers(members);
+        if (client != source || selectedChat?.Id != chat.Id)
+            return;
         conversationMembers = members;
         if (chat.Type != "direct")
             BuildMemberPanel(source, chat, members);
         UpdateComposer();
     }
 
-    private Task ToggleMembers()
+    private async Task EnrichSpaceMembers(MemberInfo[] members)
     {
-        membersOpen = !Views.WorkspaceView.ShowsMembers(Bounds.Width, membersOpen);
+        foreach (var extension in clientPlugins.Values.ToArray())
+        {
+            try
+            {
+                await extension.EnrichMembers(PluginContext(), members);
+            }
+            catch (Exception exception)
+            {
+                pluginError = exception.Message;
+            }
+        }
+    }
+
+    private async Task ToggleMembers()
+    {
+        if (Bounds.Width >= WorkspaceView.WideLayoutWidth)
+        {
+            var visible = WorkspaceView.ShowsMembers(Bounds.Width, workspaceView.Panels.MembersVisible);
+            workspaceView.Panels = workspaceView.Panels with { MembersVisible = !visible };
+            UpdateLayoutMode();
+            await SavePanelPreferences();
+            return;
+        }
+        membersOpen = !WorkspaceView.ShowsMembers(Bounds.Width, membersOpen);
         UpdateLayoutMode();
-        return Task.CompletedTask;
     }
 
     private void BuildMemberPanel(MessengerClient source, ChatInfo chat, MemberInfo[] members)
@@ -176,9 +213,12 @@ public sealed partial class MessengerView
         memberList.Children.Add(heading);
         if (CanManageChat(chat) && !chat.Managed && chat.GuildId is null && chat.Type == "group")
             memberList.Children.Add(Button("Добавить участника", () => Run(() => AddChatMember(source, chat))));
-        foreach (var member in members.OrderByDescending(member => member.Role == "owner").ThenBy(MemberName))
+        foreach (var section in MemberSections(members))
         {
-            memberList.Children.Add(ChatMemberRow(source, chat, member));
+            if (section.Key is not null)
+                memberList.Children.Add(Text(section.Key, 13, "secondary", strong: true));
+            foreach (var member in section)
+                memberList.Children.Add(ChatMemberRow(source, chat, member));
         }
         if (chat.Managed)
             memberList.Children.Add(Text(ManagedDescription(), 12, "muted"));
@@ -203,7 +243,7 @@ public sealed partial class MessengerView
         if (chat.Type == "room")
         {
             var join = Primary(
-                "Войти в голосовую комнату",
+                call is null && chat.Managed && CanManageChat(chat) ? "Начать занятие" : "Войти в голосовую комнату",
                 () => Run(call is null ? StartCall : () => OpenCall(call.Id))
             );
             join.HorizontalAlignment = HorizontalAlignment.Left;
@@ -233,9 +273,9 @@ public sealed partial class MessengerView
             sendMessageButton.IsEnabled =
                 canWrite
                 && !sending
-                && (!string.IsNullOrWhiteSpace(messageInput.Text) || attachments.Count > 0);
+                && (!string.IsNullOrWhiteSpace(messageInput.Text) || editedMessage is null && attachments.Count > 0);
         if (attachFileButton is not null)
-            attachFileButton.IsEnabled = canWrite && !sending;
+            attachFileButton.IsEnabled = editedMessage is null && canWrite && !sending;
         messageInput.IsReadOnly = !canWrite;
         composerNotice.Text = canWrite ? "" : "В этом чате вам доступно только чтение.";
         composerNotice.IsVisible = !canWrite;
@@ -244,7 +284,7 @@ public sealed partial class MessengerView
     private void RefreshAttachments()
     {
         attachmentList.Children.Clear();
-        attachmentList.IsVisible = attachments.Count > 0;
+        attachmentList.IsVisible = editedMessage is null && attachments.Count > 0;
         foreach (var file in attachments.ToArray())
         {
             var current = file;
@@ -283,7 +323,7 @@ public sealed partial class MessengerView
         var own = message.SenderId == profile?.Id;
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("32,*"),
+            ColumnDefinitions = new ColumnDefinitions("32,*,Auto"),
             ColumnSpacing = 10,
             Background = Brushes.Transparent,
         };
@@ -308,7 +348,7 @@ public sealed partial class MessengerView
         body.Spacing = 5;
         body.VerticalAlignment = VerticalAlignment.Top;
         if (!string.IsNullOrWhiteSpace(message.Text))
-            body.Children.Add(new MarkdownView(message.Text));
+            body.Children.Add(new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id))));
         foreach (var file in message.Attachments)
             body.Children.Add(FileAttachment(file));
         Grid.SetColumn(body, 1);
@@ -340,10 +380,11 @@ public sealed partial class MessengerView
         }
         if (tools.Children.Count > 0 && !OperatingSystem.IsAndroid())
         {
-            labels.Margin = new Thickness(0, 0, tools.Children.Count * 40, 0);
-            Grid.SetColumn(tools, 1);
+            Grid.SetColumn(tools, 2);
             grid.Children.Add(tools);
         }
+        else
+            Grid.SetColumnSpan(body, 2);
         return row;
     }
 

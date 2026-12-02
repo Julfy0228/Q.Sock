@@ -36,6 +36,7 @@ public sealed class ClientPluginInstaller(
                 bytes = null;
             }
         }
+        var downloaded = bytes is null;
         bytes ??= await client.DownloadLimited(package.AssetUrl, 20 * 1024 * 1024, cancellation);
         cancellation.ThrowIfCancellationRequested();
         await (signatures ?? new ManagedPluginSignatureVerifier()).Verify(package, bytes);
@@ -53,7 +54,8 @@ public sealed class ClientPluginInstaller(
         );
         try
         {
-            await cache.Write(serverKey, key, bytes);
+            if (downloaded)
+                await cache.Write(serverKey, key, bytes);
         }
         catch
         {

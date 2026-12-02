@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -26,8 +27,8 @@ public sealed partial class MessengerView : UserControl
     private readonly string? launchCode;
     private readonly ICallPlatform? callPlatform;
     private readonly Func<Guid, Uri, Task>? openCallWindow;
-    private readonly Dictionary<string, IClientPlugin> clientPlugins;
-    private readonly Dictionary<string, IClientPlugin> builtInPlugins;
+    private readonly Dictionary<string, ClientPlugin> clientPlugins;
+    private readonly Dictionary<string, ClientPlugin> builtInPlugins;
     private readonly IPluginCache pluginCache;
     private readonly PublisherTrustStore pluginTrust;
     private readonly IPluginSignatureVerifier pluginSignatures;
@@ -35,6 +36,8 @@ public sealed partial class MessengerView : UserControl
     private readonly IClientPreferences preferences;
     private readonly IQrScanner? qrScanner;
     private readonly IDisplaySettings? displaySettings;
+    private readonly string deviceName;
+    private readonly Action? hideToTray;
     private readonly List<SavedAccount> accounts = [];
     private readonly Grid root = new();
     private readonly WorkspaceView workspaceView = new();
@@ -75,22 +78,31 @@ public sealed partial class MessengerView : UserControl
         string? browserOrigin = null,
         string? launchCode = null,
         ICallPlatform? callPlatform = null,
-        IEnumerable<IClientPlugin>? plugins = null,
+        IEnumerable<ClientPlugin>? plugins = null,
         IClientPreferences? preferences = null,
         IQrScanner? qrScanner = null,
         IMessageNotifications? notifications = null,
         IDisplaySettings? displaySettings = null,
         IPluginCache? pluginCache = null,
         IPluginSignatureVerifier? pluginSignatures = null,
-        Func<Guid, Uri, Task>? openCallWindow = null
+        Func<Guid, Uri, Task>? openCallWindow = null,
+        string? deviceName = null,
+        Action? hideToTray = null
     )
     {
+        var culture = CultureInfo.GetCultureInfo("ru-RU");
+        CultureInfo.DefaultThreadCurrentCulture = culture;
+        CultureInfo.CurrentCulture = culture;
         this.accountRepository = accountRepository;
         this.browserOrigin = browserOrigin;
         this.launchCode = launchCode;
         this.qrScanner = qrScanner;
         this.notifications = notifications;
         this.displaySettings = displaySettings;
+        this.hideToTray = hideToTray;
+        this.deviceName = deviceName ?? (OperatingSystem.IsBrowser() ? "Браузер · Q.Sock"
+            : OperatingSystem.IsWindows() ? "Windows · " + Environment.MachineName
+            : Environment.MachineName);
         this.callPlatform = callPlatform;
         this.openCallWindow = openCallWindow;
         builtInPlugins = (plugins ?? []).ToDictionary(plugin => plugin.Id);
@@ -137,7 +149,12 @@ public sealed partial class MessengerView : UserControl
             KeyDownEvent,
             async (_, args) =>
             {
-                if (args.Key == Key.Enter && !args.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                if (args.Key == Key.Escape && editedMessage is not null)
+                {
+                    args.Handled = true;
+                    StopEditingMessage();
+                }
+                else if (args.Key == Key.Enter && !args.KeyModifiers.HasFlag(KeyModifiers.Shift))
                 {
                     args.Handled = true;
                     await Run(SendMessage);
@@ -145,7 +162,14 @@ public sealed partial class MessengerView : UserControl
             },
             RoutingStrategies.Tunnel
         );
+        workspaceView.PanelPreferencesChanged += async () => await Run(SavePanelPreferences);
+        workspaceView.SearchToggleRequested += SetNavigationSearch;
         AddHandler(GotFocusEvent, InputFocused);
+        KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Escape)
+                args.Handled = Back();
+        };
         SizeChanged += (_, _) => UpdateInputViewport();
         AttachedToVisualTree += async (_, _) =>
         {
@@ -167,6 +191,7 @@ public sealed partial class MessengerView : UserControl
     private async Task Initialize()
     {
         await LoadNotificationPreferences();
+        await LoadPanelPreferences();
         if (await preferences.Read("theme") is { } theme)
         {
             try
@@ -199,15 +224,24 @@ public sealed partial class MessengerView : UserControl
         ShowLogin();
         if (browserOrigin is null && refreshLoginIdentity is { } refreshIdentity)
             await refreshIdentity();
+        if (pendingNotification is { } notification)
+        {
+            pendingNotification = null;
+            if (accounts.Any(saved => saved.SessionId == notification.SessionId))
+            {
+                await OpenAccountNotification(notification.ChatId, notification.SessionId, notification.CallId);
+                return;
+            }
+        }
         if (accounts.LastOrDefault() is { } saved)
         {
             try
             {
-                await ConnectAccount(saved);
+                await ConnectSavedAccount(saved);
             }
             catch (HttpRequestException)
             {
-                status.Text = "Сохранённая сессия недоступна. Войдите повторно.";
+                status.Text = "Сервер сохранённого аккаунта недоступен.";
                 ShowLogin();
             }
         }
@@ -222,7 +256,7 @@ public sealed partial class MessengerView : UserControl
             {
                 code = launchCode,
                 deviceId = await accountRepository.GetOrCreateDeviceIdAsync(),
-                deviceName = "Браузер · Avalonia",
+                deviceName = this.deviceName,
             }
         );
         transport.Restore(response.Auth);
@@ -254,8 +288,10 @@ public sealed partial class MessengerView : UserControl
         {
             await action();
         }
+        catch (OperationCanceledException) { }
         catch (Exception exception)
         {
+            ClientDiagnostics.Record("Messenger action", exception);
             status.Text = exception.Message;
             await ShowDialog("Не удалось выполнить действие", Column(Text(exception.Message)));
         }
@@ -269,7 +305,7 @@ public sealed partial class MessengerView : UserControl
             username,
             password,
             device,
-            Environment.MachineName,
+            deviceName,
             register
         );
         var saved = accounts.FirstOrDefault(item =>
@@ -280,7 +316,10 @@ public sealed partial class MessengerView : UserControl
             saved = new() { ServerUrl = transport.Server.AbsoluteUri, UserName = username };
             accounts.Add(saved);
         }
+        if (saved.SessionId != Guid.Empty && saved.SessionId != auth.SessionId)
+            (notifications as IAndroidPushNotifications)?.Forget(saved.SessionId);
         UpdateSession(saved, auth);
+        expiredSavedAccounts.Remove(saved);
         await accountRepository.SaveAsync(accounts);
         await ConnectAccount(saved);
     }
@@ -295,11 +334,19 @@ public sealed partial class MessengerView : UserControl
 
     private async Task ConnectAccount(SavedAccount saved)
     {
+        if (notifiedIncomingCall is { } pendingCall)
+            ResolveIncomingCall(pendingCall.Id, answered: false);
+        answeredIncomingCalls.Clear();
         await LeaveCall();
         await UnloadClientPlugins();
         if (client is not null)
             await client.DisposeAsync();
         client = new(saved.ServerUrl);
+        androidPushRegistered = false;
+        (notifications as IAndroidPushNotifications)?.SetActiveSession(null);
+        browserPushActive = false;
+        browserPushKey = null;
+        (notifications as IBrowserPushNotifications)?.SetActiveAccount(null);
         var connectedClient = client;
         avatarImages.Clear();
         recentNotifications.Clear();
@@ -322,6 +369,11 @@ public sealed partial class MessengerView : UserControl
             UpdateSession(saved, session);
             Dispatcher.UIThread.Post(async () => await accountRepository.SaveAsync(accounts));
         };
+        client.Reconnected += () => Dispatcher.UIThread.Post(async () =>
+        {
+            if (client == connectedClient)
+                await Run(RefreshWorkspace);
+        });
         client.Changed += change =>
             Dispatcher.UIThread.Post(
                 async () => await Run(() => HandleWorkspaceChange(connectedClient, change))
@@ -333,6 +385,8 @@ public sealed partial class MessengerView : UserControl
                     return;
                 await LeaveCall();
                 accounts.Remove(saved);
+                (notifications as IAndroidPushNotifications)?.Forget(saved.SessionId);
+                (notifications as IAndroidPushNotifications)?.SetActiveSession(null);
                 await accountRepository.SaveAsync(accounts);
                 client = null;
                 await UnloadClientPlugins();
@@ -341,46 +395,84 @@ public sealed partial class MessengerView : UserControl
                 ShowLogin();
             });
         client.IncomingCall += incoming =>
-            Dispatcher.UIThread.Post(
-                async () => await Run(() => ShowIncomingCall(connectedClient, incoming))
-            );
+        {
+            if (incoming.TryGetProperty("id", out var id) && id.TryGetGuid(out var callId))
+                Dispatcher.UIThread.Post(async () => await Run(() => ShowIncomingCall(connectedClient, callId)));
+        };
+        client.IncomingCallAnswered += callId => Dispatcher.UIThread.Post(() =>
+        {
+            if (client == connectedClient)
+                ResolveIncomingCall(callId, answered: true);
+        });
         await client.EnsureToken();
         profile = await client.Get<Profile>("api/me");
+        (notifications as IBrowserPushNotifications)?.SetActiveAccount(profile.Id);
         await client.Connect();
+        (notifications as IAndroidPushNotifications)?.SetActiveSession(saved.SessionId);
         serverInfo = await client.PublicGet<ServerInfo>("api/server");
         manifest = await client.PublicGet<UiManifest>("api/ui/manifest");
-        var descriptors = await new UiModuleCache(cacheDirectory).Update(client);
-        foreach (var descriptor in descriptors.Values)
-            descriptor.Dispose();
-        await RefreshClientPlugins(refreshNavigation: false);
+        await RefreshClientPlugins(refreshNavigation: false, fetchManifest: false);
         BuildWorkspace();
         await RefreshWorkspace();
         ApplyPluginShell();
+        if (client == connectedClient)
+        {
+            await RefreshBrowserPush(connectedClient);
+            await RoutePendingBrowserPush();
+        }
+        if (client == connectedClient && profile is { } connectedProfile)
+            await SaveAccountPortrait(saved, connectedClient, connectedProfile);
         if (browserOrigin is null)
             pluginTimer.Start();
-        if (notifications is not null && notificationsEnabled && !notificationsPermissionChecked)
+        if (notifications is { RequestOnConnect: true } && (notificationsEnabled || callNotificationsEnabled) && !notificationsPermissionChecked)
         {
             notificationsPermissionChecked = true;
             await notifications.Enable();
         }
+        _ = SyncAndroidPush();
     }
 
-    private async Task ShowIncomingCall(MessengerClient source, JsonElement incoming)
+    private async Task ShowIncomingCall(MessengerClient source, Guid callId)
     {
-        if (client != source || !incoming.TryGetProperty("id", out var id) ||
-            !id.TryGetGuid(out var callId) || activeCallId == callId)
+        if (client != source || answeredIncomingCalls.Contains(callId) ||
+            activeCallId == callId || incomingCallId == callId)
             return;
-        var call = await source.Get<CallInfo>($"api/calls/{callId}");
-        if (client != source || call.Status != "live" || activeCallId == callId)
+        CallInfo call;
+        try
+        {
+            call = await source.Get<CallInfo>($"api/calls/{callId}");
+        }
+        catch (HttpRequestException error) when (error.StatusCode is
+            System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden)
+        {
+            return;
+        }
+        if (client != source || call.Status != "live" || activeCallId == callId ||
+            incomingCallId == callId || answeredIncomingCalls.Contains(callId))
             return;
         await ShowDialog(
             "Входящий звонок",
             Column(
                 Text(call.Title),
-                Button("Ответить", () => Run(() => OpenCall(call.Id)))
+                Button("Ответить", () => Run(async () =>
+                {
+                    ResolveIncomingCall(call.Id, answered: false);
+                    await OpenCall(call.Id);
+                })),
+                Button("Отклонить", () =>
+                {
+                    ResolveIncomingCall(call.Id, answered: true);
+                    return Task.CompletedTask;
+                })
             )
         );
         incomingCallId = call.Id;
+        if (callNotificationsEnabled && notifications is not null && account is { } saved)
+        {
+            notifiedIncomingCall = call;
+            if (!notifications.IsActive)
+                notifications.Show("Входящий звонок", call.Title, call.ChatId, saved.SessionId, call.Id);
+        }
     }
 
     private async Task HandleWorkspaceChange(MessengerClient source, JsonElement change)
@@ -460,7 +552,7 @@ public sealed partial class MessengerView : UserControl
                     incomingCallId is { } pending &&
                     !availableCalls.Any(call => call.Id == pending && call.Status == "live")
                 )
-                    CloseDialog();
+                    await ResolveUnavailableCall(source, pending);
             }
             RebuildNavigation();
             if (refreshConversation && activeCall is not null)
@@ -505,9 +597,16 @@ public sealed partial class MessengerView : UserControl
 
     private async Task SelectChat(ChatInfo chat)
     {
+        if (workspaceView.Activity.IsVisible)
+            CloseDialog();
+        StopEditingMessage();
+        if (selectedGuild == chat.GuildId && workspaceView.NavigationScroller.IsEffectivelyVisible)
+            navigationOffset = workspaceView.NavigationScroller.Offset;
         selectedMessages.Clear();
         selectionAnchor = null;
         selectedChat = chat;
+        if (chat.Type == "channel" && chat.GuildId is { } spaceId)
+            lastSpaceChannels[spaceId] = chat.Id;
         membersOpen = null;
         conversationMembers = [];
         memberList.Children.Clear();
@@ -515,6 +614,7 @@ public sealed partial class MessengerView : UserControl
         navigationSection = chat.GuildId is null ? "Чаты" : "Пространства";
         messageSearch = "";
         historyPages = 1;
+        historyOffset = 0;
         attachments.Clear();
         messageInput.Text = "";
         operationId = null;
@@ -526,20 +626,22 @@ public sealed partial class MessengerView : UserControl
         await Task.WhenAll(LoadConversationMembers(), LoadMessages());
     }
 
-    private async Task LoadMessages(bool showOlder = false)
+    private async Task LoadMessages(bool showOlder = false, Vector? restoreOffset = null)
     {
         var source = client;
         if (selectedChat is null || selectedChat.Type == "room" || source is null)
             return;
         var currentChat = selectedChat.Id;
         var request = ++historyRequest;
-        var query = Uri.EscapeDataString(messageSearch);
+        var search = messageSearch;
+        var query = Uri.EscapeDataString(search);
+        var offset = search.Length == 0 ? historyOffset : 0;
         var messages = new List<ChatMessage>();
         var hasOlder = false;
         for (var page = 0; page < historyPages; page++)
         {
             var batch = await source.Get<ChatMessage[]>(
-                $"api/chats/{currentChat}/messages?offset={page * 100}&search={query}"
+                $"api/chats/{currentChat}/messages?offset={offset + page * 100}&search={query}"
             );
             messages.AddRange(batch);
             hasOlder = batch.Length == 100;
@@ -549,19 +651,13 @@ public sealed partial class MessengerView : UserControl
         if (client != source || selectedChat?.Id != currentChat || request != historyRequest)
             return;
         messageList.Children.Clear();
-        if (messageSearch.Length > 0)
-            messageList.Children.Add(
-                Button(
-                    $"Поиск: {messageSearch} · Сбросить",
-                    () =>
-                        Run(async () =>
-                        {
-                            messageSearch = "";
-                            historyPages = 1;
-                            await LoadMessages();
-                        })
-                )
-            );
+        if (offset > 0)
+            messageList.Children.Add(Button("К последним сообщениям", () => Run(async () =>
+            {
+                historyPages = 1;
+                historyOffset = 0;
+                await LoadMessages();
+            })));
         if (hasOlder && historyPages < 1000)
             messageList.Children.Add(
                 Button(
@@ -606,10 +702,10 @@ public sealed partial class MessengerView : UserControl
         if (messages.Count == 0)
             messageList.Children.Add(
                 Card(
-                    Column(
-                        Text("Начните разговор", 18, strong: true),
-                        Text("Сообщения и файлы этого чата появятся здесь.", 13, "muted")
-                    )
+                    search.Length > 0
+                        ? Column(Text("Сообщения не найдены", 18, strong: true))
+                        : Column(Text("Начните разговор", 18, strong: true),
+                            Text("Сообщения и файлы этого чата появятся здесь.", 13, "muted"))
                 )
             );
         Dispatcher.UIThread.Post(
@@ -617,13 +713,17 @@ public sealed partial class MessengerView : UserControl
             {
                 if (client != source || selectedChat?.Id != currentChat || request != historyRequest)
                     return;
-                if (showOlder)
+                if (restoreOffset is Vector position)
+                    messageScroll.Offset = position;
+                else if (showOlder)
                     messageScroll.Offset = default;
                 else
                     messageScroll.ScrollToEnd();
             },
             DispatcherPriority.Loaded
         );
+        if (search.Length > 0 || offset > 0)
+            return;
         await source.Mutate($"api/chats/{currentChat}/read", HttpMethod.Post);
         if (
             client == source
@@ -640,12 +740,21 @@ public sealed partial class MessengerView : UserControl
         if (client is null || selectedChat is null || sending)
             return;
         var text = messageInput.Text ?? "";
-        if (string.IsNullOrWhiteSpace(text) && attachments.Count == 0)
+        var editing = editedMessage;
+        if (string.IsNullOrWhiteSpace(text) && (editing is not null || attachments.Count == 0))
             return;
         sending = true;
         UpdateComposer();
         try
         {
+            if (editing is not null)
+            {
+                await client.Mutate($"api/messages/{editing.Id}", HttpMethod.Patch, new { text });
+                if (editedMessage == editing)
+                    StopEditingMessage();
+                await LoadMessages();
+                return;
+            }
             operationId ??= Guid.NewGuid();
             await client.Post<JsonElement>(
                 $"api/chats/{selectedChat.Id}/messages",
@@ -671,24 +780,22 @@ public sealed partial class MessengerView : UserControl
 
     private async Task UploadFile()
     {
-        if (client is null || selectedChat is null || TopLevel.GetTopLevel(this) is not { } top)
+        if (client is not { } source || selectedChat is not { } chat || TopLevel.GetTopLevel(this) is not { } top)
             return;
         var files = await top.StorageProvider.OpenFilePickerAsync(
             new() { Title = "Прикрепить файлы", AllowMultiple = true }
         );
         foreach (var file in files)
         {
+            if (client != source || selectedChat?.Id != chat.Id)
+                return;
             await using var stream = await file.OpenReadAsync();
-            attachments.Add(
-                await client.Upload<FileInfoDto>(
-                    $"api/chats/{selectedChat.Id}/files",
-                    stream,
-                    file.Name
-                )
-            );
+            var uploaded = await source.Upload<FileInfoDto>($"api/chats/{chat.Id}/files", stream, file.Name);
+            if (client != source || selectedChat?.Id != chat.Id)
+                return;
+            attachments.Add(uploaded);
+            RefreshAttachments();
         }
-        status.Text = $"Прикреплено файлов: {attachments.Count}";
-        RefreshAttachments();
     }
 
     private async Task SaveFile(FileInfoDto file)
@@ -719,34 +826,44 @@ public sealed partial class MessengerView : UserControl
         );
     }
 
-    private Task SearchMessages() =>
-        ShowTextForm(
-            "Поиск сообщений",
-            "Текст",
-            messageSearch,
-            async value =>
-            {
-                messageSearch = value.Trim();
-                historyPages = 1;
-                await LoadMessages();
-            }
-        );
+    private Task EditMessage(ChatMessage message)
+    {
+        if (sending || selectedChat?.Id != message.ChatId)
+            return Task.CompletedTask;
+        if (editedMessage is null)
+            draftBeforeEdit = messageInput.Text;
+        editedMessage = message;
+        editingBanner.Children.Clear();
+        var label = Ellipsis("Редактирование сообщения", 13, "secondary");
+        label.VerticalAlignment = VerticalAlignment.Center;
+        editingBanner.Children.Add(label);
+        var cancel = IconButton("Close", "Отменить редактирование", () =>
+        {
+            StopEditingMessage();
+            return Task.CompletedTask;
+        }, compact: true);
+        Grid.SetColumn(cancel, 1);
+        editingBanner.Children.Add(cancel);
+        editingBanner.IsVisible = true;
+        attachmentList.IsVisible = false;
+        messageInput.Text = message.Text;
+        messageInput.Focus();
+        messageInput.CaretIndex = message.Text.Length;
+        UpdateComposer();
+        return Task.CompletedTask;
+    }
 
-    private Task EditMessage(ChatMessage message) =>
-        ShowTextForm(
-            "Изменить сообщение",
-            "Текст",
-            message.Text,
-            async value =>
-            {
-                await client!.Mutate(
-                    $"api/messages/{message.Id}",
-                    HttpMethod.Patch,
-                    new { text = value }
-                );
-                await LoadMessages();
-            }
-        );
+    private void StopEditingMessage()
+    {
+        if (editedMessage is null)
+            return;
+        editedMessage = null;
+        editingBanner.IsVisible = false;
+        messageInput.Text = draftBeforeEdit ?? "";
+        draftBeforeEdit = null;
+        RefreshAttachments();
+        UpdateComposer();
+    }
 
     private async Task ShowTextForm(
         string title,
@@ -787,6 +904,7 @@ public sealed partial class MessengerView : UserControl
     }
 
     private Control[] disabledDialogBackground = [];
+    private Action? updateDialogLayout;
 
     private Task ShowDialog(string title, Control body, double maxWidth = 600, bool activity = false)
     {
@@ -794,11 +912,20 @@ public sealed partial class MessengerView : UserControl
         if (activeCall is not null)
             activeCall.View.IsVisible = false;
         var fullScreen = activity && Bounds.Width < 760;
-        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        heading.Children.Add(Text(title, 22));
+        var docked = activity && !showingLogin && Bounds.Width >= 760;
+        var page = fullScreen || docked;
+        var heading = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions(page ? "Auto,*" : "*,Auto"),
+            ColumnSpacing = 8,
+        };
+        var headingText = Text(title, 22);
+        headingText.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(headingText, page ? 1 : 0);
+        heading.Children.Add(headingText);
         var close = IconButton(
-            fullScreen ? "ArrowBack" : "Close",
-            fullScreen ? "Назад" : "Закрыть",
+            page ? "ArrowBack" : "Close",
+            page ? "Назад" : "Закрыть",
             () =>
             {
                 CloseDialog();
@@ -806,7 +933,7 @@ public sealed partial class MessengerView : UserControl
             },
             compact: true
         );
-        Grid.SetColumn(close, 1);
+        Grid.SetColumn(close, page ? 0 : 1);
         heading.Children.Add(close);
         var card = Card(
             new ScrollViewer
@@ -816,26 +943,55 @@ public sealed partial class MessengerView : UserControl
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             }
         );
-        card.Bind(
-            Border.BackgroundProperty,
-            new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("background")
-        );
-        card.MaxWidth = fullScreen ? double.PositiveInfinity : maxWidth;
-        card.Margin = new Thickness(fullScreen ? 0 : Bounds.Width < 760 ? 12 : 20);
-        card.MaxHeight = Math.Max(0, ContentViewport.Height - card.Margin.Top - card.Margin.Bottom);
-        card.VerticalAlignment = fullScreen ? VerticalAlignment.Stretch : VerticalAlignment.Center;
-        card.HorizontalAlignment = HorizontalAlignment.Stretch;
-        dialog = new Border
+        var layer = new Border { Child = card, ZIndex = 20 };
+        dialog = layer;
+        bool? previousDocked = null;
+        bool? previousPage = null;
+        updateDialogLayout = () =>
         {
-            Background = Brush.Parse("#BB080A10"),
-            Child = card,
-            ZIndex = 20,
+            docked = activity && !showingLogin && Bounds.Width >= 760;
+            page = docked || activity && Bounds.Width < 760;
+            if (previousPage != page)
+            {
+                heading.ColumnDefinitions = new ColumnDefinitions(page ? "Auto,*" : "*,Auto");
+                Grid.SetColumn(headingText, page ? 1 : 0);
+                Grid.SetColumn(close, page ? 0 : 1);
+                var label = page ? "Назад" : "Закрыть";
+                close.Content = new MaterialIcon(page ? "ArrowBack" : "Close", 20);
+                Avalonia.Automation.AutomationProperties.SetName(close, label);
+                ToolTip.SetTip(close, label);
+                card.Bind(Border.BackgroundProperty,
+                    new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(page ? "chrome" : "background"));
+                card.CornerRadius = new CornerRadius(page ? 0 : 14);
+                card.VerticalAlignment = page ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+                card.HorizontalAlignment = HorizontalAlignment.Stretch;
+                card.MaxWidth = page ? double.PositiveInfinity : maxWidth;
+                previousPage = page;
+            }
+            card.Margin = new Thickness(page ? 0 : Bounds.Width < 760 ? 12 : 20);
+            card.MaxHeight = Math.Max(0, ContentViewport.Height - card.Margin.Top - card.Margin.Bottom);
+            if (previousDocked == docked)
+                return;
+            Detach(layer);
+            foreach (var control in disabledDialogBackground)
+                control.IsEnabled = true;
+            disabledDialogBackground = [];
+            workspaceView.Activity.IsVisible = docked;
+            layer.Background = docked ? Brushes.Transparent : Brush.Parse("#BB080A10");
+            if (docked)
+                workspaceView.Activity.Children.Add(layer);
+            else
+            {
+                disabledDialogBackground = root.Children.Where(control => control.IsEnabled).ToArray();
+                foreach (var control in disabledDialogBackground)
+                    control.IsEnabled = false;
+                root.Children.Add(layer);
+            }
+            KeyboardNavigation.SetTabNavigation(layer,
+                docked ? KeyboardNavigationMode.Continue : KeyboardNavigationMode.Cycle);
+            previousDocked = docked;
         };
-        KeyboardNavigation.SetTabNavigation(dialog, KeyboardNavigationMode.Cycle);
-        disabledDialogBackground = root.Children.Where(control => control.IsEnabled).ToArray();
-        foreach (var control in disabledDialogBackground)
-            control.IsEnabled = false;
-        root.Children.Add(dialog);
+        UpdateLayoutMode();
         heading.Focusable = true;
         var opened = dialog;
         Dispatcher.UIThread.Post(() =>
@@ -848,12 +1004,23 @@ public sealed partial class MessengerView : UserControl
 
     private void CloseDialog()
     {
+        if (incomingCallId is { } incoming && notifiedIncomingCall?.Id == incoming)
+        {
+            notifications?.DismissCall(incoming);
+            notifiedIncomingCall = null;
+        }
         incomingCallId = null;
         var closed = dialogClosed;
         dialogClosed = null;
         if (dialog is not null)
-            root.Children.Remove(dialog);
+            Detach(dialog);
         dialog = null;
+        updateDialogLayout = null;
+        if (workspaceView.Activity.IsVisible)
+        {
+            workspaceView.Activity.IsVisible = false;
+            UpdateLayoutMode();
+        }
         foreach (var control in disabledDialogBackground)
             control.IsEnabled = true;
         disabledDialogBackground = [];

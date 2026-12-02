@@ -25,6 +25,24 @@ public sealed partial class MessengerView
     private StackPanel? callDiscussion;
     private Guid? callDiscussionChat;
 
+    private async Task OpenLessonReminder(Guid callId)
+    {
+        if (client is not { } source)
+            return;
+        var lesson = await source.Get<CallInfo>($"api/calls/{callId}");
+        if (source != client || lesson.StartsAtUtc is not DateTime starts)
+            return;
+
+        var local = DateTime.SpecifyKind(starts, DateTimeKind.Utc).ToLocalTime();
+        var details = Column(Text(lesson.Title, 20, strong: true),
+            Text($"{local:dd.MM.yyyy HH:mm} · {lesson.DurationMinutes} мин", 14, "secondary"));
+        if (lesson.Status == "live")
+            details.Children.Add(Primary("Войти в занятие", () => Run(() => OpenCall(callId))));
+        else if (lesson.Status == "ended")
+            details.Children.Add(Text("Занятие завершено", 13, "muted"));
+        await ShowDialog("Занятие", details, 460);
+    }
+
     private static void SetMediaAction(Button button, string label)
     {
         ToolTip.SetTip(button, label);
@@ -93,13 +111,13 @@ public sealed partial class MessengerView
         title.Spacing = 2;
         var heading = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 8,
             Margin = new Thickness(20, 16),
         };
+        Grid.SetColumn(title, 1);
         heading.Children.Add(title);
-        var back = IconButton("ArrowBack", "Свернуть звонок", OpenCallDiscussion);
-        Grid.SetColumn(back, 1);
-        heading.Children.Add(back);
+        heading.Children.Add(IconButton("ArrowBack", "Свернуть звонок", MinimizeCall));
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         layout.Children.Add(Surface(heading, "panel"));
         callContent = new Grid
@@ -269,15 +287,13 @@ public sealed partial class MessengerView
         return Task.CompletedTask;
     }
 
-    private async Task OpenCallDiscussion()
+    private Task MinimizeCall()
     {
-        if (callOverlay is null)
-            return;
-        if (chats.FirstOrDefault(chat => chat.Id == callDiscussionChat) is { } chat)
-            await SelectChat(chat);
-        callOverlay.IsVisible = false;
+        if (callOverlay is not null)
+            callOverlay.IsVisible = false;
         if (activeCall is not null)
             activeCall.View.IsVisible = false;
+        return Task.CompletedTask;
     }
 
     private void UpdateCallDiscussionChannel()
@@ -311,7 +327,7 @@ public sealed partial class MessengerView
             {
                 var entry = Column(
                     PersonIdentity(message.SenderName, message.SenderId, message.AvatarVersion),
-                    new MarkdownView(message.Text)
+                    new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id)))
                 );
                 foreach (var file in message.Attachments)
                     entry.Children.Add(FileAttachment(file));
@@ -321,6 +337,17 @@ public sealed partial class MessengerView
                 panel.Children.Add(
                     Text("Сообщения участникам звонка появятся здесь.", 13, "muted")
                 );
+        }
+        catch (HttpRequestException error) when (error.StatusCode is
+            System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+        {
+            if (callDiscussion != panel || callDiscussionChat != chatId)
+                return;
+            panel.Children.Clear();
+            callDiscussionChat = null;
+            if (callDiscussionButton is not null)
+                callDiscussionButton.IsVisible = false;
+            UpdateCallLayout();
         }
         catch (HttpRequestException)
         {

@@ -22,6 +22,9 @@ public sealed class LessonPlanningView : UserControl
     {
         SelectedDate = DateTime.Today.AddDays(1),
         DisplayDateStart = DateTime.Today,
+        FirstDayOfWeek = DayOfWeek.Monday,
+        SelectedDateFormat = CalendarDatePickerFormat.Custom,
+        CustomDateFormatString = "dd.MM.yyyy",
     };
     private readonly TextBox time = Input("ЧЧ:ММ", "10:00");
     private readonly ComboBox duration = new() { MaxDropDownHeight = 240 };

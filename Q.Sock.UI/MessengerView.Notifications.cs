@@ -12,6 +12,9 @@ public sealed partial class MessengerView
 {
     private readonly IMessageNotifications? notifications;
     private bool notificationsEnabled = true;
+    private bool callNotificationsEnabled = true;
+    private CallInfo? notifiedIncomingCall;
+    private readonly Queue<Guid> answeredIncomingCalls = [];
     private bool notificationsPermissionChecked;
     private HashSet<string> mutedScopes = [];
     private readonly Queue<Guid> recentNotifications = [];
@@ -31,6 +34,8 @@ public sealed partial class MessengerView
             var root = state.RootElement;
             if (root.TryGetProperty("enabled", out var enabled))
                 notificationsEnabled = enabled.ValueKind != JsonValueKind.False;
+            if (root.TryGetProperty("calls", out var calls))
+                callNotificationsEnabled = calls.ValueKind != JsonValueKind.False;
             if (root.TryGetProperty("muted", out var muted))
                 mutedScopes = muted.Deserialize<HashSet<string>>() ?? [];
         }
@@ -41,31 +46,138 @@ public sealed partial class MessengerView
     }
 
     private Task SaveNotificationPreferences() => preferences.Write(
-        "message-notifications", JsonSerializer.Serialize(new { enabled = notificationsEnabled, muted = mutedScopes })
+        "message-notifications", JsonSerializer.Serialize(new { enabled = notificationsEnabled, calls = callNotificationsEnabled, muted = mutedScopes })
     );
 
     private Task ShowNotifications()
     {
-        var enable = new CheckBox { Content = "Показывать уведомления о сообщениях", IsChecked = notificationsEnabled };
+        var enable = new ToggleSwitch { Content = "Показывать уведомления о сообщениях", IsChecked = notificationsEnabled };
         var access = Text("", 12, "muted");
         enable.IsCheckedChanged += async (_, _) => await Run(async () =>
         {
             notificationsEnabled = enable.IsChecked == true;
-            await SaveNotificationPreferences();
             if (notificationsEnabled && !await notifications!.Enable())
                 access.Text = "Разрешите уведомления Q.Sock в настройках системы.";
             else
                 access.Text = "";
+            await SaveNotificationPreferences();
+            await SyncBrowserPush();
+            await SyncAndroidPush();
+        });
+        var callSwitch = new ToggleSwitch { Content = "Уведомления о звонках", IsChecked = callNotificationsEnabled };
+        callSwitch.IsCheckedChanged += async (_, _) => await Run(async () =>
+        {
+            callNotificationsEnabled = callSwitch.IsChecked == true;
+            if (callNotificationsEnabled && !await notifications!.Enable())
+                access.Text = "Разрешите уведомления Q.Sock в настройках системы.";
+            if (!callNotificationsEnabled && notifiedIncomingCall is { } pending)
+            {
+                notifications!.DismissCall(pending.Id);
+                notifiedIncomingCall = null;
+            }
+            await SaveNotificationPreferences();
+            await SyncAndroidPush();
         });
         var request = Button("Проверить разрешение системы", () => Run(async () =>
         {
             access.Text = await notifications!.Enable()
                 ? "Система разрешает уведомления."
                 : "Разрешите уведомления Q.Sock в настройках системы.";
+            await SyncAndroidPush();
         }));
-        return ShowDialog("Уведомления", Column(enable, request, access,
-            Text("Для отдельного чата, канала или пространства откройте его контекстное меню.", 12, "muted")));
+        var settings = Column(enable, callSwitch, request, access);
+        if (notifications is IBrowserPushNotifications)
+        {
+            var pushStatus = Text("", 12, "muted");
+            settings.Children.Add(BrowserPushSwitch(pushStatus));
+            settings.Children.Add(pushStatus);
+        }
+        if (notifications is IAndroidPushNotifications)
+            settings.Children.Add(Text(androidPushRegistered
+                ? "Фоновые уведомления Android подключены."
+                : "Фоновые уведомления Android недоступны на этом подключении.", 12, "muted"));
+        settings.Children.Add(Text("Для отдельного чата, канала или пространства откройте его контекстное меню.", 12, "muted"));
+        return ShowDialog("Уведомления", settings, activity: true);
     }
+
+    private (Guid ChatId, Guid SessionId, Guid? CallId)? pendingNotification;
+
+    public Task OpenAccountNotification(Guid chatId, Guid sessionId, Guid? callId = null) => Run(async () =>
+    {
+        if (accounts.FirstOrDefault(saved => saved.SessionId == sessionId) is not { } target)
+        {
+            if (showingLogin)
+                pendingNotification = (chatId, sessionId, callId);
+            return;
+        }
+
+        if (showingLogin || !ReferenceEquals(target, account))
+            await ConnectSavedAccount(target);
+        if (showingLogin || !ReferenceEquals(target, account))
+            return;
+        if (callId is Guid incoming)
+            await OpenNotificationCall(incoming);
+        else
+            await OpenNotificationChat(chatId);
+    });
+
+    public Task OpenNotificationCall(Guid callId) => Run(async () =>
+    {
+        if (client is { } source && incomingCallId != callId)
+            await ShowIncomingCall(source, callId);
+    });
+
+    private void ResolveIncomingCall(Guid callId, bool answered, bool ended = false)
+    {
+        if (answered && !answeredIncomingCalls.Contains(callId))
+        {
+            answeredIncomingCalls.Enqueue(callId);
+            if (answeredIncomingCalls.Count > 100)
+                answeredIncomingCalls.Dequeue();
+        }
+        if (notifiedIncomingCall is { } pending && pending.Id == callId)
+        {
+            notifiedIncomingCall = null;
+            notifications?.DismissCall(callId);
+            if (ended && callNotificationsEnabled && account is { } saved)
+                notifications?.ShowMissedCall("Пропущенный звонок", pending.Title, pending.ChatId, saved.SessionId, pending.Id);
+        }
+        if (incomingCallId == callId)
+            CloseDialog();
+    }
+
+    private async Task ResolveUnavailableCall(MessengerClient source, Guid callId)
+    {
+        var ended = false;
+        try
+        {
+            ended = (await source.Get<CallInfo>($"api/calls/{callId}")).Status == "ended";
+        }
+        catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+        }
+        if (client == source && incomingCallId == callId)
+            ResolveIncomingCall(callId, answered: false, ended);
+    }
+
+    public Task OpenNotificationChat(Guid chatId) => Run(async () =>
+    {
+        if (client is not { } source)
+            return;
+        var current = chats.FirstOrDefault(chat => chat.Id == chatId);
+        if (current is null)
+        {
+            await RefreshWorkspace();
+            if (client != source)
+                return;
+            current = chats.FirstOrDefault(chat => chat.Id == chatId);
+        }
+        if (current is not null)
+        {
+            CloseDialog();
+            await SelectChat(current);
+        }
+    });
 
     private string NotificationScope(string type, Guid id) =>
         $"{client!.Server.AbsoluteUri}|{profile?.Id:D}|{type}|{id:D}";
@@ -80,7 +192,7 @@ public sealed partial class MessengerView
             void Update(bool muted)
             {
                 item.Header = muted ? "Включить уведомления" : "Отключить уведомления";
-                item.Icon = new MaterialIcon(muted ? "NotificationsOutlined" : "NotificationsOffOutlined", 18);
+                SetMenuIcon(item, muted ? "NotificationsOutlined" : "NotificationsOffOutlined");
             }
             Update(mutedScopes.Contains(key));
             item.Click += async (_, _) => await Run(async () =>
@@ -92,6 +204,8 @@ public sealed partial class MessengerView
                     await notifications.Enable();
                 Update(muted);
                 await SaveNotificationPreferences();
+                await SyncBrowserPush();
+            await SyncAndroidPush();
             });
             menu.Items.Add(item);
         }
@@ -103,7 +217,7 @@ public sealed partial class MessengerView
 
     private void ShowMessageNotification(Guid chatId, JsonElement change)
     {
-        if (notifications is null || !notificationsEnabled || profile is null ||
+        if (notifications is null || browserPushActive || !notificationsEnabled || profile is null ||
             (notifications.IsActive && (showConversation && selectedChat?.Id == chatId || callOverlay?.IsVisible == true && callDiscussionChat == chatId)) ||
             !change.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Object ||
             !value.TryGetProperty("senderId", out var author) || !author.TryGetGuid(out var senderId) || senderId == profile.Id ||
@@ -120,7 +234,8 @@ public sealed partial class MessengerView
         var title = value.GetProperty("title").GetString() ?? "Q.Sock";
         var sender = value.GetProperty("sender").GetString() ?? "";
         var preview = value.GetProperty("preview").GetString() ?? "";
-        notifications.Show(title, title == sender ? preview : $"{sender}: {preview}", chatId);
+        if (account is { } current)
+            notifications.ShowMessage(title, title == sender ? preview : $"{sender}: {preview}", chatId, current.SessionId, messageId);
     }
 
     private async Task RefreshRoomPresence(MessengerClient source)

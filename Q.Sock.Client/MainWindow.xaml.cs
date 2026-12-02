@@ -16,8 +16,10 @@ public partial class MainWindow : Window
         {
             var notifications = new WindowsMessageNotifications(this);
             Closed += (_, _) => notifications.Dispose();
-            Content = new MessengerView(new SessionFallbackAccountRepository(new AccountStore()),
-                openCallWindow: OpenCallWindow, notifications: notifications);
+            var messenger = new MessengerView(new SessionFallbackAccountRepository(new AccountStore()),
+                openCallWindow: OpenCallWindow, notifications: notifications, hideToTray: notifications.HideToTray);
+            notifications.OpenChat = messenger.OpenAccountNotification;
+            Content = messenger;
             return;
         }
         profile = Path.GetFullPath(profile);

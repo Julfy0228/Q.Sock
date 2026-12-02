@@ -2,6 +2,8 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Q.Sock.Core;
@@ -12,16 +14,47 @@ namespace Q.Sock.UI;
 
 public sealed partial class MessengerView
 {
+    private static SpaceRoleInfo? PrimarySpaceRole(MemberInfo member) =>
+        member.Roles.OrderByDescending(role => role.Position).ThenBy(role => role.Name, StringComparer.Ordinal).FirstOrDefault();
+
+    private static IEnumerable<IGrouping<string?, MemberInfo>> MemberSections(MemberInfo[] members) =>
+        members.OrderByDescending(member => member.Role == "owner")
+            .ThenBy(MemberName).GroupBy(member => PrimarySpaceRole(member)?.Section)
+            .OrderBy(section => section.Key is null ? 0 : 1)
+            .ThenByDescending(section => section.Max(member => PrimarySpaceRole(member)?.Position))
+            .ThenBy(section => section.Key, StringComparer.CurrentCultureIgnoreCase);
+
+    private void AddSpaceProfile(ContextMenu actions, MemberInfo member)
+    {
+        if (member.Roles.Length == 0)
+            return;
+        var roles = member.Roles.OrderByDescending(role => role.Position).Select(role =>
+        {
+            return (Control)RoleLabelText(role.Name, role.Color);
+        }).ToArray();
+        AddMemberAction(actions, "Профиль в пространстве", () => ShowDialog(
+            "Профиль в пространстве",
+            Column(PersonIdentity(MemberName(member), member.UserId, member.AvatarVersion, "@" + member.UserName),
+                Column(roles)), 400), icon: "PersonOutlineOutlined");
+    }
+
     private static string MemberName(MemberInfo member) =>
         string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName;
 
-    private Grid PersonIdentity(string name, Guid id, Guid? version = null, string? subtitle = null)
+    private static TextBlock RoleLabelText(string name, string? color) =>
+        color is not null && Color.TryParse(color, out var parsed)
+            ? new TextBlock { Text = name, FontSize = 14, Foreground = new SolidColorBrush(parsed), LineHeight = 19.6 }
+            : Text(name, 14);
+
+    private Grid PersonIdentity(string name, Guid id, Guid? version = null, string? subtitle = null, string? color = null)
     {
         var identity = new Grid { ColumnDefinitions = new ColumnDefinitions("32,*"), ColumnSpacing = 8 };
         var avatar = UserAvatar(name, id, version, 32);
         avatar.VerticalAlignment = VerticalAlignment.Center;
         identity.Children.Add(avatar);
-        var label = Ellipsis(name, 14);
+        var label = RoleLabelText(name, color);
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
         label.VerticalAlignment = VerticalAlignment.Center;
         ToolTip.SetTip(label, name);
         var labels = Column(label);
@@ -34,9 +67,21 @@ public sealed partial class MessengerView
         return identity;
     }
 
-    private static void AttachContextMenu(Control control, ContextMenu menu)
+    private void AttachContextMenu(Control control, ContextMenu menu)
     {
         control.ContextMenu = menu;
+        menu.Opened += (_, _) => openContextMenu = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (openContextMenu == menu)
+                openContextMenu = null;
+        };
+        if (OperatingSystem.IsAndroid())
+        {
+            AttachAndroidMenuGesture(control, menu);
+            return;
+        }
+
         control.SetValue(InputElement.IsHoldingEnabledProperty, true);
         control.AddHandler(
             InputElement.HoldingEvent,
@@ -51,13 +96,57 @@ public sealed partial class MessengerView
         );
     }
 
+    internal static void AttachAndroidMenuGesture(Control control, ContextMenu menu)
+    {
+        IPointer? pointer = null;
+        Point anchor = default;
+        long pressedAt = 0;
+        control.AddHandler(InputElement.PointerPressedEvent, (_, args) =>
+        {
+            if (menu.IsOpen || !args.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+                return;
+            pointer = args.Pointer;
+            pressedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            anchor = args.GetPosition(control);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.AddHandler(InputElement.PointerMovedEvent, (_, args) =>
+        {
+            if (args.Pointer == pointer && MovedTooFar(args.GetPosition(control)))
+                pointer = null;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
+        {
+            if (args.Pointer != pointer)
+                return;
+            pointer = null;
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(pressedAt) < TimeSpan.FromMilliseconds(500) ||
+                MovedTooFar(args.GetPosition(control)))
+                return;
+
+            args.Handled = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!menu.IsOpen && TopLevel.GetTopLevel(control) is not null)
+                    menu.Open(control);
+            }, DispatcherPriority.Input);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.DetachedFromVisualTree += (_, _) => pointer = null;
+
+        bool MovedTooFar(Point point) =>
+            Math.Abs(point.X - anchor.X) > 8 || Math.Abs(point.Y - anchor.Y) > 8;
+    }
+
+    internal static void SetMenuIcon(MenuItem item, string name)
+    {
+        var icon = new MaterialIcon(name, 18);
+        icon.Bind(MaterialIcon.ForegroundProperty, item.GetObservable(MenuItem.ForegroundProperty));
+        item.Icon = icon;
+    }
+
     private void AddMemberAction(ContextMenu menu, string title, Func<Task> action, bool destructive = false, string? icon = null)
     {
-        var item = new MenuItem
-        {
-            Header = title,
-            Icon = new MaterialIcon(icon ?? (destructive ? "DeleteOutlineOutlined" : "SettingsOutlined"), 18),
-        };
+        var item = new MenuItem { Header = title };
+        SetMenuIcon(item, icon ?? (destructive ? "DeleteOutlineOutlined" : "SettingsOutlined"));
         if (destructive)
             item.Classes.Add("danger");
         item.Click += async (_, _) => await Run(action);
@@ -66,24 +155,21 @@ public sealed partial class MessengerView
 
     private Control MemberRow(
         string name, Guid id, string role, IReadOnlyList<string> groups, ContextMenu actions,
-        Func<string, Task>? changeRole = null, Guid? avatarVersion = null
+        Func<string, Task>? changeRole = null, Guid? avatarVersion = null, string? color = null
     )
     {
         if (changeRole is not null)
         {
-            var roles = new MenuItem
-            {
-                Header = "Роль",
-                Icon = new MaterialIcon("AdminPanelSettingsOutlined", 18),
-            };
+            var roles = new MenuItem { Header = "Роль" };
+            SetMenuIcon(roles, "AdminPanelSettingsOutlined");
             foreach (var option in new[] { "member", "moderator" })
             {
                 var entry = new MenuItem
                 {
                     Header = RoleLabel(option),
-                    Icon = new MaterialIcon(option == role ? "Check" : "PersonOutlineOutlined", 18),
                     IsEnabled = option != role,
                 };
+                SetMenuIcon(entry, option == role ? "Check" : "PersonOutlineOutlined");
                 entry.Click += async (_, _) => await Run(() => changeRole(option));
                 roles.Items.Add(entry);
             }
@@ -93,7 +179,7 @@ public sealed partial class MessengerView
         var subtitle = RoleLabel(role);
         if (groups.Count > 0)
             subtitle += " · " + string.Join(", ", groups);
-        var identity = PersonIdentity(name, id, avatarVersion, subtitle);
+        var identity = PersonIdentity(name, id, avatarVersion, subtitle, color);
         var row = Surface(identity, "panel", new Thickness(2, 5), 6);
         if (actions.Items.Count > 0)
         {
@@ -143,6 +229,10 @@ public sealed partial class MessengerView
         var actions = new ContextMenu();
         if (!own)
             AddMemberAction(actions, "Написать", () => WriteToMember(source, member.UserId), icon: "ChatBubbleOutlineOutlined");
+        AddSpaceProfile(actions, member);
+        if (chat.GuildId is Guid guildId && guilds.Any(guild => guild.Id == guildId && guild.CanManage))
+            AddMemberAction(actions, "Роли пространства", () => ShowRoleAssignments(source, guildId, member, () => ReloadMemberPanel(source, chat)),
+                icon: "AdminPanelSettingsOutlined");
         if (canModerate)
             AddMemberAction(actions, "Права участника", () => ShowMemberPermissions(source, chat, member));
         if (canModerate && !chat.Managed && chat.GuildId is null && (member.Role != "moderator" || owner))
@@ -162,7 +252,9 @@ public sealed partial class MessengerView
                     CanConnect = member.CanConnect,
                     CanShare = member.CanShare,
                 });
-        return MemberRow(MemberName(member), member.UserId, member.Role, member.Groups, actions, setRole, member.AvatarVersion);
+        var primary = PrimarySpaceRole(member);
+        return MemberRow(MemberName(member), member.UserId, member.Role,
+            primary?.Section is null ? member.Groups : [], actions, setRole, member.AvatarVersion, primary?.Color);
     }
 
     private async Task UpdateChatMember(MessengerClient source, ChatInfo chat, Guid userId, MemberUpdate update)

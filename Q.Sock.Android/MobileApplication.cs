@@ -10,6 +10,8 @@ public sealed class MobileApplication : Avalonia.Application
 {
     public override void Initialize()
     {
+        ClientDiagnostics.Initialize(global::Android.App.Application.Context.FilesDir!.AbsolutePath,
+            text => global::Android.Util.Log.Error("Q.Sock", text));
         Styles.Add(new FluentTheme());
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     }
@@ -24,7 +26,8 @@ public sealed class MobileApplication : Avalonia.Application
                 preferences: new FileClientPreferences(directory),
                 displaySettings: new AndroidDisplaySettings(),
                 openCallWindow: CallActivity.Open,
-                notifications: new AndroidMessageNotifications()
+                notifications: new AndroidMessageNotifications(),
+                deviceName: "Android · " + (global::Android.OS.Build.Model ?? "Устройство")
             );
         }
         base.OnFrameworkInitializationCompleted();

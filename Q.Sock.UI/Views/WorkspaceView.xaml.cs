@@ -8,8 +8,26 @@ public partial class WorkspaceView : UserControl
     public WorkspaceView()
     {
         InitializeComponent();
+        SidebarSplitter.DragCompleted += (_, _) => SaveWidth(left: true);
+        DetailsSplitter.DragCompleted += (_, _) => SaveWidth(left: false);
+        SidebarSplitter.KeyUp += (_, args) =>
+        {
+            if (args.Key is Avalonia.Input.Key.Left or Avalonia.Input.Key.Right)
+                SaveWidth(left: true);
+        };
+        DetailsSplitter.KeyUp += (_, args) =>
+        {
+            if (args.Key is Avalonia.Input.Key.Left or Avalonia.Input.Key.Right)
+                SaveWidth(left: false);
+        };
+        Avalonia.Automation.AutomationProperties.SetName(SidebarSplitter, "Ширина списка чатов и каналов");
+        Avalonia.Automation.AutomationProperties.SetName(DetailsSplitter, "Ширина правой панели");
         ViewPreview.Configure(this);
         SearchIconHost.Content = new MaterialIcon("Search", 22);
+        OpenSidebarSearch.Content = new MaterialIcon("Search", 20);
+        CloseSidebarSearch.Content = new MaterialIcon("Close", 20);
+        OpenSidebarSearch.Click += (_, _) => SearchToggleRequested?.Invoke(true);
+        CloseSidebarSearch.Click += (_, _) => SearchToggleRequested?.Invoke(false);
         StatusText.PropertyChanged += (_, change) =>
         {
             if (change.Property == TextBlock.TextProperty)
@@ -19,16 +37,53 @@ public partial class WorkspaceView : UserControl
             SizeChanged += (_, _) => SetLayout(Bounds.Width, false, true);
     }
 
+    internal const double WideLayoutWidth = 1100;
+    private const double RailWidth = 72;
+    private const double SplitterWidth = 6;
+    private const double MinimumPanelWidth = 200;
+    private const double MinimumConversationWidth = 400;
+    private const double MaximumPanelWidth = 640;
+
+    internal PanelPreferences Panels { get; set; } = new();
+    public event Action? PanelPreferencesChanged;
+    public event Action<bool>? SearchToggleRequested;
+
+    private void SaveWidth(bool left)
+    {
+        if (!(left ? SidebarSplitter : DetailsSplitter).IsVisible)
+            return;
+        var width = WorkspaceGrid.ColumnDefinitions[left ? 1 : 5].Width.Value;
+        Panels = left ? Panels with { SidebarWidth = width } : Panels with { DetailsWidth = width };
+        PanelPreferencesChanged?.Invoke();
+    }
+
+    internal sealed record PanelPreferences(
+        double? SidebarWidth = null,
+        double? DetailsWidth = null,
+        bool SidebarVisible = true,
+        bool? MembersVisible = null,
+        bool SearchResultsVisible = true
+    );
+
     public Grid Workspace => WorkspaceGrid;
     public StackPanel RailItems => RailItemsPanel;
     public StackPanel Navigation => NavigationPanel;
+    public ScrollViewer NavigationScroller => NavigationScroll;
     public StackPanel Members => MemberListPanel;
+    public StackPanel SearchResults => SearchResultsPanel;
     public Grid Conversation => ConversationPanel;
+    public Grid Activity => ActivityPanel;
     public TextBlock Status => StatusText;
     public TextBlock SidebarTitle => SidebarTitleText;
     public TextBox Search => SearchInput;
     public Grid BottomNavigation => BottomNavigationGrid;
     public Border SearchBackground => SearchSurface;
+
+    public void SetBackAction(Control? action)
+    {
+        SidebarBackHost.Content = action;
+        SidebarBackHost.IsVisible = action is not null;
+    }
 
     public void SetActions(Control? sidebar) => SidebarActionsHost.Content = sidebar;
 
@@ -36,34 +91,74 @@ public partial class WorkspaceView : UserControl
 
     public void SetLayout(
         double width, bool showingConversation, bool directChat, bool? membersOpen = null,
-        bool profilePage = false
+        bool profilePage = false, bool searching = false, bool searchResultsVisible = true,
+        bool navigationCanSearch = false, bool navigationSearchOpen = false
     )
     {
         var narrow = width < 760;
-        var showMembers = showingConversation && !directChat && ShowsMembers(width, membersOpen);
-        var dockMembers = showMembers && width >= 1100;
+        var wide = width >= WideLayoutWidth;
+        var dockActivity = ActivityPanel.IsVisible;
+        var showDetails = !dockActivity && showingConversation && (wide && searching
+            ? searchResultsVisible
+            : !directChat && ShowsMembers(width, wide ? Panels.MembersVisible ?? membersOpen : membersOpen));
+        var dockDetails = wide && showDetails && !profilePage;
+        var profileOnly = profilePage && !dockActivity;
+        var showSidebar = profilePage || (narrow ? !showingConversation : !wide || Panels.SidebarVisible);
         RailPanel.IsVisible = !narrow;
-        SidebarPanel.IsVisible = !narrow || !showingConversation;
-        ConversationPanel.IsVisible = !profilePage && (!narrow || showingConversation) && (!showMembers || dockMembers);
-        MembersPanel.IsVisible = showMembers;
+        SidebarPanel.IsVisible = showSidebar;
+        ConversationPanel.IsVisible = !dockActivity && !profilePage && (!narrow || showingConversation) && (!showDetails || dockDetails);
+        MembersPanel.IsVisible = showDetails && !profilePage;
+        MemberListPanel.IsVisible = !(wide && searching);
+        SearchResultsPanel.IsVisible = wide && searching;
         BottomBar.IsVisible = narrow && !showingConversation;
+
+        SidebarSplitter.IsVisible = wide && showSidebar && !profilePage;
+        DetailsSplitter.IsVisible = dockDetails;
+        var sidebarWidth = !narrow && showSidebar && !profileOnly
+            ? wide && Panels.SidebarWidth is double saved
+                ? Math.Clamp(saved, MinimumPanelWidth, MaximumPanelWidth)
+                : Math.Clamp(width * .26, 280, 360)
+            : 0;
+        var detailsWidth = dockDetails
+            ? Math.Clamp(Panels.DetailsWidth ?? 300, MinimumPanelWidth, MaximumPanelWidth)
+            : 0;
+        var spaceForPanels = width - RailWidth - MinimumConversationWidth
+            - (SidebarSplitter.IsVisible ? SplitterWidth : 0) - (DetailsSplitter.IsVisible ? SplitterWidth : 0);
+        if (wide && sidebarWidth + detailsWidth > spaceForPanels)
+        {
+            if (sidebarWidth > 0)
+                sidebarWidth = Math.Clamp(spaceForPanels - detailsWidth, MinimumPanelWidth, sidebarWidth);
+            if (detailsWidth > 0)
+                detailsWidth = Math.Clamp(spaceForPanels - sidebarWidth, MinimumPanelWidth, detailsWidth);
+        }
+
         var columns = WorkspaceGrid.ColumnDefinitions;
-        columns[0].Width = narrow ? GridLength.Star : new GridLength(72);
-        columns[1].Width = new GridLength(narrow ? 0 : Math.Clamp(width * .26, 280, 360));
-        columns[2].Width = narrow ? new GridLength(0) : GridLength.Star;
-        columns[3].Width = new GridLength(dockMembers ? 300 : 0);
+        columns[0].Width = narrow ? GridLength.Star : new GridLength(RailWidth);
+        columns[1].MinWidth = SidebarSplitter.IsVisible ? MinimumPanelWidth : 0;
+        columns[1].MaxWidth = MaximumPanelWidth;
+        columns[1].Width = new GridLength(sidebarWidth);
+        columns[2].Width = new GridLength(SidebarSplitter.IsVisible ? SplitterWidth : 0);
+        columns[3].MinWidth = wide && !profilePage ? MinimumConversationWidth : 0;
+        columns[3].Width = narrow ? new GridLength(0) : GridLength.Star;
+        columns[4].Width = new GridLength(DetailsSplitter.IsVisible ? SplitterWidth : 0);
+        columns[5].MinWidth = dockDetails ? MinimumPanelWidth : 0;
+        columns[5].MaxWidth = MaximumPanelWidth;
+        columns[5].Width = new GridLength(detailsWidth);
         Grid.SetColumn(SidebarPanel, narrow ? 0 : 1);
-        Grid.SetColumnSpan(SidebarPanel, profilePage && !narrow ? 2 : 1);
-        NavigationPanel.Width = profilePage && !narrow ? Math.Min(540, width - 96) : double.NaN;
-        NavigationPanel.HorizontalAlignment = profilePage && !narrow
+        Grid.SetColumnSpan(SidebarPanel, profileOnly && !narrow ? 3 : 1);
+        NavigationPanel.Width = profileOnly && !narrow ? Math.Min(540, width - 96) : double.NaN;
+        NavigationPanel.HorizontalAlignment = profileOnly && !narrow
             ? Avalonia.Layout.HorizontalAlignment.Center
             : Avalonia.Layout.HorizontalAlignment.Stretch;
-        var inlineSearch = narrow && width >= 350 && (SidebarTitleText.Text is "Чаты" or "Пространства");
-        Grid.SetRow(SearchSurface, inlineSearch ? 0 : 1);
-        Grid.SetColumn(SearchSurface, inlineSearch ? 1 : 0);
-        Grid.SetColumnSpan(SearchSurface, inlineSearch ? 1 : 3);
-        SearchSurface.Margin = new Thickness(0, inlineSearch ? 0 : 8, 0, 0);
-        Grid.SetColumn(ConversationPanel, narrow ? 0 : 2);
-        Grid.SetColumn(MembersPanel, dockMembers ? 3 : narrow ? 0 : 2);
+        var searchInHeader = navigationCanSearch && navigationSearchOpen;
+        SidebarHeading.IsVisible = !searchInHeader;
+        SidebarHeading.ColumnSpacing = SidebarBackHost.Content is Control { IsVisible: true } ? 6 : 0;
+        Grid.SetColumnSpan(SidebarHeading, 2);
+        OpenSidebarSearch.IsVisible = navigationCanSearch && !searchInHeader;
+        CloseSidebarSearch.IsVisible = searchInHeader;
+        SidebarActionsHost.IsVisible = !searchInHeader;
+        SearchSurface.IsVisible = searchInHeader;
+        Grid.SetColumn(ConversationPanel, narrow ? 0 : 3);
+        Grid.SetColumn(MembersPanel, dockDetails ? 5 : narrow ? 0 : 3);
     }
 }

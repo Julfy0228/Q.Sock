@@ -10,6 +10,7 @@ public sealed class BrowserApplication : Application
 {
     public override void Initialize()
     {
+        ClientDiagnostics.Initialize(log: Console.Error.WriteLine);
         Styles.Add(new FluentTheme());
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         BrowserTextClipboard.Attach();
@@ -18,15 +19,22 @@ public sealed class BrowserApplication : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is ISingleViewApplicationLifetime lifetime)
-            lifetime.MainView = new MessengerView(
+        {
+            var view = new MessengerView(
                 new BrowserAccountRepository(),
                 BrowserStorage.Origin(),
                 BrowserStorage.ConsumeLaunchCode(),
                 new BrowserCallPlatform(),
                 [new MoodleClientPlugin()],
                 new BrowserPreferences(),
-                new BrowserQrScanner()
+                new BrowserQrScanner(),
+                notifications: new BrowserMessageNotifications()
             );
+            BrowserMessageNotifications.OpenChat = view.OpenNotificationChat;
+            BrowserMessageNotifications.OpenCall = view.OpenNotificationCall;
+            BrowserMessageNotifications.OpenPush = view.OpenBrowserPush;
+            lifetime.MainView = view;
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

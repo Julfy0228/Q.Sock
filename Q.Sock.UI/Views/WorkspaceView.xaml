@@ -7,7 +7,7 @@
     Background="{DynamicResource background}"
 >
     <Grid RowDefinitions="*,Auto">
-        <Grid x:Name="WorkspaceGrid" ColumnDefinitions="72,280,*,0">
+        <Grid x:Name="WorkspaceGrid" ColumnDefinitions="72,280,0,*,0,0">
             <Border x:Name="RailPanel" Background="{DynamicResource chrome}">
                 <ScrollViewer>
                     <StackPanel x:Name="RailItemsPanel" Spacing="10" Margin="8,14" HorizontalAlignment="Center" />
@@ -15,54 +15,54 @@
             </Border>
             <Border x:Name="SidebarPanel" Grid.Column="1" Background="{DynamicResource panel}">
                 <Grid RowDefinitions="Auto,Auto,*">
-                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="40"
                           ColumnSpacing="6" Margin="12,12,12,4">
-                            <TextBlock
-                                x:Name="SidebarTitleText"
-                                IsVisible="False"
-                                FontSize="18"
-                                FontWeight="SemiBold"
-                                VerticalAlignment="Center"
-                                TextWrapping="Wrap"
-                                Foreground="{DynamicResource accentPanelText}"
-                            />
-                            <Border
-                                x:Name="SearchSurface"
-                                Grid.Row="1" Grid.ColumnSpan="3"
-                                Padding="8,0"
-                                CornerRadius="8"
-                                Background="{DynamicResource surface}"
-                            >
-                                <Grid ColumnDefinitions="32,*">
-                                    <ContentControl
-                                        x:Name="SearchIconHost"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                    />
-                                    <TextBox
-                                        x:Name="SearchInput"
-                                        Grid.Column="1"
-                                        Classes="search"
-                                        PlaceholderText="Поиск"
-                                    />
-                                </Grid>
-                            </Border>
-                        <ContentControl x:Name="SidebarActionsHost" Grid.Column="2" VerticalAlignment="Center" />
+                        <Grid x:Name="SidebarHeading" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <ContentControl x:Name="SidebarBackHost" VerticalAlignment="Center" IsVisible="False" />
+                            <TextBlock x:Name="SidebarTitleText" Grid.Column="1"
+                                       IsVisible="False" FontSize="18" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource accentPanelText}" />
+                        </Grid>
+                        <Border x:Name="SearchSurface" Grid.ColumnSpan="2" IsVisible="False"
+                                Padding="8,0" CornerRadius="8" Background="{DynamicResource surface}">
+                            <Grid ColumnDefinitions="32,*">
+                                <ContentControl x:Name="SearchIconHost"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBox x:Name="SearchInput" Grid.Column="1"
+                                         Classes="search" PlaceholderText="Поиск" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button x:Name="OpenSidebarSearch" Classes="icon" IsVisible="False"
+                                    AutomationProperties.Name="Поиск" ToolTip.Tip="Поиск" />
+                            <ContentControl x:Name="SidebarActionsHost" VerticalAlignment="Center" />
+                            <Button x:Name="CloseSidebarSearch" Classes="icon" IsVisible="False"
+                                    AutomationProperties.Name="Закрыть поиск" ToolTip.Tip="Закрыть поиск" />
+                        </StackPanel>
                     </Grid>
                     <TextBlock x:Name="StatusText" Grid.Row="1" Margin="12,2,12,4" IsVisible="False"
                                FontSize="11" LineHeight="16.8" TextWrapping="Wrap"
                                Foreground="{DynamicResource muted}" />
-                    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="NavigationScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel x:Name="NavigationPanel" Spacing="4" Margin="12,8" />
                     </ScrollViewer>
                 </Grid>
             </Border>
-            <Grid x:Name="ConversationPanel" Grid.Column="2" />
-            <Border x:Name="MembersPanel" Grid.Column="3" Background="{DynamicResource panel}">
+            <GridSplitter x:Name="SidebarSplitter" Grid.Column="2" ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource chrome}" />
+            <Grid x:Name="ConversationPanel" Grid.Column="3" />
+            <GridSplitter x:Name="DetailsSplitter" Grid.Column="4" ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource chrome}" />
+            <Border x:Name="MembersPanel" Grid.Column="5" Background="{DynamicResource panel}">
                 <ScrollViewer>
-                    <StackPanel x:Name="MemberListPanel" Spacing="8" Margin="12" />
+                    <Grid>
+                        <StackPanel x:Name="MemberListPanel" Spacing="8" Margin="12" />
+                        <StackPanel x:Name="SearchResultsPanel" Spacing="8" Margin="12" IsVisible="False" />
+                    </Grid>
                 </ScrollViewer>
             </Border>
+            <Grid x:Name="ActivityPanel" Grid.Column="3" Grid.ColumnSpan="3" ZIndex="2" IsVisible="False" />
         </Grid>
         <Border x:Name="BottomBar" Grid.Row="1" Padding="4,4" Background="{DynamicResource chrome}">
             <Grid x:Name="BottomNavigationGrid" ColumnDefinitions="*,*,*,*" />

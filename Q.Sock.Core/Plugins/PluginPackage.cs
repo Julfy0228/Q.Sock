@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Q.Sock.Core.Plugins;
 
@@ -7,7 +8,7 @@ public sealed class PluginPackage
 {
     public string Id { get; set; } = "";
     public string Version { get; set; } = "";
-    public const int CurrentApiVersion = 2;
+    public const int CurrentApiVersion = 3;
     public int ApiVersion { get; set; } = CurrentApiVersion;
     public string Target { get; set; } = "";
     public string AssetUrl { get; set; } = "";
@@ -15,24 +16,19 @@ public sealed class PluginPackage
     public string PublisherKey { get; set; } = "";
     public string Signature { get; set; } = "";
     public string Title { get; set; } = "";
-    public string EntryType { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EntryType { get; set; }
     public string Slot { get; set; } = "action";
 
-    public byte[] SigningPayload() =>
-        Encoding.UTF8.GetBytes(
-            string.Join(
-                "\n",
-                Id,
-                Version,
-                ApiVersion,
-                Target,
-                AssetUrl,
-                Sha256,
-                Title,
-                EntryType,
-                Slot
-            )
-        );
+    public byte[] SigningPayload()
+    {
+        List<string> fields = [Id, Version, ApiVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Target, AssetUrl, Sha256, Title];
+        if (ApiVersion < CurrentApiVersion)
+            fields.Add(EntryType ?? "");
+        fields.Add(Slot);
+        return Encoding.UTF8.GetBytes(string.Join("\n", fields));
+    }
 
     public string PublisherFingerprint()
     {
@@ -77,13 +73,7 @@ public sealed class PluginPackage
             || !System.Text.RegularExpressions.Regex.IsMatch(Sha256, "^[a-fA-F0-9]{64}$")
         )
             throw new InvalidDataException("Некорректная контрольная сумма модуля.");
-        if (
-            Version is null
-            || !System.Text.RegularExpressions.Regex.IsMatch(
-                Version,
-                "^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$"
-            )
-        )
+        if (!PluginDiscovery.IsVersion(Version))
             throw new InvalidDataException("Некорректная версия модуля.");
         if (
             Slot is not ("action" or "workspace" or "lesson-planning")
@@ -91,17 +81,10 @@ public sealed class PluginPackage
             || Title.Length > 160
         )
             throw new InvalidDataException("Некорректное назначение модуля.");
-        if (
-            EntryType is null
-            || EntryType.Length > 200
-            || (
-                EntryType.Length > 0
-                && !System.Text.RegularExpressions.Regex.IsMatch(
-                    EntryType,
-                    "^[A-Za-z_][A-Za-z0-9_.+]*$"
-                )
-            )
-        )
+        if (ApiVersion == CurrentApiVersion && EntryType is not null)
+            throw new InvalidDataException("Точка входа определяется по классу модуля.");
+        if (EntryType is { Length: > 0 } entry &&
+            (entry.Length > 200 || !System.Text.RegularExpressions.Regex.IsMatch(entry, "^[A-Za-z_][A-Za-z0-9_.+]*$")))
             throw new InvalidDataException("Некорректная точка входа модуля.");
         if (
             AssetUrl is null

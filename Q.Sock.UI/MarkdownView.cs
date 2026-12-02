@@ -12,8 +12,11 @@ namespace Q.Sock.UI;
 
 public sealed class MarkdownView : StackPanel
 {
-    public MarkdownView(string markdown)
+    private readonly Func<Guid, Task>? openLesson;
+
+    public MarkdownView(string markdown, Func<Guid, Task>? openLesson = null)
     {
+        this.openLesson = openLesson;
         Spacing = 6;
         foreach (var block in Markdown.Parse(markdown, MessageFormatting.Pipeline))
             AddBlock(block);
@@ -78,7 +81,7 @@ public sealed class MarkdownView : StackPanel
                 AddBlock(child);
     }
 
-    private static void AddInlines(InlineCollection target, ContainerInline container)
+    private void AddInlines(InlineCollection target, ContainerInline container)
     {
         foreach (var inline in container)
         {
@@ -109,6 +112,11 @@ public sealed class MarkdownView : StackPanel
                         span.FontStyle = FontStyle.Italic;
                     AddInlines(span.Inlines, emphasis);
                     target.Add(span);
+                    break;
+                case LinkInline { Url: { } url } when openLesson is not null &&
+                    url.StartsWith("qsock-lesson:", StringComparison.Ordinal) &&
+                    Guid.TryParseExact(url["qsock-lesson:".Length..], "D", out var lesson):
+                    target.Add(new InlineUIContainer(UiFactory.Button("Открыть занятие", () => openLesson(lesson))));
                     break;
                 case LinkInline link:
                     if (

@@ -10,6 +10,47 @@ namespace Q.Sock.UI;
 public sealed partial class MessengerView
 {
     private IInputPane? inputPane;
+    private TopLevel? inputTopLevel;
+    private ContextMenu? openContextMenu;
+    private Func<Task>? closeMessageSearch;
+
+    private void OnBackRequested(object? sender, RoutedEventArgs args) => args.Handled = Back();
+
+    private bool Back()
+    {
+        if (keyboardBounds.Height > 0 && inputTopLevel?.FocusManager?.GetFocusedElement() is TextBox)
+        {
+            Focusable = true;
+            Focus();
+        }
+        else if (openContextMenu?.IsOpen == true)
+            openContextMenu.Close();
+        else if (dialog is not null)
+            CloseDialog();
+        else if (callOverlay?.IsVisible == true)
+            _ = MinimizeCall();
+        else if (searchingMessages && closeMessageSearch is { } closeSearch)
+            _ = Run(closeSearch);
+        else if (navigationSearchOpen && (!showConversation || navigationSearch.IsKeyboardFocusWithin))
+            SetNavigationSearch(false);
+        else if (Bounds.Width < 1100 && showConversation && selectedChat is { Type: not "direct" } &&
+                 Views.WorkspaceView.ShowsMembers(Bounds.Width, membersOpen))
+            _ = ToggleMembers();
+        else if (Bounds.Width < 760 && showConversation)
+            ReturnToNavigation();
+        else if (Bounds.Width < 760 && selectedGuild is not null)
+            _ = NavigateTo("Пространства");
+        else
+            return false;
+        return true;
+    }
+
+    private void ReturnToNavigation()
+    {
+        showConversation = false;
+        UpdateLayoutMode();
+        RestoreNavigationScroll();
+    }
     private Rect keyboardBounds;
     private double keyboardOverlap;
 
@@ -17,7 +58,10 @@ public sealed partial class MessengerView
 
     private void AttachInputPane()
     {
-        inputPane = TopLevel.GetTopLevel(this)?.InputPane;
+        inputTopLevel = TopLevel.GetTopLevel(this);
+        if (inputTopLevel is not null)
+            inputTopLevel.BackRequested += OnBackRequested;
+        inputPane = inputTopLevel?.InputPane;
         if (inputPane is null)
             return;
         keyboardBounds = inputPane.OccludedRect;
@@ -30,6 +74,9 @@ public sealed partial class MessengerView
         if (inputPane is not null)
             inputPane.StateChanged -= InputPaneChanged;
         inputPane = null;
+        if (inputTopLevel is not null)
+            inputTopLevel.BackRequested -= OnBackRequested;
+        inputTopLevel = null;
         keyboardBounds = default;
         keyboardOverlap = 0;
         root.Margin = default;

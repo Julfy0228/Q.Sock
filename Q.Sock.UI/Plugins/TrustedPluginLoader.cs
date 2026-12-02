@@ -6,21 +6,24 @@ namespace Q.Sock.UI.Plugins;
 
 public sealed class LoadedClientPlugin(
     PluginPackage package,
-    IClientPlugin instance,
+    ClientPlugin instance,
     AssemblyLoadContext context
 ) : IAsyncDisposable
 {
     public PluginPackage Package { get; } = package;
-    public IClientPlugin Instance { get; } = instance;
+    public ClientPlugin Instance { get; } = instance;
 
     public async ValueTask DisposeAsync()
     {
-        if (Instance is IAsyncDisposable asynchronous)
-            await asynchronous.DisposeAsync();
-        else if (Instance is IDisposable disposable)
-            disposable.Dispose();
-        if (context.IsCollectible)
-            context.Unload();
+        try
+        {
+            await TrustedPluginLoader.DisposePlugin(Instance);
+        }
+        finally
+        {
+            if (context.IsCollectible)
+                context.Unload();
+        }
     }
 }
 
@@ -36,36 +39,46 @@ public sealed class TrustedPluginLoader(
             throw new UnauthorizedAccessException(
                 "Издатель модуля ещё не одобрен для этого сервера."
             );
+        if (package.ApiVersion != PluginPackage.CurrentApiVersion)
+            throw new InvalidDataException("Пересоберите модуль под текущую версию API клиента.");
+
         var context = new ClientPluginLoadContext(
             $"{package.Id}:{package.Version}:{package.Sha256}"
         );
-        IClientPlugin? instance = null;
+        ClientPlugin? instance = null;
         try
         {
             using var stream = new MemoryStream(bytes, writable: false);
             var assembly = context.LoadFromStream(stream);
-            var entry = assembly.GetType(package.EntryType, throwOnError: true)!;
-            if (
-                !typeof(IClientPlugin).IsAssignableFrom(entry)
-                || entry.IsAbstract
-                || !entry.IsPublic
-            )
-                throw new InvalidDataException("Модуль не реализует контракт клиента.");
-            instance =
-                (IClientPlugin?)Activator.CreateInstance(entry)
-                ?? throw new InvalidDataException("Не удалось создать модуль.");
-            if (instance.Id != package.Id)
-                throw new InvalidDataException("Идентификатор сборки не совпадает с пакетом.");
+            foreach (var type in PluginDiscovery.Find<ClientPlugin>(assembly))
+            {
+                var candidate = (ClientPlugin)Activator.CreateInstance(type)!;
+                try
+                {
+                    if (candidate.Id != package.Id)
+                        continue;
+                    if (instance is not null)
+                        throw new InvalidDataException($"В сборке повторяется модуль «{package.Id}».");
+                    if (candidate.Version != package.Version)
+                        throw new InvalidDataException("Версия модуля не совпадает с подписанным пакетом.");
+                    instance = candidate;
+                }
+                finally
+                {
+                    if (!ReferenceEquals(candidate, instance))
+                        await DisposePlugin(candidate);
+                }
+            }
+            if (instance is null)
+                throw new InvalidDataException($"В сборке нет модуля «{package.Id}».");
             return new LoadedClientPlugin(package, instance, context);
         }
         catch
         {
             try
             {
-                if (instance is IAsyncDisposable asynchronous)
-                    await asynchronous.DisposeAsync();
-                else if (instance is IDisposable disposable)
-                    disposable.Dispose();
+                if (instance is not null)
+                    await DisposePlugin(instance);
             }
             finally
             {
@@ -74,6 +87,14 @@ public sealed class TrustedPluginLoader(
             }
             throw;
         }
+    }
+
+    internal static async ValueTask DisposePlugin(ClientPlugin plugin)
+    {
+        if (plugin is IAsyncDisposable asynchronous)
+            await asynchronous.DisposeAsync();
+        else if (plugin is IDisposable disposable)
+            disposable.Dispose();
     }
 
     private sealed class ClientPluginLoadContext(string name)

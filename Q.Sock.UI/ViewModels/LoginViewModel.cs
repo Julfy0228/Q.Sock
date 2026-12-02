@@ -61,4 +61,4 @@ public sealed class LoginViewModel : ViewModel
     public AsyncCommand SettingsCommand { get; init; } = new(() => Task.CompletedTask);
 }
 
-public sealed record SettingsAction(string Label, AsyncCommand Command);
+public sealed record SettingsAction(string Label, AsyncCommand Command, Avalonia.Controls.Control? Avatar = null, string Server = "", bool RequiresSignIn = false);

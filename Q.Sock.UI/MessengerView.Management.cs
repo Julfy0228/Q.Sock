@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Q.Sock.Core;
@@ -86,7 +87,23 @@ public sealed partial class MessengerView
             new("channel", "Текстовый канал"),
             new("room", "Голосовая комната"),
         ];
-        var type = new ComboBox { ItemsSource = types, SelectedIndex = 0 };
+        var type = new ComboBox
+        {
+            ItemsSource = types,
+            SelectedIndex = 0,
+            ItemTemplate = new FuncDataTemplate<Choice>((choice, _) =>
+            {
+                if (choice is null)
+                    return null;
+                var icon = new MaterialIcon(choice.Value == "room" ? "VolumeUpOutlined" : "Tag", 18);
+                icon.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+                var label = Text(choice.Label);
+                label.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+                var item = Row(icon, label);
+                item.Spacing = 8;
+                return item;
+            }),
+        };
         var discussion = DiscussionPicker(guildId, null);
         var discussionOptions = Column(Text("Канал для сообщений из звонка"), discussion);
         discussionOptions.IsVisible = false;
@@ -98,16 +115,22 @@ public sealed partial class MessengerView
         var source = client!;
         Control PersonChoice(Profile person)
         {
-            var label = string.IsNullOrWhiteSpace(person.DisplayName)
-                ? $"@{person.UserName}"
-                : $"{person.DisplayName} · @{person.UserName}";
+            var name = string.IsNullOrWhiteSpace(person.DisplayName) ? person.UserName : person.DisplayName;
+            var identity = PersonIdentity(name, person.Id, person.AvatarVersion, "@" + person.UserName);
             if (chatType == "direct")
-                return Button($"Открыть чат с {label}", () => Run(async () =>
+            {
+                var entry = Button($"Открыть чат с {name}", () => Run(async () =>
                 {
                     await WriteToMember(source, person.Id);
                     CloseDialog();
                 }));
-            var choice = new CheckBox { Content = label, IsChecked = selected.Contains(person.Id), Tag = person.Id };
+                entry.Content = identity;
+                entry.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+                entry.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+                return entry;
+            }
+            var choice = new CheckBox { Content = identity, IsChecked = selected.Contains(person.Id), Tag = person.Id };
+            Avalonia.Automation.AutomationProperties.SetName(choice, name + ", @" + person.UserName);
             choice.IsCheckedChanged += (_, _) =>
             {
                 var changed = choice.IsChecked == true ? selected.Add(person.Id) : selected.Remove(person.Id);
@@ -194,7 +217,7 @@ public sealed partial class MessengerView
             "direct" => "Новый личный чат",
             "group" => "Новый групповой чат",
             _ => "Новый канал",
-        }, form, activity: true);
+        }, form, maxWidth: guildId is null ? 600 : 420, activity: guildId is null);
     }
 
     private static Task<Profile[]> FindUsers(MessengerClient source, string? query)
@@ -324,6 +347,12 @@ public sealed partial class MessengerView
         {
             await OpenCall(active.Id);
             return;
+        }
+        if (chat is { Type: "room", Managed: true } && CanManageChat(chat))
+        {
+            foreach (var extension in clientPlugins.Values.ToArray())
+                if (await extension.OpenCallAudience(PluginContext()))
+                    return;
         }
         if (chat.Type is "direct" or "room")
         {

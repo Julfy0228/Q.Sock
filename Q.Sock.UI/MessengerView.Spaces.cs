@@ -47,9 +47,12 @@ public sealed partial class MessengerView
     private async Task ShowSpace()
     {
         var guild = guilds.FirstOrDefault(item => item.Id == selectedGuild);
-        if (guild is null)
+        if (guild is null || client is not { } source)
             return;
-        var members = await client!.Get<JsonElement[]>($"api/guilds/{guild.Id}/members");
+        var members = await source.Get<MemberInfo[]>($"api/guilds/{guild.Id}/members");
+        await EnrichSpaceMembers(members);
+        if (client != source || selectedGuild != guild.Id)
+            return;
         var list = Column(Text(guild.Name, 22));
         if (guild.Managed)
             list.Children.Add(Text("Название, состав и роли управляются интеграцией сервера."));
@@ -93,23 +96,28 @@ public sealed partial class MessengerView
                 )
             );
         }
-        var ownRole = members.FirstOrDefault(member =>
-            member.GetProperty("userId").GetGuid() == profile?.Id
-        );
-        var owner =
-            ownRole.ValueKind != JsonValueKind.Undefined
-            && ownRole.GetProperty("role").GetString() == "owner";
-        var source = client!;
-        foreach (var member in members)
+        var owner = members.Any(member => member.UserId == profile?.Id && member.Role == "owner");
+        foreach (var section in MemberSections(members))
         {
-            var id = member.GetProperty("userId").GetGuid();
-            var role = member.GetProperty("role").GetString() ?? "member";
-            var name = member.GetProperty("displayName").GetString();
-            if (string.IsNullOrWhiteSpace(name))
-                name = member.GetProperty("userName").GetString() ?? "Участник";
+            if (section.Key is not null)
+                list.Children.Add(Text(section.Key, 13, "secondary", strong: true));
+            foreach (var member in section)
+                list.Children.Add(SpaceMemberRow(member));
+        }
+
+        Control SpaceMemberRow(MemberInfo member)
+        {
+            var id = member.UserId;
+            var role = member.Role;
+            var name = MemberName(member);
             var actions = new ContextMenu();
             if (id != profile?.Id)
                 AddMemberAction(actions, "Написать", () => WriteToMember(source, id));
+            AddSpaceProfile(actions, member);
+            if (guild.CanManage)
+                AddMemberAction(actions, "Роли пространства",
+                    () => ShowRoleAssignments(source, guild.Id, member, LoadConversationMembers),
+                    icon: "AdminPanelSettingsOutlined");
             var canManage = !guild.Managed && (owner || profile?.IsAdmin == true)
                 && role != "owner" && id != profile?.Id;
             Func<string, Task>? changeRole = null;
@@ -133,9 +141,9 @@ public sealed partial class MessengerView
                             await ShowSpace();
                     };
             }
-            var avatar = member.TryGetProperty("avatarVersion", out var image) && image.ValueKind == JsonValueKind.String
-                ? image.GetGuid() : (Guid?)null;
-            list.Children.Add(MemberRow(name, id, role, [], actions, changeRole, avatar));
+            var primary = PrimarySpaceRole(member);
+            return MemberRow(name, id, role, primary?.Section is null ? member.Groups : [],
+                actions, changeRole, member.AvatarVersion, primary?.Color);
         }
         if (!guild.Managed && (owner || profile?.IsAdmin == true))
             list.Children.Add(

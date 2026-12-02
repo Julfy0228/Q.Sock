@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Layout;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -12,6 +14,9 @@ public partial class LoginView : UserControl
     public LoginView()
     {
         InitializeComponent();
+        HelpIcon.Content = new MaterialIcon("HelpOutlined", 18);
+        SettingsIcon.Content = new MaterialIcon("SettingsOutlined", 18);
+        UpdatePasswordVisibilityButton();
         ViewPreview.Configure(this);
         if (Design.IsDesignMode)
             DataContext = new LoginViewModel();
@@ -29,9 +34,32 @@ public partial class LoginView : UserControl
         Form.Width = Math.Min(342, Math.Max(0, size.Width - (compact ? 32 : 48)));
         Form.Spacing = shortScreen ? 4 : compact ? 5 : 9;
         Form.Margin = new Thickness(compact ? 12 : 18, compact ? 6 : 14);
-        LoginLogo.Width = LoginLogo.Height = shortScreen ? 26 : compact ? 32 : 46;
+        LoginLogo.Width = LoginLogo.Height = shortScreen ? 30 : compact ? 38 : 54;
         LoginCaption.IsVisible = !compact;
         LoginSupportText.IsVisible = !shortScreen;
+        LoginButton.HorizontalAlignment = size.Width < 600
+            ? HorizontalAlignment.Stretch
+            : HorizontalAlignment.Center;
+        LoginButton.MinWidth = Math.Min(160, Form.Width);
+    }
+
+    public void FocusPassword() =>
+        Dispatcher.UIThread.Post(() => PasswordInput.Focus(), DispatcherPriority.Input);
+
+    private void TogglePasswordVisibility(object? sender, RoutedEventArgs args)
+    {
+        PasswordInput.PasswordChar = PasswordInput.PasswordChar == '\0' ? '*' : '\0';
+        UpdatePasswordVisibilityButton();
+        PasswordInput.Focus();
+    }
+
+    private void UpdatePasswordVisibilityButton()
+    {
+        var hidden = PasswordInput.PasswordChar != '\0';
+        var label = hidden ? "Показать пароль" : "Скрыть пароль";
+        PasswordVisibility.Content = new MaterialIcon(hidden ? "Visibility" : "VisibilityOff", 20);
+        AutomationProperties.SetName(PasswordVisibility, label);
+        ToolTip.SetTip(PasswordVisibility, label);
     }
 
     private async void ServerLostFocus(object? sender, RoutedEventArgs args)

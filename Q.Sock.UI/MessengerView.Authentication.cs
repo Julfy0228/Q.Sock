@@ -11,10 +11,33 @@ public sealed partial class MessengerView
 {
     private LoginView? loginView;
     private Func<Task>? refreshLoginIdentity;
+    private readonly HashSet<SavedAccount> expiredSavedAccounts = [];
 
-    private void ShowLogin()
+    private async Task ConnectSavedAccount(SavedAccount saved)
+    {
+        if (!expiredSavedAccounts.Contains(saved))
+        {
+            try
+            {
+                await ConnectAccount(saved);
+                return;
+            }
+            catch (HttpRequestException error) when (error.StatusCode is
+                System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            {
+                expiredSavedAccounts.Add(saved);
+            }
+        }
+        status.Text = "";
+        ShowLogin(saved);
+        loginView?.FocusPassword();
+    }
+
+    private void ShowLogin(SavedAccount? prefill = null)
     {
         showingLogin = true;
+        (notifications as IBrowserPushNotifications)?.SetActiveAccount(null);
+        (notifications as IAndroidPushNotifications)?.SetActiveSession(null);
         CloseDialog();
         root.Children.Clear();
         var model = new LoginViewModel(
@@ -26,7 +49,8 @@ public sealed partial class MessengerView
             help: ShowDocumentation
         )
         {
-            ServerUrl = browserOrigin ?? account?.ServerUrl ?? "http://127.0.0.1:5210",
+            ServerUrl = browserOrigin ?? prefill?.ServerUrl ?? account?.ServerUrl ?? "http://127.0.0.1:5210",
+            UserName = prefill?.UserName ?? "",
             ShowServer = browserOrigin is null,
             Hint = browserOrigin is null ? "Введите логин и пароль выбранного сервера." : "",
             AllowRegistration = serverInfo?.Policy.AllowRegistration == true,
@@ -35,7 +59,9 @@ public sealed partial class MessengerView
         };
         foreach (var saved in accounts)
             model.SavedAccounts.Add(
-                new(saved.ToString(), new(() => Run(() => ConnectAccount(saved))))
+                new(saved.Portrait?.Name ?? saved.UserName, new(() => Run(() => ConnectSavedAccount(saved))),
+                    SavedAvatar(saved), browserOrigin is null ? new Uri(saved.ServerUrl).Authority : "",
+                    expiredSavedAccounts.Contains(saved))
             );
         loginView = new LoginView { DataContext = model };
         loginView.SetViewport(ContentViewport);
@@ -53,7 +79,7 @@ public sealed partial class MessengerView
         );
         if (displaySettings is { } display)
         {
-            var rotate = new CheckBox { Content = "Разрешить поворот экрана", IsChecked = display.AllowRotation };
+            var rotate = new ToggleSwitch { Content = "Разрешить поворот экрана", IsChecked = display.AllowRotation };
             rotate.IsCheckedChanged += async (_, _) => await Run(() => display.SetAllowRotation(rotate.IsChecked == true));
             settings.Children.Add(rotate);
         }

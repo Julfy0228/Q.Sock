@@ -1,4 +1,8 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
 using Q.Sock.Core;
+using static Q.Sock.UI.UiFactory;
 using Q.Sock.Shared.Models.Auth;
 using Q.Sock.UI.ViewModels;
 using Q.Sock.UI.Views;
@@ -57,6 +61,7 @@ public sealed partial class MessengerView
                         Run(async () =>
                         {
                             accounts.Remove(saved);
+                            (notifications as IAndroidPushNotifications)?.Forget(saved.SessionId);
                             await accountRepository.SaveAsync(accounts);
                             await ShowSettings();
                         })
@@ -65,31 +70,84 @@ public sealed partial class MessengerView
                 )
             );
         }
-        foreach (var session in await client!.Get<DeviceSessionResponse[]>("api/sessions"))
-        {
-            SessionSettingsItem? item = null;
-            item = new(
-                session.DeviceName,
-                session.IsCurrent
-                    ? "Это устройство"
-                    : $"Последняя активность: {session.LastActivityAtUtc.ToLocalTime():g}",
-                new(() => Run(async () =>
-                {
-                    await RevokeSession(session);
-                    model.Sessions.Remove(item!);
-                }))
-            );
-            model.Sessions.Add(item);
-        }
         await ShowDialog("Настройки", new SettingsView { DataContext = model }, activity: true);
     }
 
-    private async Task RevokeSession(DeviceSessionResponse session)
+    private async Task ShowDeviceSessions()
     {
-        await client!.Mutate($"api/sessions/{session.Id}", HttpMethod.Delete);
-        if (session.IsCurrent)
+        if (client is not { } source)
+            return;
+        var devices = await source.Get<DeviceSessionResponse[]>("api/sessions");
+        if (client != source)
+            return;
+
+        var current = new StackPanel { Spacing = 4 };
+        var others = new StackPanel { Spacing = 4 };
+        var address = source.Server.Authority;
+        var empty = Text("Других активных сеансов нет", 13, "muted");
+        foreach (var device in devices.OrderByDescending(device => device.LastActivityAtUtc))
+        {
+            var stack = device.IsCurrent ? current : others;
+            var rawName = device.DeviceName?.Trim();
+            var name = string.IsNullOrEmpty(rawName)
+                ? device.IsCurrent ? deviceName : "Устройство"
+                : rawName.Equals("localhost", StringComparison.OrdinalIgnoreCase) ? "Браузер" : rawName;
+            var icon = name.StartsWith("Android", StringComparison.OrdinalIgnoreCase) ? "PhoneAndroid"
+                : name.StartsWith("Браузер", StringComparison.OrdinalIgnoreCase) ? "Language"
+                : name.StartsWith("Windows", StringComparison.OrdinalIgnoreCase) ? "Computer" : "Devices";
+            var date = DateTime.SpecifyKind(device.LastActivityAtUtc, DateTimeKind.Utc).ToLocalTime();
+            Border? row = null;
+            row = DeviceSessionRow(name, address, $"{date:dd.MM.yyyy HH:mm}", icon, () => Run(async () =>
+            {
+                if (client != source)
+                    return;
+                await RevokeSession(source, device);
+                stack.Children.Remove(row!);
+                empty.IsVisible = others.Children.Count == 0;
+            }));
+            stack.Children.Add(row);
+        }
+        empty.IsVisible = others.Children.Count == 0;
+        var body = Column(Text("Это устройство", 14, "accentText", true), current,
+            Text("Другие сеансы", 14, "accentText", true), others, empty);
+        await ShowDialog("Активные устройства", body, activity: true);
+    }
+
+    internal static Border DeviceSessionRow(string name, string address, string activity, string icon, Func<Task> revoke)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("36,*,Auto"), ColumnSpacing = 10 };
+        var platform = new MaterialIcon(icon, 22) { VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(platform);
+        var identity = Column(Ellipsis(name, 14, strong: true), Text($"{address} · {activity}", 12, "muted"));
+        identity.Spacing = 3;
+        Grid.SetColumn(identity, 1);
+        row.Children.Add(identity);
+        var confirmation = Column(Text("Завершить этот сеанс?", 13));
+        confirmation.IsVisible = false;
+        var dismiss = Button("Отмена", () =>
+        {
+            confirmation.IsVisible = false;
+            return Task.CompletedTask;
+        });
+        var confirm = Danger("Завершить", revoke);
+        confirmation.Children.Add(Row(dismiss, confirm));
+        var end = IconButton("Close", "Завершить сессию", () =>
+        {
+            confirmation.IsVisible = !confirmation.IsVisible;
+            return Task.CompletedTask;
+        }, compact: true);
+        Grid.SetColumn(end, 2);
+        row.Children.Add(end);
+        return Surface(Column(row, confirmation), "panel", new Thickness(10, 4), 8);
+    }
+
+    private async Task RevokeSession(MessengerClient source, DeviceSessionResponse session)
+    {
+        await source.Mutate($"api/sessions/{session.Id}", HttpMethod.Delete);
+        if (session.IsCurrent && client == source)
         {
             accounts.Remove(account!);
+            (notifications as IAndroidPushNotifications)?.Forget(session.Id);
             await accountRepository.SaveAsync(accounts);
             ShowLogin();
         }

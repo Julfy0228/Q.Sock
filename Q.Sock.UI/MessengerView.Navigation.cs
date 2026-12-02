@@ -12,6 +12,10 @@ namespace Q.Sock.UI;
 
 public sealed partial class MessengerView
 {
+    private Button? sidebarToggle;
+    private Button? spaceBack;
+    private readonly Dictionary<Guid, Guid> lastSpaceChannels = [];
+
     private void RebuildNavigation()
     {
         if (showingLogin)
@@ -21,6 +25,11 @@ public sealed partial class MessengerView
             : navigationSection;
         sidebarTitle.IsVisible = true;
         workspaceView.SetActions(WorkspaceActions());
+        spaceBack = selectedGuild is null ? null : IconButton("ArrowBack", "Все пространства",
+            () => NavigateTo("Пространства"), compact: true);
+        if (spaceBack is not null)
+            spaceBack.IsVisible = Bounds.Width < 760;
+        workspaceView.SetBackAction(spaceBack);
         railItems.Children.Clear();
         var home = Button("Личные и групповые чаты", () => NavigateTo("Чаты"));
         home.Content = new LogoMark { Width = 48, Height = 48 };
@@ -55,13 +64,17 @@ public sealed partial class MessengerView
         if (profile is not null)
             profileButton.Content = UserAvatar(DisplayName, profile.Id, profile.AvatarVersion, 34);
         railItems.Children.Add(profileButton);
+        sidebarToggle = IconButton(workspaceView.Panels.SidebarVisible ? "ArrowBack" : "ArrowForward",
+            workspaceView.Panels.SidebarVisible ? "Скрыть левую панель" : "Показать левую панель",
+            () => Run(ToggleSidebar), compact: true);
+        sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль";
+        railItems.Children.Add(sidebarToggle);
         foreach (var action in PluginActions(ClientUiLocation.Sidebar))
             railItems.Children.Add(
                 IconButton(action.Icon, action.Title, () => Run(action.Execute), compact: true)
             );
         BuildBottomNavigation();
         navigation.Children.Clear();
-        searchSurface!.IsVisible = navigationSection is "Чаты" or "Пространства";
         if (accountRepository is IAccountPersistenceStatus { SessionOnly: true })
             navigation.Children.Add(Text("Временный сеанс · вход не сохранён", 11, "muted"));
         var search = navigationSearch.Text?.Trim() ?? "";
@@ -103,9 +116,6 @@ public sealed partial class MessengerView
         }
         if (selectedGuild is not null)
         {
-            if (Bounds.Width < 760)
-                navigation.Children.Add(IconButton("ArrowBack", "Все пространства", () => NavigateTo("Пространства")));
-            navigation.Children.Add(IconButton("Add", "Новый канал или комната", () => Run(CreateChat)));
             var guild = guilds.FirstOrDefault(item => item.Id == selectedGuild);
             navigation.Children.Add(
                 Text(
@@ -148,8 +158,13 @@ public sealed partial class MessengerView
                     () => Run(search.Length > 0 ? ShowContacts : CreateChat)
                 )
             );
-        if (selectedGuild is not null)
+        if (selectedGuild is Guid currentGuildId)
         {
+            if (guilds.Any(guild => guild.Id == currentGuildId && guild.CanManage && !guild.Managed))
+                navigation.Children.Add(IconButton("Add", "Новый канал или комната", () => Run(CreateChat)));
+            if (client is { } source && guilds.Any(guild => guild.Id == currentGuildId && guild.CanManage))
+                navigation.Children.Add(IconButton("AdminPanelSettingsOutlined", "Роли пространства",
+                    () => Run(() => ShowSpaceRoles(source, currentGuildId))));
             foreach (var action in PluginActions(ClientUiLocation.Workspace))
                 navigation.Children.Add(
                     IconButton(action.Icon, action.Title, () => Run(action.Execute))
@@ -159,11 +174,16 @@ public sealed partial class MessengerView
 
     private Task NavigateTo(string section)
     {
+        if (workspaceView.Activity.IsVisible)
+            CloseDialog();
+        StopEditingMessage();
+        navigationOffset = default;
         navigationSection = section;
         selectedGuild = null;
         selectedChat = null;
         showConversation = false;
         attachments.Clear();
+        navigationSearchOpen = false;
         navigationSearch.Text = "";
         ShowEmptyConversation(
             section switch
@@ -182,20 +202,27 @@ public sealed partial class MessengerView
 
     private async Task NavigateToGuild(GuildInfo guild)
     {
+        if (workspaceView.Activity.IsVisible)
+            CloseDialog();
+        StopEditingMessage();
+        navigationOffset = default;
         navigationSection = "Пространства";
         selectedGuild = guild.Id;
         selectedChat = null;
         showConversation = false;
         attachments.Clear();
+        navigationSearchOpen = false;
         navigationSearch.Text = "";
         ShowEmptyConversation(guild.Name, "Выберите текстовый канал или голосовую комнату.");
         RebuildNavigation();
         UpdateLayoutMode();
         if (Bounds.Width >= 760)
         {
+            var lastChannel = lastSpaceChannels.GetValueOrDefault(guild.Id);
             var channel = chats
                 .Where(chat => chat.GuildId == guild.Id && chat.Type == "channel")
-                .OrderByDescending(chat => chat.Name == "Общий")
+                .OrderByDescending(chat => chat.Id == lastChannel)
+                .ThenByDescending(chat => chat.Name == "Общий")
                 .ThenBy(chat => chat.Name)
                 .FirstOrDefault();
             if (channel is not null)
@@ -431,7 +458,7 @@ public sealed partial class MessengerView
         if (notifications is not null)
             actions.Children.Add(IconButton("NotificationsOutlined", "Уведомления", ShowNotifications));
         actions.Children.Add(
-            IconButton("Devices", "Устройства и сессии", () => Run(ShowSettings))
+            IconButton("Devices", "Устройства и сессии", () => Run(ShowDeviceSessions))
         );
         actions.Children.Add(
             IconButton("PaletteOutlined", "Оформление", () => Run(ShowThemeEditor))
@@ -456,6 +483,12 @@ public sealed partial class MessengerView
             );
         foreach (var plugin in externalPlugins.Values.Where(plugin => plugin.Package.Slot is "action" or "workspace"))
             actions.Children.Add(Button(plugin.Package.Title, () => Run(() => OpenClientPlugin(plugin))));
+        if (hideToTray is not null)
+            actions.Children.Add(IconButton("ArrowDownward", "Свернуть в область уведомлений", () =>
+            {
+                hideToTray();
+                return Task.CompletedTask;
+            }));
         actions.Children.Add(IconButton("HelpOutlined", "Справка Q.Sock", ShowDocumentation));
         foreach (var button in actions.Children.OfType<Button>())
             button.HorizontalAlignment = HorizontalAlignment.Stretch;

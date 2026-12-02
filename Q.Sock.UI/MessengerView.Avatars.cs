@@ -14,6 +14,60 @@ public sealed partial class MessengerView
 {
     private readonly Dictionary<(Guid Id, Guid Version), Task<Bitmap?>> avatarImages = [];
 
+    private Border SavedAvatar(SavedAccount saved)
+    {
+        if (saved.Portrait is not { } portrait)
+            return Surface(new MaterialIcon("PersonOutlineOutlined", 20), "surface", new Thickness(6), 16);
+
+        var avatar = Avatar(portrait.Name, portrait.UserId, AvatarKind.User, 32);
+        if (portrait.Thumbnail is not { Length: > 0 and <= 49152 } thumbnail)
+            return avatar;
+        try
+        {
+            using var stream = new MemoryStream(thumbnail);
+            avatar.Background = new ImageBrush { Source = new Bitmap(stream), Stretch = Stretch.UniformToFill };
+            avatar.ClipToBounds = true;
+            avatar.Child = null;
+        }
+        catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException)
+        {
+            // Fall back to initials if a cached image can no longer be decoded.
+        }
+        return avatar;
+    }
+
+    private async Task SaveAccountPortrait(SavedAccount saved, MessengerClient source, Profile current)
+    {
+        var name = string.IsNullOrWhiteSpace(current.DisplayName) ? current.UserName : current.DisplayName;
+        var version = current.AvatarVersion;
+        var previous = saved.Portrait;
+        if (previous?.UserId == current.Id && previous.Version == version && previous.Name == name
+            && (version is null || previous.Thumbnail is not null))
+            return;
+
+        byte[]? thumbnail = null;
+        if (version is Guid avatarVersion)
+        {
+            using var image = await LoadPortrait(source, current.Id, avatarVersion);
+            if (image is not null)
+            {
+                var size = image.PixelSize;
+                var scale = Math.Min(1, 96d / Math.Max(size.Width, size.Height));
+                using var resized = image.CreateScaledBitmap(new PixelSize(
+                    Math.Max(1, (int)(size.Width * scale)), Math.Max(1, (int)(size.Height * scale))),
+                    BitmapInterpolationMode.HighQuality);
+                using var thumbnailStream = new MemoryStream();
+                resized.Save(thumbnailStream, PngBitmapEncoderOptions.Default);
+                if (thumbnailStream.Length <= 49152)
+                    thumbnail = thumbnailStream.ToArray();
+            }
+        }
+        if (client != source || !accounts.Contains(saved) || profile?.Id != current.Id || profile.AvatarVersion != version)
+            return;
+        saved.Portrait = new(current.Id, version, name, thumbnail);
+        await accountRepository.SaveAsync(accounts);
+    }
+
     private Border UserAvatar(string name, Guid id, Guid? version, double size = 42)
     {
         var holder = Avatar(name, id, AvatarKind.User, size);
@@ -116,6 +170,8 @@ public sealed partial class MessengerView
         {
             profile = updated;
             RebuildNavigation();
+            if (account is { } saved)
+                await SaveAccountPortrait(saved, source, updated);
         }
     }
 }

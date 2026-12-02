@@ -12,7 +12,7 @@ public sealed partial class MessengerView
         {
             Height = Math.Max(260, Bounds.Height - 210),
         };
-        await ShowDialog("Справка Q.Sock", view, 960);
+        await ShowDialog("Справка Q.Sock", view, 960, activity: true);
         documentation = view;
         dialogClosed = () =>
         {

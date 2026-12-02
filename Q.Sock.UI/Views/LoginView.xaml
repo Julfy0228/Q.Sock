@@ -39,22 +39,21 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
             >
-                <views:LogoMark
-                    x:Name="LoginLogo"
-                    Width="46"
-                    Height="46"
-                    HorizontalAlignment="Left"
-                />
-                <TextBlock
-                    Text="Q.Sock"
-                    FontSize="28"
-                    LineHeight="39.2"
-                    FontWeight="SemiBold"
-                />
+                <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" AutomationProperties.Name="Q.Sock">
+                    <views:LogoMark x:Name="LoginLogo" Width="54" Height="54" />
+                    <TextBlock
+                        Text=".Sock"
+                        FontSize="28"
+                        LineHeight="39.2"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </StackPanel>
                 <TextBlock
                     x:Name="LoginCaption"
                     Text="Личные чаты, группы и пространства"
                     Foreground="{DynamicResource secondary}"
+                    TextAlignment="Center"
                 />
                 <TextBlock Text="Вход" FontSize="16" LineHeight="22.4" FontWeight="SemiBold"
                            Foreground="{DynamicResource accentText}" />
@@ -79,19 +78,35 @@
                 </StackPanel>
                 <StackPanel Spacing="6">
                     <TextBlock Text="Пароль" Classes="muted" Foreground="{DynamicResource secondary}" />
-                    <TextBox
-                        x:Name="PasswordInput"
-                        PlaceholderText="********"
-                        Text="{Binding Password, Mode=TwoWay}"
-                        PasswordChar="*"
-                        input:TextInputOptions.ContentType="Password"
-                        input:TextInputOptions.IsSensitive="True"
-                        input:TextInputOptions.ShowSuggestions="False"
-                        KeyDown="PasswordKeyDown"
-                    />
+                    <Grid>
+                        <TextBox
+                            x:Name="PasswordInput"
+                            AutomationProperties.Name="Пароль"
+                            PlaceholderText="********"
+                            Text="{Binding Password, Mode=TwoWay}"
+                            PasswordChar="*"
+                            Padding="12,0,50,0"
+                            input:TextInputOptions.ContentType="Password"
+                            input:TextInputOptions.IsSensitive="True"
+                            input:TextInputOptions.ShowSuggestions="False"
+                            KeyDown="PasswordKeyDown"
+                        />
+                        <Button
+                            x:Name="PasswordVisibility"
+                            Classes="icon"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,2,0"
+                            Click="TogglePasswordVisibility"
+                        />
+                    </Grid>
                 </StackPanel>
                 <Button
+                    x:Name="LoginButton"
                     Content="Войти"
+                    MinWidth="160"
+                    MinHeight="44"
+                    HorizontalContentAlignment="Center"
                     Classes="primary"
                     Command="{Binding LoginCommand}"
                     HorizontalAlignment="Center"
@@ -110,8 +125,18 @@
                     Classes="muted"
                 />
                 <WrapPanel HorizontalAlignment="Center" ItemSpacing="8">
-                    <Button Content="Справка" Command="{Binding HelpCommand}" Classes="quiet" />
-                    <Button Content="Настройки" Command="{Binding SettingsCommand}" Classes="quiet" />
+                    <Button Command="{Binding HelpCommand}" Classes="quiet" AutomationProperties.Name="Справка">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ContentControl x:Name="HelpIcon" VerticalAlignment="Center" />
+                            <TextBlock Text="Справка" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding SettingsCommand}" Classes="quiet" AutomationProperties.Name="Настройки">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ContentControl x:Name="SettingsIcon" VerticalAlignment="Center" />
+                            <TextBlock Text="Настройки" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
                 <ItemsControl
                     ItemsSource="{Binding SavedAccounts}"
@@ -125,10 +150,24 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:SettingsAction">
                             <Button
-                                Content="{Binding Label}"
+                                AutomationProperties.Name="{Binding Label}"
                                 Command="{Binding Command}"
                                 Classes="quiet"
-                            />
+                                HorizontalAlignment="Stretch"
+                                BorderThickness="1"
+                                BorderBrush="{DynamicResource separator}"
+                                HorizontalContentAlignment="Stretch"
+                            >
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <ContentControl Content="{Binding Avatar}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Server}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="Войти повторно" IsVisible="{Binding RequiresSignIn}"
+                                                   Classes="muted" Foreground="{DynamicResource accentText}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

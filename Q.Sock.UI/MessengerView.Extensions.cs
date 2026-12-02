@@ -16,6 +16,7 @@ public sealed partial class MessengerView
             Profile = profile,
             Chats = chats,
             Guilds = guilds,
+            RefreshMembers = LoadConversationMembers,
             RefreshWorkspace = () =>
                 Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
                     await Run(RefreshWorkspace)
@@ -23,6 +24,7 @@ public sealed partial class MessengerView
             ShowMessage = message =>
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => status.Text = message),
             OpenDialog = (title, view, width) => ShowDialog(title, view, width),
+            OpenPage = (title, view) => ShowDialog(title, view, activity: true),
             OpenChat = async id =>
             {
                 CloseDialog();
@@ -43,7 +45,7 @@ public sealed partial class MessengerView
         if (client is null)
             return [];
         var result = new List<ClientUiAction>();
-        foreach (var extension in clientPlugins.Values.OfType<IClientUiExtension>())
+        foreach (var extension in clientPlugins.Values)
         {
             try
             {
@@ -63,7 +65,7 @@ public sealed partial class MessengerView
 
     private string ManagedDescription()
     {
-        foreach (var extension in clientPlugins.Values.OfType<IClientUiExtension>())
+        foreach (var extension in clientPlugins.Values)
         {
             var description = extension.GetManagedDescription(PluginContext());
             if (!string.IsNullOrWhiteSpace(description))
@@ -74,7 +76,7 @@ public sealed partial class MessengerView
 
     private string ExtensionRoleCaption(string role)
     {
-        foreach (var extension in clientPlugins.Values.OfType<IClientUiExtension>())
+        foreach (var extension in clientPlugins.Values)
             if (extension.GetRoleCaption(role) is { } caption)
                 return caption;
         return role switch
@@ -90,7 +92,7 @@ public sealed partial class MessengerView
     {
         if (customWorkspace is not null)
             return;
-        foreach (var extension in clientPlugins.Values.OfType<IClientUiExtension>())
+        foreach (var extension in clientPlugins.Values)
         {
             if (extension.CreateShell(PluginContext()) is not { } view)
                 continue;

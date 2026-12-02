@@ -49,7 +49,7 @@ public sealed partial class MessengerView
     private static string PackageIdentity(PluginPackage package) =>
         Convert.ToBase64String(package.SigningPayload()) + ":" + package.PublisherFingerprint();
 
-    private async Task RefreshClientPlugins(bool refreshNavigation = true)
+    private async Task RefreshClientPlugins(bool refreshNavigation = true, bool fetchManifest = true)
     {
         if (browserOrigin is not null || client is null || refreshingPlugins)
             return;
@@ -67,7 +67,8 @@ public sealed partial class MessengerView
                 OperatingSystem.IsBrowser() ? "web"
                 : OperatingSystem.IsAndroid() ? "android"
                 : "avalonia";
-            manifest = await transport.PublicGet<Q.Sock.Shared.Models.UiManifest>("api/ui/manifest");
+            if (fetchManifest)
+                manifest = await transport.PublicGet<Q.Sock.Shared.Models.UiManifest>("api/ui/manifest");
             PluginPackage[] packages;
             try
             {

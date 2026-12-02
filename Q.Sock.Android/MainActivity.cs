@@ -29,6 +29,29 @@ public sealed class MainActivity : AvaloniaMainActivity
         Active = this;
         base.OnCreate(savedInstanceState);
         ApplyOrientation(new AndroidDisplaySettings().AllowRotation);
+        DispatchNotification(Intent);
+    }
+
+    protected override void OnNewIntent(global::Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        DispatchNotification(intent);
+    }
+
+    private static void DispatchNotification(global::Android.Content.Intent? intent)
+    {
+        if (!Guid.TryParse(intent?.GetStringExtra(AndroidMessageNotifications.ChatExtra), out var chatId) ||
+            !Guid.TryParse(intent?.GetStringExtra(AndroidMessageNotifications.SessionExtra), out var sessionId))
+            return;
+        var call = Guid.TryParse(intent?.GetStringExtra(AndroidMessageNotifications.CallExtra), out var callId)
+            ? (Guid?)callId : null;
+        Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+        {
+            if (Avalonia.Application.Current?.ApplicationLifetime is
+                Avalonia.Controls.ApplicationLifetimes.ISingleViewApplicationLifetime
+                { MainView: Q.Sock.UI.MessengerView view })
+                await view.OpenAccountNotification(chatId, sessionId, call);
+        });
     }
 
     internal void ApplyOrientation(bool allowRotation) =>

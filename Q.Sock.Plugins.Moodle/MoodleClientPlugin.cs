@@ -6,13 +6,16 @@ using static Q.Sock.UI.UiFactory;
 
 namespace Q.Sock.Plugins.Moodle;
 
-public sealed class MoodleClientPlugin : IClientPlugin, IClientUiExtension
+public sealed partial class MoodleClientPlugin : ClientPlugin
 {
-    public string Id => "moodle";
+    public override string Id => "moodle";
+    public override string Version => "1.1.0";
+    public override string Title => "Планирование занятий Moodle";
+    public override string Slot => "lesson-planning";
 
-    public Control CreateView(ClientPluginContext context) => new LessonPlanningView(context);
+    public override Control CreateView(ClientPluginContext context) => new LessonPlanningView(context);
 
-    public IReadOnlyList<ClientUiAction> GetActions(ClientPluginContext context)
+    public override IReadOnlyList<ClientUiAction> GetActions(ClientPluginContext context)
     {
         if (!context.ServerModuleIds.Contains("moodle"))
             return [];
@@ -40,8 +43,13 @@ public sealed class MoodleClientPlugin : IClientPlugin, IClientUiExtension
             );
         if (context.Chat is { Managed: true, CanManage: true })
             actions.Add(PlanningAction(context, ClientUiLocation.Chat));
-        if (context.Guild is { Managed: true, CanManage: true })
+        if (context.Guild is { Managed: true, CanManage: true } guild)
+        {
             actions.Add(PlanningAction(context, ClientUiLocation.Workspace));
+            actions.Add(SubgroupAction(context, guild.Id, ClientUiLocation.Workspace));
+        }
+        if (context.Chat is { Managed: true, CanManage: true, GuildId: Guid guildId })
+            actions.Add(SubgroupAction(context, guildId, ClientUiLocation.Chat));
         if (context.Profile?.IsAdmin == true)
             actions.Add(
                 new()
@@ -56,12 +64,12 @@ public sealed class MoodleClientPlugin : IClientPlugin, IClientUiExtension
         return actions;
     }
 
-    public string? GetManagedDescription(ClientPluginContext context) =>
+    public override string? GetManagedDescription(ClientPluginContext context) =>
         context.Chat?.Managed == true || context.Guild?.Managed == true
             ? "Состав, учебные группы и служебные роли обновляются из Moodle."
             : null;
 
-    public string? GetRoleCaption(string role) =>
+    public override string? GetRoleCaption(string role) =>
         role switch
         {
             "teacher" => "Преподаватель",
@@ -80,7 +88,9 @@ public sealed class MoodleClientPlugin : IClientPlugin, IClientUiExtension
             Icon = "EventOutlined",
             Location = location,
             Execute = () =>
-                context.OpenDialog("Запланировать занятие", new LessonPlanningView(context), 960),
+                context.OpenPage is { } open
+                    ? open("Запланировать занятие", new LessonPlanningView(context))
+                    : context.OpenDialog("Запланировать занятие", new LessonPlanningView(context), 960),
         };
 
     private static async Task ShowPolicy(ClientPluginContext context)
