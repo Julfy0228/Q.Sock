@@ -156,29 +156,26 @@ def main():
     if not arguments.no_build:
         projects = ["Q.Sock.Plugins.Moodle", "Tests/Core", "Tests/Plugins", "Tests/Server", "Tests/UI"]
         if not arguments.unit_only:
+            projects.append("Q.Sock.Server.Plugins.Moodle")
             projects.extend(["Tools/ModulePack", "Tests/Signaling"])
         for project in projects:
-            run([dotnet, "build", project, "-m:1", "-nr:false", "-p:MSBuildEnableWorkloadResolver=false"] + (["--no-restore"] if arguments.no_restore else []))
+            run([dotnet, "build", project, "-m:1", "-nr:false", "-p:MSBuildEnableWorkloadResolver=false", "-p:UseSharedCompilation=false"] + (["--no-restore"] if arguments.no_restore else []))
     if arguments.unit_only:
         run_unit_checks(dotnet, output)
-        run([arguments.node, "--test", "Tests/Browser/voice.test.mjs"])
+        browser_tests = sorted((ROOT / "Tests/Browser").glob("*.test.mjs"))
+        run([arguments.node, "--test", *map(str, browser_tests)])
         run([arguments.php, "Tests/Moodle/checks.php"])
         return
     modules = output / "client-modules"
     run([
         dotnet, "Tools/ModulePack/bin/Debug/net10.0/Q.Sock.Tools.ModulePack.dll",
         str(ROOT / "Q.Sock.Plugins.Moodle/bin/Debug/net10.0/Q.Sock.Plugins.Moodle.dll"),
-        str(modules), str(output / "publisher.pem"), "moodle", "1.0.0", "Fixture Moodle",
-        "Q.Sock.Plugins.Moodle.MoodleClientPlugin", "lesson-planning",
+        str(modules), str(output / "publisher.pem"),
     ])
     server_module = output / "server-plugins/moodle"
     server_module.mkdir(parents=True)
     for name in ("Q.Sock.Server.Plugins.Moodle.dll", "Q.Sock.Server.Plugins.Moodle.deps.json"):
         shutil.copy2(ROOT / "Q.Sock.Server.Plugins.Moodle/bin/Debug/net10.0" / name, server_module / name)
-    (server_module / "module.json").write_text(json.dumps({
-        "id": "moodle", "assembly": "Q.Sock.Server.Plugins.Moodle.dll",
-        "entryType": "Q.Sock.Server.Plugins.Moodle.MoodleModule", "apiVersion": 1,
-    }), encoding="utf-8")
     fixture = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MoodleHttpFixture)
     threading.Thread(target=fixture.serve_forever, daemon=True).start()
     servers = []
@@ -187,7 +184,7 @@ def main():
         servers.append(base)
         moodle = start_server(dotnet, output / "moodle", modules, f"http://127.0.0.1:{fixture.server_port}")
         servers.append(moodle)
-        environment = dict(os.environ, QSOCK_TEST_URL=base[2], QSOCK_MOODLE_TEST_URL=moodle[2], QSOCK_EXPECT_CLIENT_MODULES="1", QSOCK_MOODLE_HTTP_FIXTURE="1")
+        environment = dict(os.environ, QSOCK_TEST_URL=base[2], QSOCK_MOODLE_TEST_URL=moodle[2], QSOCK_EXPECT_CLIENT_MODULES="1", QSOCK_MOODLE_HTTP_FIXTURE="1", QSOCK_TEST_DOTNET=dotnet)
         run([sys.executable, "Tests/api_smoke.py"], environment)
         run([sys.executable, "Tests/moodle_smoke.py"], environment)
         run([dotnet, "Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll", base[2]])

@@ -2,7 +2,6 @@ param(
     [string]$Dotnet = 'dotnet',
     [string]$Configuration = 'Debug',
     [string]$KeyPath,
-    [string]$Version = '1.0.3',
     [string]$OutputDirectory
 )
 
@@ -22,7 +21,7 @@ if ($LASTEXITCODE -ne 0) {
 $assembly = Join-Path $repository "Q.Sock.Plugins.Moodle/bin/$Configuration/net10.0/Q.Sock.Plugins.Moodle.dll"
 $packer = Join-Path $repository "Tools/ModulePack/bin/$Configuration/net10.0/Q.Sock.Tools.ModulePack.dll"
 $output = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $repository 'artifacts/plugins/client' }
-& $Dotnet $packer $assembly $output $KeyPath moodle $Version 'Планирование занятий Moodle' 'Q.Sock.Plugins.Moodle.MoodleClientPlugin' lesson-planning
+& $Dotnet $packer $assembly $output $KeyPath
 if ($LASTEXITCODE -ne 0) {
     throw 'Не удалось подписать модуль.'
 }

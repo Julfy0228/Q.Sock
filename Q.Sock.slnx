@@ -23,7 +23,12 @@
   <Folder Name="/Tools/">
     <Project Path="Tools/ModulePack/ModulePack.csproj" />
   </Folder>
+  <Folder Name="/Templates/">
+    <Project Path="Templates/Plugins/Client/Example.Client.csproj" />
+    <Project Path="Templates/Plugins/Server/Example.Server.csproj" />
+  </Folder>
   <Folder Name="/Tests/">
+    <Project Path="Tests/PluginFixture/PluginFixture.csproj" />
     <Project Path="Tests/Core/Core.csproj" />
     <Project Path="Tests/Plugins/Plugins.csproj" />
     <Project Path="Tests/Server/Server.csproj" />
