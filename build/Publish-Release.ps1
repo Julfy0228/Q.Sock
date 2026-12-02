@@ -97,10 +97,6 @@ if ($Upload) {
         throw "Тег $Version уже существует. Выбери новую версию."
     }
 
-    & gh release view $Version *> $null
-    if ($LASTEXITCODE -eq 0) {
-        throw "Релиз $Version уже существует. Выбери новую версию."
-    }
 }
 
 New-Item -ItemType Directory -Path (Join-Path $artifactRoot 'release-work') -Force | Out-Null
