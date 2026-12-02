@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Dotnet = 'dotnet',
     [string]$Configuration = 'Release',
     [string]$OutputDirectory

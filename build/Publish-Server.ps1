@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Dotnet = 'dotnet',
     [switch]$InProcessWasmTasks,
     [string]$OutputDirectory,

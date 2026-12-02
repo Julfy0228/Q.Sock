@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Dotnet = 'dotnet',
     [string]$Configuration = 'Debug',
     [string]$KeyPath,
