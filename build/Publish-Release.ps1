@@ -17,6 +17,7 @@ $serverProject = Join-Path $repository 'Q.Sock.Server/Q.Sock.Server.csproj'
 $clientProject = Join-Path $repository 'Q.Sock.Client/Q.Sock.Client.csproj'
 $androidProject = Join-Path $repository 'Q.Sock.Android/Q.Sock.Android.csproj'
 $assets = [System.Collections.Generic.List[string]]::new()
+$repositorySlug = 'Julfy0228/Q.Sock'
 
 function Invoke-Checked {
     param(
@@ -30,6 +31,25 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) {
         throw "$Description завершилась с кодом $LASTEXITCODE."
     }
+}
+
+function Get-GitHubReleaseDraftState {
+    param([string]$Tag)
+
+    $previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $output = @(& gh release view $Tag --repo $repositorySlug --json isDraft --jq .isDraft 2>&1)
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+
+    if ($exitCode -ne 0 -or $output.Count -eq 0) {
+        return $null
+    }
+    return ([string]$output[-1]).Trim()
 }
 
 function Add-Zip {
@@ -118,8 +138,27 @@ try {
             $assets.Add($file.FullName)
         }
         Write-Host "Возобновляю загрузку готовых архивов из $releaseDirectory" -ForegroundColor Cyan
-        $arguments = @('release', 'upload', $Version) + $assets.ToArray() + @('--clobber')
-        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Дозагрузка ZIP-архивов в GitHub Release $Version"
+        $head = (& git -C $repository rev-parse HEAD).Trim()
+        $draftState = Get-GitHubReleaseDraftState -Tag $Version
+        if ($null -eq $draftState) {
+            Invoke-Checked -File 'gh' -Arguments @(
+                'release', 'create', $Version, '--repo', $repositorySlug,
+                '--draft', '--title', "Q.Sock $Version", '--generate-notes', '--target', $head
+            ) -Description "Создание черновика GitHub Release $Version"
+            for ($attempt = 0; $attempt -lt 10; $attempt++) {
+                $draftState = Get-GitHubReleaseDraftState -Tag $Version
+                if ($null -ne $draftState) { break }
+                Start-Sleep -Seconds 1
+            }
+        }
+        if ($null -eq $draftState) {
+            throw "GitHub пока не находит черновик релиза $Version. Повтори команду через несколько секунд."
+        }
+        $arguments = @('release', 'upload', $Version, '--repo', $repositorySlug) + $assets.ToArray() + @('--clobber')
+        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Загрузка ZIP-архивов в GitHub Release $Version"
+        if ($draftState -eq 'true') {
+            Invoke-Checked -File 'gh' -Arguments @('release', 'edit', $Version, '--repo', $repositorySlug, '--draft=false') -Description "Публикация GitHub Release $Version"
+        }
         return
     }
 
@@ -202,10 +241,26 @@ try {
 
     if ($Upload) {
         $head = (& git -C $repository rev-parse HEAD).Trim()
-        $arguments = @('release', 'create', $Version) + $assets.ToArray() + @(
-            '--title', "Q.Sock $Version", '--generate-notes', '--target', $head
-        )
-        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Создание релиза GitHub $Version"
+        $draftState = Get-GitHubReleaseDraftState -Tag $Version
+        if ($null -eq $draftState) {
+            Invoke-Checked -File 'gh' -Arguments @(
+                'release', 'create', $Version, '--repo', $repositorySlug,
+                '--draft', '--title', "Q.Sock $Version", '--generate-notes', '--target', $head
+            ) -Description "Создание черновика GitHub Release $Version"
+            for ($attempt = 0; $attempt -lt 10; $attempt++) {
+                $draftState = Get-GitHubReleaseDraftState -Tag $Version
+                if ($null -ne $draftState) { break }
+                Start-Sleep -Seconds 1
+            }
+        }
+        if ($null -eq $draftState) {
+            throw "GitHub пока не находит черновик релиза $Version. Повтори команду через несколько секунд."
+        }
+        $arguments = @('release', 'upload', $Version, '--repo', $repositorySlug) + $assets.ToArray() + @('--clobber')
+        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Загрузка ZIP-архивов в GitHub Release $Version"
+        if ($draftState -eq 'true') {
+            Invoke-Checked -File 'gh' -Arguments @('release', 'edit', $Version, '--repo', $repositorySlug, '--draft=false') -Description "Публикация GitHub Release $Version"
+        }
     }
 }
 finally {
