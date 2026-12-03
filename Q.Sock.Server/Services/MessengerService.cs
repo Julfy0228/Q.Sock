@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using Q.Sock.Server.Data;
+using Q.Sock.Server.Controllers;
 using Q.Sock.Server.Entities;
 using Q.Sock.Server.Hubs;
 using Q.Sock.Shared.Models;
@@ -66,13 +68,16 @@ public sealed class MessengerService(
         await access.Chat(chatId, userId);
         await RequireTextChat(chatId);
         var skip = Math.Max(offset, 0);
-        var filter = string.IsNullOrWhiteSpace(search) ? "" : search;
+        var filter = string.IsNullOrWhiteSpace(search) ? "" : search.Trim();
+        ((SqliteConnection)db.Database.GetDbConnection()).CreateFunction<string, string, bool>(
+            "qsock_contains", (text, query) => text.Contains(query, StringComparison.OrdinalIgnoreCase),
+            isDeterministic: true);
         var page = await db
             .Messages.FromSqlInterpolated(
                 $"""
                 SELECT * FROM "Messages"
                 WHERE "ChatId" = {chatId} AND "DeletedAtUtc" IS NULL
-                    AND ({filter} = '' OR instr("Text", {filter}) > 0)
+                    AND ({filter} = '' OR qsock_contains("Text", {filter}))
                 ORDER BY julianday("SentAt") DESC, "Id" DESC
                 LIMIT 100 OFFSET {skip}
                 """
@@ -110,10 +115,17 @@ public sealed class MessengerService(
             .GroupBy(x => x.MessageId)
             .Select(x => new { Id = x.Key, Count = x.Count() })
             .ToDictionaryAsync(x => x.Id, x => x.Count);
+        var spaceId = await db.Chats.Where(chat => chat.Id == chatId).Select(chat => chat.GuildId).SingleOrDefaultAsync();
+        var senderRoles = spaceId is { } guildId
+            ? (await SpaceRolesControllerData.Assigned(db, guildId)).ToLookup(row => row.UserId, row => row.Role)
+            : null;
         foreach (var m in messages)
         {
             m.Attachments = files.Where(x => x.MessageId == m.Id).Select(FileDto).ToArray();
             m.ReadCount = receipts.GetValueOrDefault(m.Id);
+            m.SenderRoleColor = senderRoles?[m.SenderId]
+                .OrderByDescending(role => role.Position).ThenBy(role => role.Name, StringComparer.Ordinal)
+                .FirstOrDefault()?.Color;
         }
         return messages.OrderBy(x => x.SentAtUtc).ToArray();
     }

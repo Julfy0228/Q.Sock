@@ -17,7 +17,10 @@ function playAudio(session, audio) {
       session.blockedAudio.add(audio);
       return;
     }
-    if (error.name !== 'AbortError' && audio.isConnected) managed.Notice(session.id, error.message);
+    if (error.name !== 'AbortError' && audio.isConnected) {
+      console.error('Q.Sock call audio playback', error);
+      managed.Notice(session.id, 'Не удалось воспроизвести звук звонка.');
+    }
   });
 }
 

@@ -99,7 +99,8 @@ public sealed class DocumentationView : UserControl, IDisposable
                         or ArgumentException
             )
         {
-            status.Text = error.Message;
+            ClientDiagnostics.Record("Documentation index", error);
+            status.Text = "Не удалось открыть справку.";
         }
     }
 
@@ -117,7 +118,8 @@ public sealed class DocumentationView : UserControl, IDisposable
         }
         catch (Exception error) when (error is ArgumentException or HttpRequestException)
         {
-            status.Text = error.Message;
+            ClientDiagnostics.Record("Documentation link", error);
+            status.Text = "Не удалось открыть ссылку.";
         }
     }
 
@@ -185,7 +187,8 @@ public sealed class DocumentationView : UserControl, IDisposable
         catch (Exception error)
             when (error is HttpRequestException or InvalidDataException or FormatException)
         {
-            status.Text = error.Message;
+            ClientDiagnostics.Record("Documentation page", error);
+            status.Text = "Не удалось загрузить страницу справки.";
         }
     }
 

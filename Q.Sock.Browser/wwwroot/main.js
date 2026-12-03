@@ -11,7 +11,7 @@ const loading = document.querySelector('#out > .loading');
 function showStartupError(error) {
   console.error('Q.Sock browser startup failed', error);
   if (!loading) return;
-  loading.textContent = `Не удалось запустить Q.Sock: ${error?.message || error}`;
+  loading.textContent = 'Не удалось запустить Q.Sock. Обновите страницу.';
   loading.classList.add('startup-error');
   document.querySelector('#out')?.replaceChildren(loading);
 }

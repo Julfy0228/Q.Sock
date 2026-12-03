@@ -12,7 +12,6 @@ public sealed class BrowserApplication : Application
     {
         ClientDiagnostics.Initialize(log: Console.Error.WriteLine);
         Styles.Add(new FluentTheme());
-        RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         BrowserTextClipboard.Attach();
     }
 

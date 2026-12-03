@@ -95,6 +95,11 @@ public sealed partial class MessengerView
                 RefreshSoon();
         };
         field.DetachedFromVisualTree += (_, _) => timer.Stop();
+        field.LostFocus += (_, _) =>
+        {
+            if (field.IsVisible && string.IsNullOrWhiteSpace(field.Text))
+                _ = Run(CloseSearch);
+        };
         timer.Tick += async (_, _) =>
         {
             timer.Stop();
@@ -160,7 +165,7 @@ public sealed partial class MessengerView
                 foreach (var result in results.Reverse())
                 {
                     var snippet = Text("", 14);
-                    var match = result.Text.IndexOf(query, StringComparison.Ordinal);
+                    var match = result.Text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
                     if (match >= 0)
                     {
                         var start = Math.Max(0, match - 40);
@@ -175,7 +180,10 @@ public sealed partial class MessengerView
                     var item = Button("Перейти к сообщению", () => Run(() => JumpToResult(result)));
                     item.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
                     item.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
-                    item.Content = Column(Text(result.SenderName, 12, "secondary", strong: true), snippet);
+                    item.Content = Column(
+                        PersonIdentity(result.SenderName, result.SenderId, result.AvatarVersion,
+                            color: result.SenderRoleColor),
+                        snippet);
                     pane.Children.Add(item);
                 }
 

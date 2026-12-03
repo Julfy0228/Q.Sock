@@ -23,7 +23,6 @@ public sealed partial class MessengerView
             ShowRotation = displaySettings is not null,
             ShowPlugins = browserOrigin is null,
             AllowRotation = displaySettings?.AllowRotation == true,
-            CanScanQr = qrScanner is not null,
             IsAdmin = profile?.IsAdmin == true,
             PluginsCommand = new(() => Run(ShowClientPlugins)),
             AddAccountCommand = new(() =>
@@ -32,11 +31,6 @@ public sealed partial class MessengerView
                 ShowLogin();
                 return Task.CompletedTask;
             }),
-            ImportThemeCommand = new(() => Run(ImportTheme)),
-            ImportQrCommand = new(() => Run(ImportQrTheme)),
-            ScanQrCommand = new(() => Run(ScanTheme)),
-            ExportThemeCommand = new(() => Run(() => ExportTheme(false))),
-            ExportQrCommand = new(() => Run(ShowThemeQr)),
             EditThemeCommand = new(() => Run(ShowThemeEditor)),
             AdminCommand = new(() => Run(ShowAdmin)),
         };

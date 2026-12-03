@@ -72,10 +72,7 @@ public sealed partial class MessengerView
     private Task ShowLoginSettings()
     {
         var settings = Column(
-            IconButton("PaletteOutlined", "Настроить цвета", () => Run(ShowThemeEditor)),
-            Button("Импорт темы из JSON", () => Run(ImportTheme)),
-            Button("Импорт QR-кода из изображения", () => Run(ImportQrTheme)),
-            Button("Показать QR-код темы", () => Run(ShowThemeQr))
+            IconButton("PaletteOutlined", "Оформление", () => Run(ShowThemeEditor))
         );
         if (displaySettings is { } display)
         {

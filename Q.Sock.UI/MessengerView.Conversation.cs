@@ -181,7 +181,8 @@ public sealed partial class MessengerView
             }
             catch (Exception exception)
             {
-                pluginError = exception.Message;
+                ClientDiagnostics.Record("Member enrichment", exception);
+                pluginError = "Не удалось обновить данные участников.";
             }
         }
     }
@@ -204,7 +205,7 @@ public sealed partial class MessengerView
     {
         memberList.Children.Clear();
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        var title = Text($"Участники чата «{chat.Name}» · {members.Length}", 16, strong: true);
+        var title = Text($"Участники · {members.Length}", 16, strong: true);
         title.VerticalAlignment = VerticalAlignment.Center;
         heading.Children.Add(title);
         var close = IconButton("Close", "Закрыть список участников", ToggleMembers, compact: true);
@@ -240,27 +241,6 @@ public sealed partial class MessengerView
                     )
             )
         );
-        if (chat.Type == "room")
-        {
-            var join = Primary(
-                call is null && chat.Managed && CanManageChat(chat) ? "Начать занятие" : "Войти в голосовую комнату",
-                () => Run(call is null ? StartCall : () => OpenCall(call.Id))
-            );
-            join.HorizontalAlignment = HorizontalAlignment.Left;
-            var description = Text(
-                call is null
-                    ? "В учебной комнате занятие сначала запускает преподаватель."
-                    : "Звонок уже идёт.",
-                13,
-                "secondary"
-            );
-            description.IsVisible = call is not null || chat.Managed && !chat.CanManage;
-            conversationLesson.Child = Card(
-                Column(Text("Голосовая комната", 16, strong: true), description, join)
-            );
-            conversationLesson.IsVisible = true;
-            return;
-        }
         conversationLesson.IsVisible = call is not null;
         conversationLesson.Child = call is null ? null : LessonCard(call);
     }
@@ -318,7 +298,7 @@ public sealed partial class MessengerView
         UpdateComposer();
     }
 
-    private Control CreateMessageRow(ChatMessage message)
+    private Control CreateMessageRow(ChatMessage message, bool grouped = false)
     {
         var own = message.SenderId == profile?.Id;
         var grid = new Grid
@@ -329,20 +309,32 @@ public sealed partial class MessengerView
         };
         var avatar = UserAvatar(message.SenderName, message.SenderId, message.AvatarVersion, 32);
         avatar.VerticalAlignment = VerticalAlignment.Top;
-        grid.Children.Add(avatar);
+        if (!grouped)
+            grid.Children.Add(avatar);
         var name = Ellipsis(message.SenderName, 12, "secondary", true);
+        if (message.SenderRoleColor is { } color && Color.TryParse(color, out var roleColor))
+            name.Foreground = new SolidColorBrush(roleColor);
         var time = Text(
             DateTime.SpecifyKind(message.SentAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm"),
             11,
             "muted"
         );
         var labels = new WrapPanel { ItemSpacing = 10 };
-        labels.Children.Add(name);
+        if (!grouped)
+            labels.Children.Add(name);
         labels.Children.Add(time);
         if (message.EditedAtUtc is not null)
-            labels.Children.Add(Text("изменено", 11, "muted"));
-        if (own && message.ReadCount > 0)
-            labels.Children.Add(new MaterialIcon("DoneAll", 14));
+        {
+            var edited = new MaterialIcon("EditOutlined", 13);
+            ToolTip.SetTip(edited, "Сообщение изменено");
+            labels.Children.Add(edited);
+        }
+        if (own)
+        {
+            var receipt = new MaterialIcon(message.ReadCount > 0 ? "DoneAll" : "Check", 14);
+            ToolTip.SetTip(receipt, message.ReadCount > 0 ? "Прочитано" : "Доставлено на сервер");
+            labels.Children.Add(receipt);
+        }
 
         var body = Column(labels);
         body.Spacing = 5;
@@ -374,7 +366,7 @@ public sealed partial class MessengerView
         if (CanDeleteMessage(message))
         {
             var remove = IconButton("DeleteOutlineOutlined", "Удалить", () => Run(() => DeleteMessage(message)), compact: true);
-            if (remove.Content is MaterialIcon icon)
+            if (remove.Content is Panel content && content.Children.FirstOrDefault() is MaterialIcon icon)
                 icon.Bind(MaterialIcon.ForegroundProperty, new DynamicResourceExtension("dangerText"));
             tools.Children.Add(remove);
         }

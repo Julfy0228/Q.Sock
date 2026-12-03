@@ -25,17 +25,14 @@ public sealed class AuthController(
             return StatusCode(403, new { error = "Регистрация отключена администратором." });
         var username = request.UserName.Trim();
         if (string.IsNullOrWhiteSpace(username))
-            return ValidationProblem(
-                new ValidationProblemDetails(
-                    new Dictionary<string, string[]>
-                    {
-                        [nameof(request.UserName)] = ["Логин не может быть пустым."],
-                    }
-                )
-            );
+            return RegistrationProblem(
+                new Dictionary<string, string[]>
+                {
+                    [nameof(request.UserName)] = ["Введите логин."],
+                });
 
         if (!HasValidDevice(request.DeviceId, request.DeviceName))
-            return BadRequest("Не переданы корректные данные устройства.");
+            return BadRequest(new { error = "Не переданы корректные данные устройства." });
 
         var user = new UserEntity
         {
@@ -47,16 +44,12 @@ public sealed class AuthController(
         var result = await userManager.CreateAsync(user, request.Password);
         if (!result.Succeeded)
         {
-            return ValidationProblem(
-                new ValidationProblemDetails(
-                    result
-                        .Errors.GroupBy(error => error.Code)
-                        .ToDictionary(
-                            group => group.Key,
-                            group => group.Select(error => error.Description).ToArray()
-                        )
-                )
-            );
+            return RegistrationProblem(result.Errors
+                .GroupBy(error => error.Code)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(RegistrationErrorMessage).Distinct().ToArray()
+                ));
         }
 
         return Ok(
@@ -106,6 +99,23 @@ public sealed class AuthController(
         var response = await tokenService.RefreshSessionAsync(request);
         return response is null ? Unauthorized() : Ok(response);
     }
+
+    private ActionResult RegistrationProblem(Dictionary<string, string[]> errors)
+    {
+        var problem = new ValidationProblemDetails(errors);
+        problem.Extensions["error"] = string.Join("\n", errors.Values.SelectMany(messages => messages));
+        return ValidationProblem(problem);
+    }
+
+    private string RegistrationErrorMessage(IdentityError error) => error.Code switch
+    {
+        nameof(IdentityErrorDescriber.DuplicateUserName) => "Этот логин уже занят.",
+        nameof(IdentityErrorDescriber.InvalidUserName) =>
+            "В логине можно использовать латинские буквы, цифры, точку, дефис и подчёркивание.",
+        nameof(IdentityErrorDescriber.PasswordTooShort) =>
+            $"Пароль должен содержать не менее {userManager.Options.Password.RequiredLength} символов.",
+        _ => error.Description,
+    };
 
     private static bool HasValidDevice(string deviceId, string deviceName) =>
         !string.IsNullOrWhiteSpace(deviceId)

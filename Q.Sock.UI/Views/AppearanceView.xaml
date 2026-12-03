@@ -28,7 +28,8 @@
     </UserControl.Styles>
     <StackPanel Spacing="12">
         <TextBlock Text="Название темы" />
-        <TextBox AutomationProperties.Name="Название темы" Text="{Binding Name, Mode=TwoWay}" />
+        <TextBox AutomationProperties.Name="Название темы" Text="{Binding Name, Mode=TwoWay}" MaxLength="60" />
+        <TextBlock Text="{Binding NameError}" IsVisible="{Binding ShowNameError}" Classes="form-message error" />
         <ItemsControl ItemsSource="{Binding Colors}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -45,7 +46,7 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Content="Применить" Command="{Binding ApplyCommand}" />
-        <Button Content="Сбросить тему" Classes="danger" Command="{Binding ResetCommand}" />
+        <Button Content="Сохранить копию" Classes="primary" Command="{Binding ApplyCommand}" />
+        <Button Content="Отмена" Command="{Binding CancelCommand}" />
     </StackPanel>
 </UserControl>

@@ -346,7 +346,13 @@ public sealed class MessengerClient : IAsyncDisposable
                 };
         }
         catch (JsonException) { }
-        throw new HttpRequestException(text.Length > 500 ? text[..500] : text, null, r.StatusCode);
+        if ((r.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+            or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Conflict
+            or HttpStatusCode.TooManyRequests)
+            && !string.IsNullOrWhiteSpace(text)
+            && text.TrimStart()[0] is not ('<' or '{' or '['))
+            throw new ApiResponseException(text.Length > 500 ? text[..500] : text, r.StatusCode);
+        throw new HttpRequestException($"HTTP {(int)r.StatusCode}", null, r.StatusCode);
     }
 
     internal static TimeSpan? ReconnectDelay(long retries, Exception? failure, bool hasSession)

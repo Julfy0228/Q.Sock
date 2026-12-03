@@ -6,11 +6,12 @@ namespace Q.Sock.UI.ViewModels;
 public sealed class AppearanceViewModel : ViewModel
 {
     private string name;
+    private string? nameError;
 
     public AppearanceViewModel(
         MessengerTheme theme,
         Func<MessengerTheme, Task> apply,
-        Func<Task> reset
+        Func<Task> cancel
     )
     {
         name = theme.Name;
@@ -27,25 +28,46 @@ public sealed class AppearanceViewModel : ViewModel
         )
             Colors.Add(new ThemeColorItem(key, label, theme.Colors[key]));
         ApplyCommand = new(() =>
-            apply(
+        {
+            var title = Name.Trim();
+            if (title.Length is < 1 or > 60)
+            {
+                NameError = "Введите название темы до 60 символов.";
+                return Task.CompletedTask;
+            }
+            return apply(
                 new MessengerTheme
                 {
-                    Name = Name.Trim(),
+                    Name = title,
                     Colors = Colors.ToDictionary(item => item.Key, item => item.Value.Trim()),
                 }
-            )
-        );
-        ResetCommand = new(reset);
+            );
+        });
+        CancelCommand = new(cancel);
     }
 
     public string Name
     {
         get => name;
-        set => Set(ref name, value ?? "");
+        set
+        {
+            Set(ref name, value ?? "");
+            NameError = null;
+        }
     }
+    public string? NameError
+    {
+        get => nameError;
+        private set
+        {
+            Set(ref nameError, value);
+            Notify(nameof(ShowNameError));
+        }
+    }
+    public bool ShowNameError => NameError is not null;
     public ObservableCollection<ThemeColorItem> Colors { get; } = [];
     public AsyncCommand ApplyCommand { get; }
-    public AsyncCommand ResetCommand { get; }
+    public AsyncCommand CancelCommand { get; }
 }
 
 public sealed class ThemeColorItem(string key, string label, string value) : ViewModel

@@ -202,9 +202,9 @@ public sealed partial class MessengerView
                             }
                         );
                         await RefreshWorkspace();
-                        await SelectChat(
-                            chats.Single(chat => chat.Id == result.GetProperty("id").GetGuid())
-                        );
+                        var created = chats.Single(chat => chat.Id == result.GetProperty("id").GetGuid());
+                        if (created.Type != "room")
+                            await SelectChat(created);
                         CloseDialog();
                     })
             );
@@ -288,11 +288,9 @@ public sealed partial class MessengerView
                         results.Children.Add(
                             Card(
                                 Column(
-                                    Text(
-                                        person.DisplayName == ""
-                                            ? person.UserName
-                                            : person.DisplayName
-                                    ),
+                                    PersonIdentity(
+                                        person.DisplayName == "" ? person.UserName : person.DisplayName,
+                                        person.Id, person.AvatarVersion, "@" + person.UserName),
                                     Button(
                                         "Написать",
                                         () =>
@@ -336,12 +334,23 @@ public sealed partial class MessengerView
         await ShowDialog("Люди и друзья", Column(search, find, results), activity: true);
     }
 
-    private async Task StartCall()
+    private Task StartCall() => selectedChat is { } chat ? StartCallForChat(chat) : Task.CompletedTask;
+
+    private async Task StartCallForChat(ChatInfo chat)
     {
-        if (selectedChat is not { } chat || client is not { } source)
+        if (client is not { } source || joiningCall)
             return;
+        joiningCall = true;
+        try { await StartCallForChat(source, chat); }
+        finally { joiningCall = false; }
+    }
+
+    private bool joiningCall;
+
+    private async Task StartCallForChat(MessengerClient source, ChatInfo chat)
+    {
         var calls = await source.Get<CallInfo[]>("api/calls");
-        if (client != source || selectedChat?.Id != chat.Id)
+        if (client != source || (chat.Type == "room" ? selectedGuild != chat.GuildId : selectedChat?.Id != chat.Id))
             return;
         if (calls.FirstOrDefault(call => call.ChatId == chat.Id && call.Status == "live") is { } active)
         {
@@ -351,7 +360,7 @@ public sealed partial class MessengerView
         if (chat is { Type: "room", Managed: true } && CanManageChat(chat))
         {
             foreach (var extension in clientPlugins.Values.ToArray())
-                if (await extension.OpenCallAudience(PluginContext()))
+                if (await extension.OpenCallAudience(PluginContext(chat)))
                     return;
         }
         if (chat.Type is "direct" or "room")
@@ -466,15 +475,13 @@ public sealed partial class MessengerView
             return;
         await using var stream = await files[0].OpenReadAsync();
         using var reader = new StreamReader(stream);
-        currentTheme = MessengerTheme.Parse(await reader.ReadToEndAsync());
-        ApplyTheme();
-        await preferences.Write("theme", currentTheme.Export());
+        await ApplyImportedTheme(await reader.ReadToEndAsync());
     }
 
     private void ApplyTheme()
     {
         Background = Brush.Parse(currentTheme.Colors["background"]);
-        MessengerStyles.ApplyPalette(this, currentTheme);
+        MessengerStyles.ApplyPalette(this, currentTheme, IsDarkAppearance);
         activeCall?.ApplyTheme(currentTheme);
     }
 

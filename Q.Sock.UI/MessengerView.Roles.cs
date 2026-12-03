@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Q.Sock.Core;
@@ -14,21 +15,47 @@ public sealed partial class MessengerView
         var path = $"api/guilds/{guildId}/roles";
         var roles = await source.Get<SpaceRoleInfo[]>(path);
         var list = Column();
-        foreach (var role in roles)
+        for (var index = 0; index < roles.Length; index++)
         {
+            var position = index;
+            var role = roles[position];
             var name = RoleLabelText(role.Name, role.Color);
-            list.Children.Add(Card(Column(name, Text($"Приоритет {role.Position}", 12, "secondary"),
-                Button("Изменить", () => Run(() => EditSpaceRole(source, guildId, role))))));
+            name.VerticalAlignment = VerticalAlignment.Center;
+            var up = IconButton("KeyboardArrowUp", "Поднять роль", () => Run(() => MoveRole(position, -1)), compact: true);
+            up.IsEnabled = position > 0;
+            var down = IconButton("KeyboardArrowDown", "Опустить роль", () => Run(() => MoveRole(position, 1)), compact: true);
+            down.IsEnabled = position < roles.Length - 1;
+            var actions = Row(up, down, IconButton("EditOutlined", "Изменить роль",
+                () => Run(() => EditSpaceRole(source, guildId, role)), compact: true));
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            row.Children.Add(name);
+            Grid.SetColumn(actions, 1);
+            row.Children.Add(actions);
+            list.Children.Add(row);
         }
         list.Children.Add(Primary("Создать роль", () => Run(() => EditSpaceRole(source, guildId, new() { Position = 1 }))));
         await ShowDialog("Роли пространства", list, 450);
+
+        async Task MoveRole(int index, int delta)
+        {
+            list.IsEnabled = false;
+            try
+            {
+                var ids = roles.Select(role => role.Id).ToArray();
+                (ids[index], ids[index + delta]) = (ids[index + delta], ids[index]);
+                await source.Mutate(path + "/order", HttpMethod.Put, ids);
+                await LoadConversationMembers();
+                await LoadMessages();
+                await ShowSpaceRoles(source, guildId);
+            }
+            finally { list.IsEnabled = true; }
+        }
     }
 
     private Task EditSpaceRole(MessengerClient source, Guid guildId, SpaceRoleInfo role)
     {
         var path = $"api/guilds/{guildId}/roles";
         var name = Input("Название роли", role.Name);
-        var position = new NumericUpDown { Minimum = 1, Maximum = 1000, Value = role.Position, Increment = 1 };
         var section = new CheckBox { Content = "Показывать отдельным разделом", IsChecked = role.SeparateSection };
         var useColor = new CheckBox { Content = "Цвет ника", IsChecked = role.Color is not null };
         var picker = new ColorPicker
@@ -39,18 +66,18 @@ public sealed partial class MessengerView
             IsVisible = role.Color is not null,
         };
         useColor.IsCheckedChanged += (_, _) => picker.IsVisible = useColor.IsChecked == true;
-        var form = Column(name, Text("Приоритет (чем выше число, тем выше роль)", 13, "secondary"),
-            position, section, useColor, picker,
+        var form = Column(name, section, useColor, picker,
             Primary("Сохранить", () => Run(async () =>
             {
                 var color = picker.Color;
                 await source.Post<SpaceRoleInfo>(path, new SpaceRoleInfo
                 {
-                    Id = role.Id, Name = name.Text ?? "", Position = (int)(position.Value ?? 1),
+                    Id = role.Id, Name = name.Text ?? "", Position = role.Position,
                     Color = useColor.IsChecked == true ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : null,
                     SeparateSection = section.IsChecked == true,
                 });
                 await LoadConversationMembers();
+                await LoadMessages();
                 await ShowSpaceRoles(source, guildId);
             })));
         form.Styles.Add(new StyleInclude(new Uri("avares://Q.Sock.UI/"))

@@ -9,10 +9,17 @@ public sealed partial class MessengerView
 {
     private string RoleLabel(string role) => ExtensionRoleCaption(role);
 
-    private async Task PickUser(Func<Profile, Task> select)
+    private async Task PickUser(Func<Profile, Task> select, IReadOnlySet<Guid>? excluded = null)
     {
+        var source = client!;
         var query = Input("@логин");
         var results = new StackPanel { Spacing = 10 };
+        var contacts = new StackPanel { Spacing = 6 };
+        var known = await source.Get<Profile[]>("api/users/contacts");
+        if (source != client)
+            return;
+        foreach (var person in known.Where(CanPick))
+            contacts.Children.Add(UserButton(person));
         await ShowDialog(
             "Выбор пользователя",
             Column(
@@ -22,26 +29,33 @@ public sealed partial class MessengerView
                     () =>
                         Run(async () =>
                         {
-                            var people = await FindUsers(client!, query.Text);
+                            var people = await FindUsers(source, query.Text);
                             results.Children.Clear();
-                            foreach (var person in people.Where(person => person.Id != profile?.Id))
-                                results.Children.Add(
-                                    Button(
-                                        string.IsNullOrWhiteSpace(person.DisplayName)
-                                            ? person.UserName
-                                            : person.DisplayName,
-                                        () => Run(() => select(person))
-                                    )
-                                );
+                            foreach (var person in people.Where(CanPick))
+                                results.Children.Add(UserButton(person));
                             if (results.Children.Count == 0)
                                 results.Children.Add(Text(string.IsNullOrWhiteSpace(query.Text)
                                     ? "Введите @логин пользователя."
                                     : "Пользователь с таким логином не найден."));
                         })
                 ),
-                results
+                results,
+                new StackPanel { IsVisible = contacts.Children.Count > 0, Spacing = 6,
+                    Children = { Text("Контакты из личных чатов", 13, "secondary"), contacts } }
             )
         );
+
+        bool CanPick(Profile person) => person.Id != profile?.Id && excluded?.Contains(person.Id) != true;
+
+        Button UserButton(Profile person)
+        {
+            var name = string.IsNullOrWhiteSpace(person.DisplayName) ? person.UserName : person.DisplayName;
+            var button = Button(name, () => Run(() => select(person)));
+            button.Content = PersonIdentity(name, person.Id, person.AvatarVersion, "@" + person.UserName);
+            button.Classes.Add("nav");
+            button.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            return button;
+        }
     }
 
     private async Task ShowSpace()
@@ -56,6 +70,9 @@ public sealed partial class MessengerView
         var list = Column(Text(guild.Name, 22));
         if (guild.Managed)
             list.Children.Add(Text("Название, состав и роли управляются интеграцией сервера."));
+        if (guild.CanManage)
+            list.Children.Add(IconButton("AdminPanelSettingsOutlined", "Роли пространства",
+                () => Run(() => ShowSpaceRoles(source, guild.Id))));
         if (guild.CanManage && !guild.Managed)
         {
             list.Children.Add(
@@ -91,7 +108,7 @@ public sealed partial class MessengerView
                                     new MemberUpdate()
                                 );
                                 await ShowSpace();
-                            })
+                            }, members.Select(member => member.UserId).ToHashSet())
                         )
                 )
             );

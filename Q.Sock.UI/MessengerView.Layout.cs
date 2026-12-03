@@ -78,6 +78,8 @@ public sealed partial class MessengerView
         status.Text = "";
         navigationSearch.TextChanged -= NavigationSearchChanged;
         navigationSearch.TextChanged += NavigationSearchChanged;
+        navigationSearch.LostFocus -= NavigationSearchLostFocus;
+        navigationSearch.LostFocus += NavigationSearchLostFocus;
         root.Children.Add(workspaceView);
         ShowEmptyConversation("Выберите чат", "");
         RebuildNavigation();
@@ -86,6 +88,12 @@ public sealed partial class MessengerView
 
     private void NavigationSearchChanged(object? sender, TextChangedEventArgs args) =>
         RebuildNavigation();
+
+    private void NavigationSearchLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (navigationSearchOpen && string.IsNullOrWhiteSpace(navigationSearch.Text))
+            SetNavigationSearch(false);
+    }
 
     private void UpdateLayoutMode()
     {

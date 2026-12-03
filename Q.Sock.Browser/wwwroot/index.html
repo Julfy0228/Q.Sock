@@ -6,9 +6,13 @@
     <title>Q.Sock — Avalonia</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <style>
-      html, body, #out { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #171a22; }
-      .loading { display: grid; place-items: center; height: 100%; color: #eceef5; font: 16px system-ui; }
-      .startup-error { box-sizing: border-box; padding: 24px; text-align: center; overflow: auto; overflow-wrap: anywhere; color: #ffb4ab; }
+      :root { color-scheme: light dark; --startup-background: #f8f9fc; --startup-text: #202532; --startup-error: #a4282d; }
+      @media (prefers-color-scheme: dark) {
+        :root { --startup-background: #313338; --startup-text: #f2f3f5; --startup-error: #ffb4ab; }
+      }
+      html, body, #out { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--startup-background); }
+      .loading { display: grid; place-items: center; height: 100%; color: var(--startup-text); font: 16px system-ui; }
+      .startup-error { box-sizing: border-box; padding: 24px; text-align: center; overflow: auto; overflow-wrap: anywhere; color: var(--startup-error); }
       .call-media {
         display: grid;
         container-type: size;
@@ -120,7 +124,7 @@
         console.error('Q.Sock browser modules failed to load', error);
         const loading = document.querySelector('#out > .loading');
         if (loading) {
-          loading.textContent = `Не удалось загрузить Q.Sock: ${error?.message || error}`;
+          loading.textContent = 'Не удалось загрузить Q.Sock. Обновите страницу.';
           loading.classList.add('startup-error');
         }
       });

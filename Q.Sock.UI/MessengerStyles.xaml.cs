@@ -25,7 +25,7 @@ public sealed partial class MessengerStyles : Styles
             && previous.All(pair => theme.Colors.GetValueOrDefault(pair.Key) == pair.Value);
     }
 
-    public static void ApplyPalette(StyledElement target, MessengerTheme theme)
+    public static void ApplyPalette(StyledElement target, MessengerTheme theme, bool dark = true)
     {
         foreach (var (key, value) in theme.Colors)
             target.Resources[key] = Brush.Parse(value);
@@ -36,22 +36,22 @@ public sealed partial class MessengerStyles : Styles
         var accent = Color.Parse(theme.Colors["accent"]);
         var roles = new Dictionary<string, Color>
         {
-            ["chrome"] = Blend(background, Colors.Black, .29),
-            ["popup"] = Blend(background, Colors.Black, .4),
-            ["selection"] = Blend(surface, Colors.White, .04),
-            ["separator"] = Blend(surface, Colors.White, .035),
+            ["chrome"] = dark ? Blend(background, Colors.Black, .29) : panel,
+            ["popup"] = dark ? Blend(background, Colors.Black, .4) : background,
+            ["selection"] = Blend(surface, text, dark ? .04 : .12),
+            ["separator"] = Blend(surface, text, dark ? .035 : .16),
             ["secondary"] = Blend(text, background, .32),
             ["message"] = Blend(text, background, .12),
-            ["accentHover"] = Blend(Color.Parse(theme.Colors["accent"]), Colors.Black, .2),
+            ["accentHover"] = accent,
             ["accentText"] = ReadableAccent(accent, text, background),
             ["accentPanelText"] = ReadableAccent(accent, text, panel),
-            ["link"] = Blend(Color.Parse(theme.Colors["accent"]), text, .28),
-            ["linkHover"] = Blend(Color.Parse(theme.Colors["accent"]), text, .48),
-            ["danger"] = Color.Parse("#D9534F"),
-            ["dangerHover"] = Color.Parse("#BF4140"),
-            ["dangerText"] = Color.Parse("#F8817C"),
+            ["link"] = ReadableAccent(accent, text, background),
+            ["linkHover"] = text,
+            ["danger"] = Color.Parse(dark ? "#D9534F" : "#B72E33"),
+            ["dangerHover"] = Color.Parse(dark ? "#BF4140" : "#9F252A"),
+            ["dangerText"] = Color.Parse(dark ? "#F8817C" : "#A4282D"),
         };
-        if (theme.Colors["background"] == "#313338" && theme.Colors["surface"] == "#383A40")
+        if (dark && theme.Colors["background"] == "#313338" && theme.Colors["surface"] == "#383A40")
         {
             roles["chrome"] = Color.Parse("#232428");
             roles["popup"] = Color.Parse("#1E1F22");
@@ -126,15 +126,7 @@ public sealed partial class MessengerStyles : Styles
 
     private static Color ReadableAccent(Color accent, Color text, Color background)
     {
-        if (Contrast(text, background) < 4.5)
-            text = Contrast(Colors.White, background) >= Contrast(Colors.Black, background) ? Colors.White : Colors.Black;
-        for (var step = 0; step <= 10; step++)
-        {
-            var candidate = Blend(accent, text, step / 10d);
-            if (Contrast(candidate, background) >= 4.5)
-                return candidate;
-        }
-        return text;
+        return Contrast(accent, background) >= 4.5 ? accent : text;
     }
 
     private static double Contrast(Color first, Color second)

@@ -171,7 +171,7 @@ internal static class XamlViewChecks
     private static void CheckAppearanceBindings()
     {
         MessengerTheme? applied = null;
-        var reset = false;
+        var cancelled = false;
         var model = new AppearanceViewModel(
             new MessengerTheme(),
             theme =>
@@ -181,7 +181,7 @@ internal static class XamlViewChecks
             },
             () =>
             {
-                reset = true;
+                cancelled = true;
                 return Task.CompletedTask;
             }
         );
@@ -198,14 +198,14 @@ internal static class XamlViewChecks
                 title.Text = "  Проверка привязки  ";
                 colors.Single(color => AutomationProperties.GetName(color) == "Фон").Color = Color.Parse("#123456");
                 Dispatcher.UIThread.RunJobs();
-                Button(view, "Применить").Command!.Execute(null);
+                Button(view, "Сохранить копию").Command!.Execute(null);
                 Check(
                     applied?.Name == "Проверка привязки"
                         && applied.Colors["background"] == "#123456",
                     "Редактор отправил старые значения темы."
                 );
-                Button(view, "Сбросить тему").Command!.Execute(null);
-                Check(reset, "Команда сброса темы не подключена.");
+                Button(view, "Отмена").Command!.Execute(null);
+                Check(cancelled, "Команда отмены редактирования темы не подключена.");
             }
         );
     }

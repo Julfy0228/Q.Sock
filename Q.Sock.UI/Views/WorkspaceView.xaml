@@ -6,6 +6,16 @@
     Design.Height="820"
     Background="{DynamicResource background}"
 >
+    <UserControl.Styles>
+        <Style Selector="GridSplitter.panel-resize">
+            <Setter Property="Cursor" Value="SizeWestEast" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" />
+                </ControlTemplate>
+            </Setter>
+        </Style>
+    </UserControl.Styles>
     <Grid RowDefinitions="*,Auto">
         <Grid x:Name="WorkspaceGrid" ColumnDefinitions="72,280,0,*,0,0">
             <Border x:Name="RailPanel" Background="{DynamicResource chrome}">
@@ -16,7 +26,7 @@
             <Border x:Name="SidebarPanel" Grid.Column="1" Background="{DynamicResource panel}">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="40"
-                          ColumnSpacing="6" Margin="12,12,12,4">
+                          ColumnSpacing="6" Margin="12,12,12,8">
                         <Grid x:Name="SidebarHeading" ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <ContentControl x:Name="SidebarBackHost" VerticalAlignment="Center" IsVisible="False" />
                             <TextBlock x:Name="SidebarTitleText" Grid.Column="1"
@@ -50,10 +60,10 @@
                 </Grid>
             </Border>
             <GridSplitter x:Name="SidebarSplitter" Grid.Column="2" ResizeDirection="Columns"
-                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource chrome}" />
+                          ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" />
             <Grid x:Name="ConversationPanel" Grid.Column="3" />
             <GridSplitter x:Name="DetailsSplitter" Grid.Column="4" ResizeDirection="Columns"
-                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource chrome}" />
+                          ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" />
             <Border x:Name="MembersPanel" Grid.Column="5" Background="{DynamicResource panel}">
                 <ScrollViewer>
                     <Grid>

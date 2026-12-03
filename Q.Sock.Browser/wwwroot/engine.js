@@ -69,14 +69,18 @@ export class VoiceSession {
     this.captureVersion = 0;
     this.pendingCapture = new Set();
     this.handlers = {
-      RtcSignal: (x) => this.receive(x).catch((e) => notice(e.message)),
+      RtcSignal: (x) => this.receive(x).catch((error) => this.reportMediaError(error)),
       PeerLeft: (x) => this.drop(x.connectionId),
       CallEnded: (x) => {
-        if (x.callId === this.call?.id) this.leave().catch((e) => notice(e.message));
+        if (x.callId === this.call?.id) this.leave().catch((error) => console.error(error));
       },
-      CallModerated: (x) => this.moderate(x).catch((e) => notice(e.message)),
+      CallModerated: (x) => this.moderate(x).catch((error) => this.reportMediaError(error)),
     };
     for (const [k, v] of Object.entries(this.handlers)) hub.on(k, v);
+  }
+  reportMediaError(error) {
+    console.error('Q.Sock call media', error);
+    if (this.call) this.notice('Не удалось передать звук или видео.');
   }
   async join(call, ice) {
     await this.leave();
@@ -115,13 +119,13 @@ export class VoiceSession {
       for (const kind of ['audio', 'video', 'video', 'audio']) {
         pc.addTransceiver(kind, { direction: 'sendrecv' });
       }
-      this.attachMedia(item).catch((e) => this.notice(e.message));
+      this.attachMedia(item).catch((error) => this.reportMediaError(error));
     }
     pc.onicecandidate = ({ candidate }) =>
       candidate &&
       this.hub
         .invoke('Signal', id, 'candidate', candidate.toJSON())
-        .catch((e) => this.notice(e.message));
+        .catch((error) => this.reportMediaError(error));
     pc.ontrack = ({ track, transceiver }) => {
       const slot = pc.getTransceivers().indexOf(transceiver);
       const stream = slot === 2 || slot === 3 ? item.screen : item.stream;
@@ -157,7 +161,7 @@ export class VoiceSession {
         await pc.setLocalDescription();
         await this.hub.invoke('Signal', id, 'description', pc.localDescription.toJSON());
       } catch (e) {
-        this.notice(e.message);
+        this.reportMediaError(e);
       } finally {
         item.makingOffer = false;
       }
@@ -291,7 +295,7 @@ export class VoiceSession {
     if (!stream) return;
     this.screen = stream;
     const track = this.screen.getVideoTracks()[0];
-    track.onended = () => this.stopShare().catch((e) => this.notice(e.message));
+    track.onended = () => this.stopShare().catch((error) => this.reportMediaError(error));
     try {
       for (const peer of this.peers.values()) await this.attachMedia(peer);
     } catch (error) {

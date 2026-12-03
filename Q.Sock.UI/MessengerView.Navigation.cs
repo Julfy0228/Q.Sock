@@ -61,6 +61,8 @@ public sealed partial class MessengerView
             IconButton("CallOutlined", "Звонки", () => NavigateTo("Звонки"), compact: true)
         );
         var profileButton = IconButton("PersonOutlined", "Профиль", () => NavigateTo("Профиль"), compact: true);
+        profileButton.Classes.Add("rail-entry");
+        profileButton.Width = profileButton.Height = 48;
         if (profile is not null)
             profileButton.Content = UserAvatar(DisplayName, profile.Id, profile.AvatarVersion, 34);
         railItems.Children.Add(profileButton);
@@ -107,9 +109,7 @@ public sealed partial class MessengerView
                 navigation.Children.Add(
                     EmptyList(
                         "Пространств пока нет",
-                        "Создайте пространство с текстовыми каналами и голосовыми комнатами.",
-                        "Создать пространство",
-                        () => Run(CreateGuild)
+                        "Создайте пространство кнопкой «+»."
                     )
                 );
             return;
@@ -117,14 +117,11 @@ public sealed partial class MessengerView
         if (selectedGuild is not null)
         {
             var guild = guilds.FirstOrDefault(item => item.Id == selectedGuild);
-            navigation.Children.Add(
-                Text(
-                    guild?.Managed == true ? ManagedDescription() : "Каналы и комнаты пространства",
-                    12,
-                    "muted"
-                )
-            );
-            navigation.Children.Add(new Separator { Margin = new Thickness(0, 8) });
+            if (guild?.Managed == true)
+            {
+                navigation.Children.Add(Text(ManagedDescription(), 12, "muted"));
+                navigation.Children.Add(new Separator { Margin = new Thickness(0, 8) });
+            }
         }
         var banner = availableCalls.FirstOrDefault(call =>
             call.Status == "live" && call.StartsAtUtc is not null
@@ -152,19 +149,14 @@ public sealed partial class MessengerView
                 EmptyList(
                     search.Length > 0 ? "Ничего не найдено" : "Здесь пока тихо",
                     search.Length > 0
-                        ? "Попробуйте другое название или найдите человека."
-                        : "Создайте чат и начните общение.",
-                    search.Length > 0 ? "Найти человека" : "Новый чат",
-                    () => Run(search.Length > 0 ? ShowContacts : CreateChat)
+                        ? "Попробуйте другое название."
+                        : selectedGuild is null ? "Создайте чат кнопкой «+»." : "В пространстве пока нет каналов."
                 )
             );
         if (selectedGuild is Guid currentGuildId)
         {
             if (guilds.Any(guild => guild.Id == currentGuildId && guild.CanManage && !guild.Managed))
                 navigation.Children.Add(IconButton("Add", "Новый канал или комната", () => Run(CreateChat)));
-            if (client is { } source && guilds.Any(guild => guild.Id == currentGuildId && guild.CanManage))
-                navigation.Children.Add(IconButton("AdminPanelSettingsOutlined", "Роли пространства",
-                    () => Run(() => ShowSpaceRoles(source, currentGuildId))));
             foreach (var action in PluginActions(ClientUiLocation.Workspace))
                 navigation.Children.Add(
                     IconButton(action.Icon, action.Title, () => Run(action.Execute))
@@ -345,8 +337,8 @@ public sealed partial class MessengerView
             Grid.SetColumn(badge, 2);
             grid.Children.Add(badge);
         }
-        var button = Button(chat.Name, () => Run(() => SelectChat(chat)));
-        button.Content = grid;
+        var button = Button(chat.Name, () => Run(() =>
+            chat.Type == "room" ? StartCallForChat(chat) : SelectChat(chat)));
         button.Classes.Add("nav");
         button.MinHeight = 48;
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -368,6 +360,8 @@ public sealed partial class MessengerView
             }
             button.Content = Column(grid, people);
         }
+        else
+            button.Content = grid;
         if (selectedChat?.Id == chat.Id)
             button.Classes.Add("selected");
         return button;
@@ -413,15 +407,12 @@ public sealed partial class MessengerView
 
     private static Border EmptyList(
         string title,
-        string subtitle,
-        string actionTitle,
-        Func<Task> action
+        string subtitle
     ) =>
         Card(
             Column(
                 Text(title, 16, strong: true),
-                Text(subtitle, 12, "muted"),
-                Primary(actionTitle, action)
+                Text(subtitle, 12, "muted")
             )
         );
 
@@ -501,9 +492,7 @@ public sealed partial class MessengerView
             navigation.Children.Add(
                 EmptyList(
                     "Активных звонков нет",
-                    "Начните звонок из личного или группового чата либо войдите в голосовую комнату.",
-                    "Открыть чаты",
-                    () => NavigateTo("Чаты")
+                    "Начните звонок из чата или подключитесь к голосовой комнате."
                 )
             );
         foreach (var call in availableCalls.OrderBy(call => call.StartsAtUtc))

@@ -158,8 +158,8 @@ public sealed partial class MessengerView
                 await plugin.DisposeAsync();
             if (!cancellation.IsCancellationRequested)
             {
-                pluginError = exception.Message;
-                status.Text = "Не удалось обновить модули: " + exception.Message;
+                ClientDiagnostics.Record("Plugin refresh", exception);
+                pluginError = "Не удалось обновить модули.";
             }
         }
         finally

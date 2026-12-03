@@ -174,11 +174,13 @@ public sealed partial class MessengerView : UserControl
         AttachedToVisualTree += async (_, _) =>
         {
             AttachInputPane();
+            AttachAppearance();
             await Run(Initialize);
         };
         DetachedFromVisualTree += async (_, _) =>
         {
             DetachInputPane();
+            DetachAppearance();
             CloseDialog();
             pluginTimer.Stop();
             await LeaveCall();
@@ -192,23 +194,7 @@ public sealed partial class MessengerView : UserControl
     {
         await LoadNotificationPreferences();
         await LoadPanelPreferences();
-        if (await preferences.Read("theme") is { } theme)
-        {
-            try
-            {
-                currentTheme = MessengerTheme.Parse(theme);
-                if (MessengerStyles.IsPreviousDefault(currentTheme))
-                {
-                    currentTheme = new MessengerTheme();
-                    await preferences.Write("theme", currentTheme.Export());
-                }
-            }
-            catch (ArgumentException)
-            {
-                currentTheme = new();
-            }
-        }
-        ApplyTheme();
+        await LoadAppearance();
         accounts.Clear();
         accounts.AddRange(await accountRepository.LoadAsync());
         if (!string.IsNullOrWhiteSpace(launchCode) && browserOrigin is not null)
@@ -292,8 +278,15 @@ public sealed partial class MessengerView : UserControl
         catch (Exception exception)
         {
             ClientDiagnostics.Record("Messenger action", exception);
-            status.Text = exception.Message;
-            await ShowDialog("Не удалось выполнить действие", Column(Text(exception.Message)));
+            var message = exception switch
+            {
+                ApiResponseException response => response.Message,
+                Microsoft.AspNetCore.SignalR.HubException error
+                    when error.Message.EndsWith("HubException: Звонок завершён.", StringComparison.Ordinal)
+                    => "Звонок уже завершился. Откройте голосовую комнату снова.",
+                _ => "Попробуйте ещё раз.",
+            };
+            await ShowDialog("Не удалось выполнить действие", Column(Text(message)));
         }
     }
 
@@ -623,6 +616,13 @@ public sealed partial class MessengerView : UserControl
 
     private async Task SelectChat(ChatInfo chat)
     {
+        if (chat.Type == "room")
+        {
+            if (selectedGuild != chat.GuildId && guilds.FirstOrDefault(guild => guild.Id == chat.GuildId) is { } guild)
+                await NavigateToGuild(guild);
+            await StartCallForChat(chat);
+            return;
+        }
         if (workspaceView.Activity.IsVisible)
             CloseDialog();
         StopEditingMessage();
@@ -697,6 +697,7 @@ public sealed partial class MessengerView : UserControl
                 )
             );
         DateTime? previousDate = null;
+        ChatMessage? previousMessage = null;
         foreach (
             var message in messages
                 .DistinctBy(message => message.Id)
@@ -723,7 +724,12 @@ public sealed partial class MessengerView : UserControl
                 messageList.Children.Add(day);
                 previousDate = localDate;
             }
-            messageList.Children.Add(CreateMessageRow(message));
+            var grouped = search.Length == 0 && previousMessage is not null
+                && message.SenderId == previousMessage.SenderId
+                && message.SentAtUtc - previousMessage.SentAtUtc <= TimeSpan.FromMinutes(5)
+                && message.SentAtUtc.ToLocalTime().Date == previousMessage.SentAtUtc.ToLocalTime().Date;
+            messageList.Children.Add(CreateMessageRow(message, grouped));
+            previousMessage = message;
         }
         if (messages.Count == 0)
             messageList.Children.Add(
@@ -1051,7 +1057,7 @@ public sealed partial class MessengerView : UserControl
             control.IsEnabled = true;
         disabledDialogBackground = [];
         if (activeCall is not null)
-            activeCall.View.IsVisible = true;
+            activeCall.View.IsVisible = callOverlay?.IsVisible == true;
         closed?.Invoke();
     }
 }

@@ -13,7 +13,6 @@ public sealed class MobileApplication : Avalonia.Application
         ClientDiagnostics.Initialize(global::Android.App.Application.Context.FilesDir!.AbsolutePath,
             text => global::Android.Util.Log.Error("Q.Sock", text));
         Styles.Add(new FluentTheme());
-        RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     }
 
     public override void OnFrameworkInitializationCompleted()

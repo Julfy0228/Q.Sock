@@ -14,6 +14,7 @@ public sealed partial class MessengerView
     private ICallSession? activeCall;
     private Guid? activeCallId;
     private Border? callOverlay;
+    private Border? minimizedCallBar;
     private Grid? callContent;
     private Border? callVideoPanel;
     private Border? callChatPanel;
@@ -24,6 +25,7 @@ public sealed partial class MessengerView
     private Button? callDiscussionButton;
     private StackPanel? callDiscussion;
     private Guid? callDiscussionChat;
+    private bool openingCallView;
 
     private async Task OpenLessonReminder(Guid callId)
     {
@@ -51,10 +53,21 @@ public sealed partial class MessengerView
 
     private async Task ShowCall(Guid callId)
     {
+        if (openingCallView)
+            return;
+        openingCallView = true;
+        try { await OpenCallView(callId); }
+        finally { openingCallView = false; }
+    }
+
+    private async Task OpenCallView(Guid callId)
+    {
         if (activeCallId == callId && callOverlay is not null)
         {
             callOverlay.IsVisible = true;
             activeCall!.View.IsVisible = true;
+            if (minimizedCallBar is not null)
+                minimizedCallBar.IsVisible = false;
             return;
         }
         await LeaveCall();
@@ -86,9 +99,18 @@ public sealed partial class MessengerView
             () => Run(session.ToggleScreen),
             compact: true
         );
+        var joined = false;
         session.Changed += media =>
             Dispatcher.UIThread.Post(() =>
             {
+                if (!ReferenceEquals(activeCall, session))
+                    return;
+                joined |= media.Connected;
+                if (joined && !media.Connected)
+                {
+                    _ = Run(LeaveCall);
+                    return;
+                }
                 state.Text = media.Connected
                     ? $"В эфире · Участников: {media.Participants}"
                     : "Звонок завершён";
@@ -117,7 +139,7 @@ public sealed partial class MessengerView
         };
         Grid.SetColumn(title, 1);
         heading.Children.Add(title);
-        heading.Children.Add(IconButton("ArrowBack", "Свернуть звонок", MinimizeCall));
+        heading.Children.Add(IconButton("ArrowBack", "Свернуть звонок", MinimizeCall, compact: true));
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         layout.Children.Add(Surface(heading, "panel"));
         callContent = new Grid
@@ -223,6 +245,17 @@ public sealed partial class MessengerView
         callOverlay.ZIndex = 10;
         CloseDialog();
         root.Children.Add(callOverlay);
+        var resume = Button(displayTitle, () => Run(() => ShowCall(callId)));
+        resume.Content = Ellipsis(displayTitle, 14, strong: true);
+        var hangUp = IconButton("CallEnd", "Выйти из звонка", () => Run(LeaveCall), compact: true);
+        hangUp.Classes.Add("danger");
+        minimizedCallBar = Surface(Row(resume, hangUp), "chrome", new Thickness(6), 12);
+        minimizedCallBar.Margin = new Thickness(12, 0, 12, Bounds.Width < 760 ? 76 : 12);
+        minimizedCallBar.HorizontalAlignment = HorizontalAlignment.Center;
+        minimizedCallBar.VerticalAlignment = VerticalAlignment.Bottom;
+        minimizedCallBar.ZIndex = 9;
+        minimizedCallBar.IsVisible = false;
+        root.Children.Add(minimizedCallBar);
         UpdateCallLayout();
         try
         {
@@ -249,7 +282,7 @@ public sealed partial class MessengerView
             await source.Mutate($"api/calls/{callId}/end", HttpMethod.Post);
             if (activeCallId == callId)
                 await LeaveCall();
-        }, destructive: true);
+        }, destructive: true, icon: "CallEnd");
         var more = IconButton("MoreHoriz", "Варианты завершения звонка", () => Task.CompletedTask, compact: true);
         more.Click += (_, _) => menu.Open(more);
         AttachContextMenu(more, menu);
@@ -293,6 +326,8 @@ public sealed partial class MessengerView
             callOverlay.IsVisible = false;
         if (activeCall is not null)
             activeCall.View.IsVisible = false;
+        if (minimizedCallBar is not null)
+            minimizedCallBar.IsVisible = true;
         return Task.CompletedTask;
     }
 
@@ -384,6 +419,11 @@ public sealed partial class MessengerView
         callDiscussionChat = null;
         if (overlay is not null)
             root.Children.Remove(overlay);
+        if (minimizedCallBar is not null)
+        {
+            root.Children.Remove(minimizedCallBar);
+            minimizedCallBar = null;
+        }
         if (session is not null)
             await session.DisposeAsync();
     }

@@ -17,7 +17,6 @@ public sealed class SettingsViewModel : ViewModel
     public bool SessionOnly { get; init; }
     public bool ShowRotation { get; init; }
     public bool ShowPlugins { get; init; }
-    public bool CanScanQr { get; init; }
     public bool IsAdmin { get; init; }
     public bool AllowRotation
     {
@@ -32,11 +31,6 @@ public sealed class SettingsViewModel : ViewModel
     public ObservableCollection<AccountSettingsItem> Accounts { get; } = [];
     public AsyncCommand PluginsCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand AddAccountCommand { get; init; } = new(() => Task.CompletedTask);
-    public AsyncCommand ImportThemeCommand { get; init; } = new(() => Task.CompletedTask);
-    public AsyncCommand ImportQrCommand { get; init; } = new(() => Task.CompletedTask);
-    public AsyncCommand ScanQrCommand { get; init; } = new(() => Task.CompletedTask);
-    public AsyncCommand ExportThemeCommand { get; init; } = new(() => Task.CompletedTask);
-    public AsyncCommand ExportQrCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand EditThemeCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand AdminCommand { get; init; } = new(() => Task.CompletedTask);
 }

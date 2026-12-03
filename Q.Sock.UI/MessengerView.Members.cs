@@ -18,9 +18,10 @@ public sealed partial class MessengerView
         member.Roles.OrderByDescending(role => role.Position).ThenBy(role => role.Name, StringComparer.Ordinal).FirstOrDefault();
 
     private static IEnumerable<IGrouping<string?, MemberInfo>> MemberSections(MemberInfo[] members) =>
-        members.OrderByDescending(member => member.Role == "owner")
+        members.OrderByDescending(member => PrimarySpaceRole(member)?.Position)
+            .ThenByDescending(member => member.Role == "owner")
             .ThenBy(MemberName).GroupBy(member => PrimarySpaceRole(member)?.Section)
-            .OrderBy(section => section.Key is null ? 0 : 1)
+            .OrderBy(section => section.Key is null ? 1 : 0)
             .ThenByDescending(section => section.Max(member => PrimarySpaceRole(member)?.Position))
             .ThenBy(section => section.Key, StringComparer.CurrentCultureIgnoreCase);
 
@@ -138,9 +139,14 @@ public sealed partial class MessengerView
 
     internal static void SetMenuIcon(MenuItem item, string name)
     {
-        var icon = new MaterialIcon(name, 18);
-        icon.Bind(MaterialIcon.ForegroundProperty, item.GetObservable(MenuItem.ForegroundProperty));
-        item.Icon = icon;
+        var title = item.Header?.ToString() ?? "";
+        var label = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new MaterialIcon(name, 16) { VerticalAlignment = VerticalAlignment.Center };
+        icon.Bind(MaterialIcon.ForegroundProperty, label.GetObservable(TextBlock.ForegroundProperty));
+        var header = Row(icon, label);
+        header.Spacing = 4;
+        Avalonia.Automation.AutomationProperties.SetName(item, title);
+        item.Header = header;
     }
 
     private void AddMemberAction(ContextMenu menu, string title, Func<Task> action, bool destructive = false, string? icon = null)

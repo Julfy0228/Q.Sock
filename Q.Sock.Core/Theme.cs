@@ -19,6 +19,22 @@ public sealed class MessengerTheme
             ["accent"] = "#007ACC",
         };
 
+    public static MessengerTheme Standard(bool dark) => dark
+        ? new() { Name = "Тёмная" }
+        : new()
+        {
+            Name = "Светлая",
+            Colors = new()
+            {
+                ["background"] = "#F8F9FC",
+                ["panel"] = "#EDF0F6",
+                ["surface"] = "#E1E6EF",
+                ["text"] = "#202532",
+                ["muted"] = "#545F72",
+                ["accent"] = "#005FA8",
+            },
+        };
+
     public static MessengerTheme Parse(string json)
     {
         if (json.Length > 8192)

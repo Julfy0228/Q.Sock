@@ -1,17 +1,18 @@
 using Avalonia.Controls;
+using Q.Sock.Shared.Models;
 using Q.Sock.UI.Plugins;
 
 namespace Q.Sock.UI;
 
 public sealed partial class MessengerView
 {
-    private ClientPluginContext PluginContext() =>
+    private ClientPluginContext PluginContext(ChatInfo? chat = null) =>
         new()
         {
             Client = client!,
             ServerModuleIds = manifest?.Modules.Select(module => module.Id).ToHashSet() ?? [],
-            ChatId = selectedChat?.Id,
-            Chat = selectedChat,
+            ChatId = (chat ?? selectedChat)?.Id,
+            Chat = chat ?? selectedChat,
             Guild = guilds.FirstOrDefault(guild => guild.Id == selectedGuild),
             Profile = profile,
             Chats = chats,
@@ -57,7 +58,8 @@ public sealed partial class MessengerView
             }
             catch (Exception exception)
             {
-                pluginError = exception.Message;
+                ClientDiagnostics.Record("Plugin actions", exception);
+                pluginError = "Не удалось загрузить действия модуля.";
             }
         }
         return result;

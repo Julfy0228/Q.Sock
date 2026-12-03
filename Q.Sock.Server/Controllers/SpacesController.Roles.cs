@@ -52,6 +52,23 @@ public sealed partial class SpacesController
         return NoContent();
     }
 
+    [HttpPut("guilds/{id:guid}/roles/order")]
+    public async Task<IActionResult> ReorderRoles(Guid id, Guid[] orderedIds)
+    {
+        await access.ManageGuild(id, Me);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var roles = await db.SpaceRoles.Where(role => role.GuildId == id)
+            .ToDictionaryAsync(role => role.Id);
+        if (roles.Count != orderedIds.Length || roles.Count > 1000
+            || orderedIds.Distinct().Count() != roles.Count || orderedIds.Any(roleId => !roles.ContainsKey(roleId)))
+            throw new ApiException(409, "Список ролей изменился. Откройте настройки ролей снова.");
+        for (var index = 0; index < orderedIds.Length; index++)
+            roles[orderedIds[index]].Position = orderedIds.Length - index;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return NoContent();
+    }
+
     [HttpPut("guilds/{id:guid}/roles/{roleId:guid}/members/{userId:guid}")]
     public async Task<IActionResult> SetRoleAssignment(Guid id, Guid roleId, Guid userId, RoleAssignmentRequest request)
     {

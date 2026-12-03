@@ -53,22 +53,12 @@
             <TextBlock Text="Расширения" Classes="section" />
             <Button Content="Модули интерфейса" Command="{Binding PluginsCommand}" />
         </StackPanel>
-        <TextBlock Text="Оформление" Classes="section" />
         <ToggleSwitch
             Content="Разрешить поворот экрана"
             IsVisible="{Binding ShowRotation}"
             IsChecked="{Binding AllowRotation, Mode=TwoWay}"
         />
-        <Button Content="Импорт темы из JSON" Command="{Binding ImportThemeCommand}" />
-        <Button Content="Импорт QR-кода из изображения" Command="{Binding ImportQrCommand}" />
-        <Button
-            Content="Сканировать QR-код камерой"
-            Command="{Binding ScanQrCommand}"
-            IsVisible="{Binding CanScanQr}"
-        />
-        <Button Content="Экспорт темы" Command="{Binding ExportThemeCommand}" />
-        <Button Content="Показать QR-код темы" Command="{Binding ExportQrCommand}" />
-        <Button Content="Настроить цвета" Command="{Binding EditThemeCommand}" />
+        <Button Content="Оформление" Command="{Binding EditThemeCommand}" />
         <Button
             Content="Управление сервером и резервные копии"
             Command="{Binding AdminCommand}"

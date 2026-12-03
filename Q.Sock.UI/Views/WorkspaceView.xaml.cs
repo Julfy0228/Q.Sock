@@ -158,7 +158,11 @@ public partial class WorkspaceView : UserControl
         CloseSidebarSearch.IsVisible = searchInHeader;
         SidebarActionsHost.IsVisible = !searchInHeader;
         SearchSurface.IsVisible = searchInHeader;
-        Grid.SetColumn(ConversationPanel, narrow ? 0 : 3);
+        // Paint the conversation beneath the transparent drag targets.
+        Grid.SetColumn(ConversationPanel, narrow ? 0 : wide ? 2 : 3);
+        Grid.SetColumnSpan(ConversationPanel, wide ? 3 : 1);
+        Grid.SetColumn(ActivityPanel, wide ? 2 : 3);
+        Grid.SetColumnSpan(ActivityPanel, wide ? 4 : 3);
         Grid.SetColumn(MembersPanel, dockDetails ? 5 : narrow ? 0 : 3);
     }
 }
