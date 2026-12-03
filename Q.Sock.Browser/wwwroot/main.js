@@ -17,12 +17,7 @@ function showStartupError(error) {
 }
 
 try {
-const { setModuleImports, runMain, getConfig, getAssemblyExports } = await dotnet
-  .withResourceLoader((type, name, url, integrity) => {
-    if (type === 'dotnetjs') return url;
-    return fetch(url, { cache: 'reload', integrity });
-  })
-  .create();
+const { setModuleImports, runMain, getConfig, getAssemblyExports } = await dotnet.create();
 
 setModuleImports('qsock', {
   media,

@@ -104,6 +104,7 @@ sudo nano /etc/caddy/Caddyfile
 
 ```caddy
 chat.example.com {
+    encode /avalonia/* zstd gzip
     reverse_proxy 127.0.0.1:5210
 }
 ```

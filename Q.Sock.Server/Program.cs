@@ -178,13 +178,15 @@ app.UseStaticFiles(
         OnPrepareResponse = context =>
         {
             var path = context.Context.Request.Path.Value;
-            if (path?.StartsWith("/avalonia/", StringComparison.OrdinalIgnoreCase) == true
-                && (path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-                    || path.EndsWith(".js", StringComparison.OrdinalIgnoreCase)))
-            {
-                // Keep the browser bootstrap and its module graph in sync across deployments.
-                context.Context.Response.Headers.CacheControl = "no-cache";
-            }
+            if (path?.StartsWith("/avalonia/", StringComparison.OrdinalIgnoreCase) != true)
+                return;
+
+            var fingerprinted = path.StartsWith("/avalonia/_framework/", StringComparison.Ordinal)
+                && System.Text.RegularExpressions.Regex.IsMatch(
+                    context.File.Name, @"\.[a-z0-9]{10}\.(wasm|js|mjs|dat|dll)$");
+            context.Context.Response.Headers.CacheControl = fingerprinted
+                ? "public, max-age=31536000, immutable"
+                : "no-cache";
         },
     }
 );
