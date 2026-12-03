@@ -93,7 +93,7 @@ public sealed partial class MessengerView
         }
     }
 
-    private static async Task<Bitmap?> LoadPortrait(MessengerClient source, Guid id, Guid version)
+    internal static async Task<Bitmap?> LoadPortrait(MessengerClient source, Guid id, Guid version)
     {
         try
         {

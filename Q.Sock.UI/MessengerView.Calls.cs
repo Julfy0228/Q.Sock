@@ -17,10 +17,13 @@ public sealed partial class MessengerView
     private Border? callOverlay;
     private Border? minimizedCallBar;
     private Grid? callContent;
+    private Border? callHeader;
+    private Border? callFooter;
     private Border? callVideoPanel;
     private Border? callChatPanel;
     private Border? callMembersPanel;
     private bool callMembersOpen;
+    private bool callVideoExpanded;
     private bool? callDiscussionOpen;
     private TextBlock? callDiscussionTitle;
     private Button? callDiscussionButton;
@@ -116,6 +119,11 @@ public sealed partial class MessengerView
                     _ = Run(ExitCall);
                     return;
                 }
+                if (callVideoExpanded != media.Expanded)
+                {
+                    callVideoExpanded = media.Expanded;
+                    UpdateCallLayout();
+                }
                 state.Text = media.Connected
                     ? $"В эфире · Участников: {media.Participants}"
                     : "Звонок завершён";
@@ -153,7 +161,8 @@ public sealed partial class MessengerView
         heading.Children.Add(title);
         heading.Children.Add(IconButton("ArrowBack", "Свернуть звонок", MinimizeCall, compact: true));
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-        layout.Children.Add(Surface(heading, "panel"));
+        callHeader = Surface(heading, "panel");
+        layout.Children.Add(callHeader);
         callContent = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,0"),
@@ -250,9 +259,9 @@ public sealed partial class MessengerView
         );
         var footer = Column(controls, notice);
         footer.Spacing = 4;
-        var footerSurface = Surface(footer, "chrome", new Thickness(16));
-        Grid.SetRow(footerSurface, 2);
-        layout.Children.Add(footerSurface);
+        callFooter = Surface(footer, "chrome", new Thickness(16));
+        Grid.SetRow(callFooter, 2);
+        layout.Children.Add(callFooter);
         callOverlay = Surface(layout, "background");
         callOverlay.ZIndex = 10;
         CloseDialog();
@@ -318,8 +327,19 @@ public sealed partial class MessengerView
 
     private void UpdateCallLayout()
     {
-        if (callContent is null || callChatPanel is null || callMembersPanel is null || callVideoPanel is null)
+        if (callContent is null || callChatPanel is null || callMembersPanel is null || callVideoPanel is null ||
+            callHeader is null || callFooter is null)
             return;
+        callHeader.IsVisible = callFooter.IsVisible = !callVideoExpanded;
+        if (callVideoExpanded)
+        {
+            callContent.ColumnDefinitions[1].Width = new GridLength(0);
+            callContent.ColumnSpacing = 0;
+            callChatPanel.IsVisible = callMembersPanel.IsVisible = false;
+            callVideoPanel.IsVisible = true;
+            callContent.Margin = new Thickness(0);
+            return;
+        }
         var wide = Bounds.Width >= 1100;
         var showDiscussion = callDiscussionChat is not null && !callMembersOpen && (callDiscussionOpen ?? wide);
         callContent.ColumnDefinitions[1].Width = new GridLength(wide && (showDiscussion || callMembersOpen) ? 320 : 0);
@@ -329,7 +349,7 @@ public sealed partial class MessengerView
         callVideoPanel.IsVisible = wide || !callMembersOpen && !showDiscussion;
         callMembersPanel.IsVisible = callMembersOpen;
         Grid.SetColumn(callMembersPanel, wide ? 1 : 0);
-        callContent.Margin = new Thickness(Bounds.Width < 760 ? 12 : 20, 16);
+        callContent.Margin = new Thickness(Bounds.Width < 760 ? 8 : 20, 16);
     }
 
     private Task ToggleCallDiscussion()
@@ -439,10 +459,13 @@ public sealed partial class MessengerView
         activeCallId = null;
         callOverlay = null;
         callContent = null;
+        callHeader = null;
+        callFooter = null;
         callVideoPanel = null;
         callChatPanel = null;
         callMembersPanel = null;
         callMembersOpen = false;
+        callVideoExpanded = false;
         callDiscussionOpen = null;
         callDiscussionTitle = null;
         callDiscussionButton = null;

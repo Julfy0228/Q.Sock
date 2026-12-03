@@ -93,6 +93,7 @@ function updateAvatar(session, tile, item) {
 
 function setExpanded(session, id) {
   session.expanded = id;
+  session.grid.classList.toggle('has-expanded', id !== null);
   for (const [tileId, tile] of session.tiles) {
     const expanded = tileId === id;
     tile.element.classList.toggle('expanded', expanded);
@@ -109,6 +110,16 @@ function createTile(session, item) {
   avatar.setAttribute('aria-hidden', 'true');
   const camera = createVideo('call-camera');
   const screen = createVideo('call-screen');
+  const swap = document.createElement('button');
+  swap.type = 'button';
+  swap.className = 'call-swap';
+  swap.setAttribute('aria-label', 'Переключить камеру и демонстрацию');
+  swap.title = 'Переключить камеру и демонстрацию';
+  swap.addEventListener('pointerdown', event => event.stopPropagation());
+  swap.addEventListener('click', () => {
+    tile.cameraFirst = !tile.cameraFirst;
+    placeVideo(tile);
+  });
   const label = document.createElement('span');
   label.className = 'call-tile-label';
   const expand = document.createElement('button');
@@ -118,20 +129,29 @@ function createTile(session, item) {
   expand.addEventListener('keydown', event => event.stopPropagation());
   expand.addEventListener('click', () => {
     setExpanded(session, session.expanded === item.id ? null : item.id);
-    expand.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    publishState(session, session.state);
   });
-  element.append(avatar, screen, camera, label, expand);
+  element.append(avatar, screen, camera, swap, label, expand);
 
   const microphone = item.muted ? null : document.createElement('audio');
   const screenAudio = item.muted ? null : document.createElement('audio');
   if (microphone && screenAudio) element.append(microphone, screenAudio);
   session.grid.append(element);
-  const tile = { element, avatar, camera, screen, label, expand, microphone, screenAudio };
+  const tile = { element, avatar, camera, screen, swap, label, expand, microphone, screenAudio };
   session.tiles.set(item.id, tile);
   return tile;
 }
 
+function placeVideo(tile) {
+  const both = !tile.camera.hidden && !tile.screen.hidden;
+  if (!both) tile.cameraFirst = false;
+  tile.camera.classList.toggle('call-video-preview', both && !tile.cameraFirst);
+  tile.screen.classList.toggle('call-video-preview', both && !!tile.cameraFirst);
+  tile.swap.hidden = !both;
+}
+
 function render(session, state) {
+  session.state = state;
   const participants = [];
   if (state.call) {
     participants.push({
@@ -142,6 +162,7 @@ function render(session, state) {
       participants.push({
         id: peer.id, userId: peer.userId, name: session.names[peer.userId] || 'Участник', color: session.avatarColors[peer.userId],
         stream: peer.stream, screen: peer.screen, muted: false,
+        cameraActive: peer.cameraActive, screenActive: peer.screenActive,
       });
     }
   }
@@ -160,27 +181,35 @@ function render(session, state) {
 
   for (const item of participants) {
     const tile = session.tiles.get(item.id) ?? createTile(session, item);
-    const hasCamera = hasTrack(item.stream, 'video');
-    const hasScreen = hasTrack(item.screen, 'video');
-    tile.element.classList.toggle('has-screen', hasScreen);
+    const cameraFeed = item.cameraActive === false ? null : item.stream;
+    const screenFeed = item.screenActive === false ? null : item.screen;
+    const hasCamera = hasTrack(cameraFeed, 'video');
+    const hasScreen = hasTrack(screenFeed, 'video');
+    tile.element.classList.toggle('has-video', hasScreen || hasCamera);
     tile.label.textContent = item.name;
     const initial = item.initial || Array.from(item.name)[0]?.toUpperCase() || '?';
     updateAvatar(session, tile, { ...item, initial, version: session.avatarVersions[item.userId] });
     tile.avatar.hidden = hasCamera || hasScreen;
-    tile.expand.hidden = !hasScreen;
-    updateVideo(tile.camera, item.stream);
-    updateVideo(tile.screen, item.screen);
+    tile.expand.hidden = !hasScreen && !hasCamera;
+    updateVideo(tile.camera, cameraFeed);
+    updateVideo(tile.screen, screenFeed);
+    placeVideo(tile);
     updateAudio(session, tile.microphone, item.stream);
     updateAudio(session, tile.screenAudio, hasScreen ? item.screen : null);
   }
 
   const expanded = session.tiles.get(session.expanded);
   setExpanded(session, expanded && !expanded.expand.hidden ? session.expanded : null);
+  publishState(session, state);
+}
+
+function publishState(session, state) {
   managed.Update(session.id, JSON.stringify({
     connected: !!state.call,
     microphone: state.mic,
     camera: state.camera,
     sharing: state.sharing,
+    expanded: session.expanded !== null,
     participants: state.call ? state.peers.length + 1 : 0,
   }));
 }

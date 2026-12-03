@@ -1,6 +1,8 @@
 using Android;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
+using Android.Media.Projection;
 using Android.OS;
 using Android.Views;
 using Avalonia;
@@ -21,7 +23,11 @@ namespace Q.Sock.Android;
 public sealed class MainActivity : AvaloniaMainActivity
 {
     private const int NotificationsPermissionRequest = 71;
+    private const int CallPermissionRequest = 72;
+    private const int CallProjectionRequest = 73;
     private TaskCompletionSource<bool>? notificationsPermission;
+    private TaskCompletionSource<bool>? callPermission;
+    private TaskCompletionSource<Intent?>? callProjection;
     internal static MainActivity? Active { get; private set; }
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -78,15 +84,56 @@ public sealed class MainActivity : AvaloniaMainActivity
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] results)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == CallPermissionRequest)
+        {
+            var pending = callPermission;
+            callPermission = null;
+            pending?.TrySetResult(results.Length > 0 && results[0] == Permission.Granted);
+            return;
+        }
         if (requestCode != NotificationsPermissionRequest)
             return;
         notificationsPermission?.TrySetResult(results.Length > 0 && results[0] == Permission.Granted);
         notificationsPermission = null;
     }
 
+    internal Task<bool> RequestCallPermission(string permission)
+    {
+        if (CheckSelfPermission(permission) == Permission.Granted)
+            return Task.FromResult(true);
+        if (callPermission is not null)
+            return Task.FromResult(false);
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        callPermission = pending;
+        RequestPermissions([permission], CallPermissionRequest);
+        return pending.Task;
+    }
+
+    internal Task<Intent?> RequestCallProjection()
+    {
+        if (callProjection is not null || GetSystemService(MediaProjectionService) is not MediaProjectionManager manager)
+            return Task.FromResult<Intent?>(null);
+        var pending = new TaskCompletionSource<Intent?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        callProjection = pending;
+        StartActivityForResult(manager.CreateScreenCaptureIntent(), CallProjectionRequest);
+        return pending.Task;
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != CallProjectionRequest)
+            return;
+        var pending = callProjection;
+        callProjection = null;
+        pending?.TrySetResult(resultCode == Result.Ok ? data : null);
+    }
+
     protected override void OnDestroy()
     {
         notificationsPermission?.TrySetResult(false);
+        callPermission?.TrySetResult(false);
+        callProjection?.TrySetResult(null);
         if (Active == this)
             Active = null;
         base.OnDestroy();

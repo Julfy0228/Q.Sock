@@ -180,7 +180,10 @@ public sealed class CallService(
 
     public async Task Signal(Guid user, string sender, string target, string type, JsonElement data)
     {
-        if (type is not ("description" or "candidate") || data.GetRawText().Length > 100000)
+        if (type is not ("description" or "candidate" or "media") || data.GetRawText().Length > 100000 ||
+            (type == "media" && (data.ValueKind != JsonValueKind.Object ||
+                !data.TryGetProperty("camera", out var camera) || camera.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                !data.TryGetProperty("screen", out var screen) || screen.ValueKind is not (JsonValueKind.True or JsonValueKind.False))))
             throw new ApiException(400, "Некорректный сигнал.");
         if (
             !presence.Peers.TryGetValue(sender, out var a)

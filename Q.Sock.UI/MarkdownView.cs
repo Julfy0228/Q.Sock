@@ -14,12 +14,18 @@ public sealed class MarkdownView : StackPanel
 {
     private readonly Func<Guid, Task>? openLesson;
 
-    public MarkdownView(string markdown, Func<Guid, Task>? openLesson = null)
+    public MarkdownView(string markdown, Func<Guid, Task>? openLesson = null, Control? trailing = null)
     {
         this.openLesson = openLesson;
         Spacing = 6;
         foreach (var block in Markdown.Parse(markdown, MessageFormatting.Pipeline))
             AddBlock(block);
+        if (trailing is null)
+            return;
+        if (Children.LastOrDefault() is SelectableTextBlock text)
+            text.Inlines!.Add(new InlineUIContainer(trailing));
+        else
+            Children.Add(trailing);
     }
 
     private void AddBlock(Block block)

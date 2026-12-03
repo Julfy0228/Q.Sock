@@ -117,6 +117,7 @@ public sealed class CallsController(
         return new
         {
             iceServers = servers,
+            mediaState = true,
             iceTransportPolicy = config.GetValue<bool>("WebRtc:Turn:RelayOnly") &&
                 servers.Any(server => server.Urls.Any(url => url.StartsWith("turn:", StringComparison.OrdinalIgnoreCase) ||
                     url.StartsWith("turns:", StringComparison.OrdinalIgnoreCase))) ? "relay" : "all",

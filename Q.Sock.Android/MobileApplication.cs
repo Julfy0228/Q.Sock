@@ -24,7 +24,7 @@ public sealed class MobileApplication : Avalonia.Application
                 new AndroidAccountRepository(directory),
                 preferences: new FileClientPreferences(directory),
                 displaySettings: new AndroidDisplaySettings(),
-                openCallWindow: CallActivity.Open,
+                callPlatform: new AndroidCallPlatform(),
                 notifications: new AndroidMessageNotifications(),
                 deviceName: "Android · " + (global::Android.OS.Build.Model ?? "Устройство")
             );

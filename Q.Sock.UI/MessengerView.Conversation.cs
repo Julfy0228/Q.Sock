@@ -328,26 +328,34 @@ public sealed partial class MessengerView
             labels.Children.Add(time);
             body.Children.Add(labels);
         }
-        var markers = Row();
-        markers.Spacing = 4;
+        MaterialIcon? inlineEdit = null;
         if (message.EditedAtUtc is not null)
         {
             var edited = new MaterialIcon("EditOutlined", 13);
             ToolTip.SetTip(edited, "Сообщение изменено");
-            (grouped ? markers.Children : labels.Children).Add(edited);
+            if (grouped)
+            {
+                edited.Margin = new Thickness(4, 0, 0, 0);
+                edited.HorizontalAlignment = HorizontalAlignment.Left;
+                inlineEdit = edited;
+            }
+            else
+                labels.Children.Add(edited);
         }
-        if (own)
+        if (own && !grouped)
         {
             var receipt = new MaterialIcon(message.ReadCount > 0 ? "DoneAll" : "Check", 14);
             ToolTip.SetTip(receipt, message.ReadCount > 0 ? "Прочитано" : "Доставлено на сервер");
-            (grouped ? markers.Children : labels.Children).Add(receipt);
+            labels.Children.Add(receipt);
         }
 
         body.VerticalAlignment = VerticalAlignment.Top;
         if (!string.IsNullOrWhiteSpace(message.Text))
-            body.Children.Add(new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id))));
+            body.Children.Add(new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id)), inlineEdit));
         foreach (var file in message.Attachments)
             body.Children.Add(FileAttachment(file));
+        if (inlineEdit is not null && string.IsNullOrWhiteSpace(message.Text))
+            body.Children.Add(inlineEdit);
         Grid.SetColumn(body, 1);
         grid.Children.Add(body);
 
@@ -385,11 +393,6 @@ public sealed partial class MessengerView
         var side = Row();
         side.Spacing = 4;
         side.VerticalAlignment = VerticalAlignment.Top;
-        if (markers.Children.Count > 0)
-        {
-            markers.Margin = new Thickness(0, 3, 0, 0);
-            side.Children.Add(markers);
-        }
         if (tools.Children.Count > 0 && !OperatingSystem.IsAndroid())
         {
             foreach (var action in tools.Children.OfType<Button>())

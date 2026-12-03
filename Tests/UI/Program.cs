@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Q.Sock.Core;
 using Q.Sock.Plugins.Moodle;
 using Q.Sock.UI;
+using Q.Sock.UI.Calls;
 using Q.Sock.UI.Plugins;
 using Q.Sock.UI.ViewModels;
 using Q.Sock.UI.Views;
@@ -31,6 +32,7 @@ internal static class Program
 
         XamlViewChecks.Run();
         DocumentationUiChecks.Run();
+        CheckCallTiles();
 
         Check(MaterialIcon.Names.Count == 10750, "Каталог MUI обрезан.");
         foreach (var name in MaterialIcon.Names)
@@ -304,6 +306,47 @@ internal static class Program
         Console.WriteLine(
             $"PASS: {MaterialIcon.Names.Count} MUI geometries, five styles, fill holes, Two Tone alpha, SVG transforms, UI icons and plain-text shortcodes in Markdown."
         );
+
+        static void CheckCallTiles()
+        {
+            var client = new MessengerClient("https://example.test");
+            var tiles = new CallTiles();
+            tiles.Add("peer", "Тест", "Тест", Guid.NewGuid(), null, client);
+            var window = new Window { Content = tiles, Width = 400, Height = 720 };
+            window.Show();
+            window.UpdateLayout();
+            Check(tiles.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "Т"),
+                "Карточка без видео должна показывать аватар.");
+
+            var camera = new byte[] { 1, 0, 1, 0, 255, 0, 0, 255 };
+            var screen = new byte[] { 2, 0, 1, 0, 0, 0, 255, 255, 0, 0, 255, 255 };
+            tiles.Update("peer", camera, null);
+            var swap = tiles.GetVisualDescendants().OfType<Button>().Single(x => x.Width == 96);
+            var expand = tiles.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Развернуть"));
+            Image MainImage() => tiles.GetVisualDescendants().OfType<Image>()
+                .Single(x => !x.IsHitTestVisible && x.IsEffectivelyVisible);
+            int MainWidth() => ((Bitmap)MainImage().Source!).PixelSize.Width;
+            Check(!swap.IsVisible && MainImage().Stretch == Stretch.UniformToFill,
+                "Одна камера должна заполнять карточку без миниатюры.");
+
+            tiles.Update("peer", null, screen);
+            Check(swap.IsVisible && MainWidth() == 2, "Демонстрация должна получать приоритет.");
+            swap.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Check(MainWidth() == 1, "Нажатие на миниатюру должно менять источники местами.");
+            expand.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            Check(!swap.IsVisible && MainImage().Stretch == Stretch.Uniform,
+                "Развёрнутая камера должна вписываться в карточку без миниатюры.");
+
+            tiles.Update("peer", [], []);
+            window.UpdateLayout();
+            Check(!expand.IsVisible && !tiles.GetVisualDescendants().OfType<Image>().Any(x => x.IsEffectivelyVisible),
+                "Остановка удалённого видео должна сразу скрыть последний кадр.");
+            tiles.Clear();
+            window.Close();
+            client.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            Console.WriteLine("PASS: call avatars, camera cropping, screen priority, preview swap, expansion and camera-off.");
+        }
 
         static byte[] Render(string name)
         {

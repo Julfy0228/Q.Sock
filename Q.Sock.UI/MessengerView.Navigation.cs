@@ -281,16 +281,7 @@ public sealed partial class MessengerView
         };
         details.Children.Add(Text(ChatTime(chat.LastMessageAt), 11, "muted"));
         if (chat.UnreadCount > 0)
-        {
-            var badge = Surface(
-                Text(chat.UnreadCount > 99 ? "99+" : chat.UnreadCount.ToString(), 11),
-                "accent",
-                new Thickness(6, 1),
-                10
-            );
-            badge.HorizontalAlignment = HorizontalAlignment.Right;
-            details.Children.Add(badge);
-        }
+            details.Children.Add(UnreadBadge(chat.UnreadCount));
         Grid.SetColumn(details, 2);
         grid.Children.Add(details);
         var button = Button(chat.Name, () => Run(() => SelectChat(chat)));
@@ -302,6 +293,19 @@ public sealed partial class MessengerView
         ToolTip.SetTip(button, chat.Name);
         AddScopeMenu(button, chat: chat);
         return button;
+    }
+
+    private static Border UnreadBadge(int count)
+    {
+        var label = Text(count > 99 ? "99+" : count.ToString(), 11);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var badge = Surface(label, "accent", new Thickness(4, 0), 11);
+        badge.Height = 22;
+        badge.MinWidth = 22;
+        badge.HorizontalAlignment = HorizontalAlignment.Right;
+        badge.VerticalAlignment = VerticalAlignment.Center;
+        return badge;
     }
 
     private Control ChannelRow(ChatInfo chat)
@@ -323,12 +327,7 @@ public sealed partial class MessengerView
         grid.Children.Add(name);
         if (chat.UnreadCount > 0)
         {
-            var badge = Surface(
-                Text(chat.UnreadCount > 99 ? "99+" : chat.UnreadCount.ToString(), 11),
-                "accent",
-                new Thickness(6, 1),
-                10
-            );
+            var badge = UnreadBadge(chat.UnreadCount);
             Grid.SetColumn(badge, 2);
             grid.Children.Add(badge);
         }

@@ -1,0 +1,369 @@
+using System.Text.Json;
+using Android.Content;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Microsoft.AspNetCore.SignalR.Client;
+using Org.Qsock.Rtc;
+using Q.Sock.Core;
+using Q.Sock.Shared.Models;
+using Q.Sock.UI;
+using Q.Sock.UI.Calls;
+
+namespace Q.Sock.Android;
+
+internal sealed class AndroidCallPlatform : ICallPlatform
+{
+    public ICallSession Create(MessengerClient client, Action<string> notice) => new AndroidCallSession(client, notice);
+}
+
+internal sealed class AndroidCallSession : ICallSession
+{
+    private readonly MessengerClient client;
+    private readonly HubConnection connection;
+    private readonly Action<string> notice;
+    private readonly DispatcherTimer signals = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly List<IDisposable> subscriptions = [];
+    private readonly Dictionary<string, Guid> peers = [];
+    private readonly Dictionary<Guid, MemberInfo> members = [];
+    private readonly HashSet<string> negotiatedPeers = [];
+    private readonly HashSet<string> pendingMedia = [];
+    private readonly Guid projectionId = Guid.NewGuid();
+    private readonly CallTiles tiles = new();
+    private bool canSignalMedia;
+    private NativeRtc? rtc;
+    private Guid? callId;
+    private Task<JsonElement>? joining;
+    private bool joined, disposed, sending, mic, camera, sharing, muted, canShare, requestingScreen;
+
+    public AndroidCallSession(MessengerClient client, Action<string> notice)
+    {
+        this.client = client;
+        this.notice = notice;
+        connection = client.Connection ?? throw new InvalidOperationException("Нет соединения с сервером.");
+        tiles.ExpansionChanged += Publish;
+        signals.Tick += async (_, _) =>
+        {
+            RefreshFrames();
+            await SendSignals();
+        };
+    }
+
+    public Control View => tiles;
+    public event Action<CallMediaState>? Changed;
+
+    public async Task Join(CallInfo call)
+    {
+        var initialIce = client.Get<JsonElement>("api/calls/ice");
+        var initialMembers = client.Get<MemberInfo[]>($"api/chats/{call.ChatId}/members");
+        var initialProfile = client.Get<Profile>("api/me");
+        await Task.WhenAll(initialIce, initialMembers, initialProfile);
+        if (disposed) return;
+        var ice = await initialIce;
+        var profile = await initialProfile;
+        canSignalMedia = ice.TryGetProperty("mediaState", out var mediaState) && mediaState.ValueKind == JsonValueKind.True;
+        foreach (var member in await initialMembers)
+            members[member.UserId] = member;
+
+        var activity = MainActivity.Active ?? throw new InvalidOperationException("Приложение свернуто.");
+        rtc = new NativeRtc(activity, ice.GetRawText());
+        var localName = string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.UserName : profile.DisplayName;
+        tiles.Add("", localName, "Вы", profile.Id, profile.AvatarVersion, client);
+        callId = call.Id;
+        Listen("PeerJoined", payload => AddPeer(payload, offer: false));
+        Listen("PeerLeft", payload =>
+        {
+            var id = payload.GetProperty("connectionId").GetString()!;
+            if (peers.Remove(id))
+            {
+                rtc?.RemovePeer(id);
+                tiles.Remove(id);
+                negotiatedPeers.Remove(id);
+                pendingMedia.Remove(id);
+            }
+            Publish();
+        });
+        Listen("RtcSignal", payload =>
+        {
+            var id = payload.GetProperty("from").GetString()!;
+            var type = payload.GetProperty("type").GetString();
+            if (type != "media")
+                AddPeer(id, payload.GetProperty("userId").GetGuid(), offer: false);
+            rtc?.Signal(id, type, payload.GetProperty("data").GetRawText());
+        });
+        Listen("CallEnded", _ => Disconnected());
+        Listen("CallModerated", ApplyModeration);
+        connection.Reconnecting += Reconnecting;
+        ProjectionCaptureService.Ready += StartProjection;
+        ProjectionCaptureService.Stopped += ProjectionStopped;
+        joining = connection.InvokeAsync<JsonElement>("JoinCall", call.Id);
+        var result = await joining;
+        if (disposed || callId != call.Id) return;
+        muted = result.GetProperty("muted").GetBoolean();
+        canShare = result.GetProperty("canShare").GetBoolean();
+        foreach (var peer in result.GetProperty("peers").EnumerateArray())
+            AddPeer(peer, offer: true);
+        joined = true;
+        signals.Start();
+        Publish();
+    }
+
+    private void Listen(string name, Action<JsonElement> action) =>
+        subscriptions.Add(connection.On<JsonElement>(name, value => Dispatcher.UIThread.Post(() =>
+        {
+            if (disposed || callId is not { } id
+                || !value.TryGetProperty("callId", out var call) || call.GetGuid() != id)
+                return;
+            try { action(value); }
+            catch (Exception error) { Report(error); }
+        })));
+
+    private void AddPeer(JsonElement value, bool offer) =>
+        AddPeer(value.GetProperty("connectionId").GetString()!, value.GetProperty("userId").GetGuid(), offer);
+
+    private void AddPeer(string id, Guid userId, bool offer)
+    {
+        if (peers.ContainsKey(id)) return;
+        rtc?.AddPeer(id, offer);
+        peers.Add(id, userId);
+        var member = members.GetValueOrDefault(userId);
+        var name = member is null ? "Участник"
+            : string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName;
+        tiles.Add(id, name, name, userId, member?.AvatarVersion, client);
+        Publish();
+    }
+
+    private void RefreshFrames()
+    {
+        if (disposed || rtc is null) return;
+        try
+        {
+            tiles.Update("", rtc.TakeFrame(null, false), rtc.TakeFrame(null, true));
+            foreach (var id in peers.Keys)
+                tiles.Update(id, rtc.TakeFrame(id, false), rtc.TakeFrame(id, true));
+        }
+        catch (Exception error) { Report(error); }
+    }
+
+    private async Task SendSignals()
+    {
+        if (sending || disposed || rtc is null) return;
+        sending = true;
+        try
+        {
+            while (!disposed && rtc.Poll() is { } packet)
+            {
+                using var json = JsonDocument.Parse(packet);
+                var signal = json.RootElement;
+                var type = signal.GetProperty("type").GetString();
+                if (type == "screen-ended")
+                    StopScreen();
+                else if (type == "error")
+                    notice("Не удалось передать звук или видео. Проверьте подключение и TURN.");
+                else if (signal.GetProperty("target").GetString() is { } target && peers.ContainsKey(target))
+                {
+                    await connection.InvokeAsync("Signal", target, type, signal.GetProperty("data").Clone());
+                    if (canSignalMedia && type == "description" && peers.ContainsKey(target))
+                    {
+                        negotiatedPeers.Add(target);
+                        pendingMedia.Add(target);
+                    }
+                }
+            }
+            foreach (var id in pendingMedia.ToArray())
+            {
+                if (disposed || !pendingMedia.Remove(id) || !peers.ContainsKey(id)) continue;
+                await connection.InvokeAsync("Signal", id, "media", new { camera, screen = sharing });
+            }
+        }
+        catch (Exception error) { if (!disposed) Report(error); }
+        finally { sending = false; }
+    }
+
+    private void ApplyModeration(JsonElement payload)
+    {
+        switch (payload.GetProperty("action").GetString())
+        {
+            case "remove": Disconnected(); break;
+            case "mute": muted = true; mic = false; rtc?.Microphone(false); break;
+            case "allow-mic": muted = false; break;
+            case "deny-share": canShare = false; StopScreen(); break;
+            case "allow-share": canShare = true; break;
+        }
+        Publish();
+    }
+
+    private Task Reconnecting(Exception? error)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (disposed) return;
+            notice("Соединение потеряно. Подключитесь к звонку снова.");
+            Disconnected();
+        });
+        return Task.CompletedTask;
+    }
+
+    private void Disconnected()
+    {
+        callId = null;
+        joined = false;
+        Publish();
+    }
+
+    public async Task ToggleMicrophone()
+    {
+        if (!joined || rtc is null) return;
+        if (muted)
+        {
+            notice("Микрофон ограничен модератором.");
+            return;
+        }
+        if (!mic && (MainActivity.Active is not { } activity ||
+            !await activity.RequestCallPermission(global::Android.Manifest.Permission.RecordAudio)))
+        {
+            notice("Разрешите доступ к микрофону.");
+            return;
+        }
+        if (!joined || disposed || muted) return;
+        rtc.Microphone(!mic);
+        mic = !mic;
+        Publish();
+    }
+
+    public async Task ToggleCamera()
+    {
+        if (!joined || rtc is null) return;
+        if (!camera && (MainActivity.Active is not { } activity ||
+            !await activity.RequestCallPermission(global::Android.Manifest.Permission.Camera)))
+        {
+            notice("Разрешите доступ к камере.");
+            return;
+        }
+        if (!joined || disposed) return;
+        rtc.Camera(!camera);
+        camera = !camera;
+        pendingMedia.UnionWith(negotiatedPeers);
+        Publish();
+    }
+
+    public async Task ToggleScreen()
+    {
+        if (!joined || requestingScreen || MainActivity.Active is not { } activity) return;
+        if (sharing)
+        {
+            StopScreen();
+            return;
+        }
+        if (!canShare)
+        {
+            notice("Демонстрация экрана ограничена модератором.");
+            return;
+        }
+        requestingScreen = true;
+        try
+        {
+            var permission = await activity.RequestCallProjection();
+            if (permission is null || disposed || !joined || !canShare)
+            {
+                requestingScreen = false;
+                return;
+            }
+            ProjectionCaptureService.Start(activity, permission, projectionId);
+        }
+        catch
+        {
+            requestingScreen = false;
+            throw;
+        }
+    }
+
+    private void StartProjection(Guid id, Intent permission)
+    {
+        if (id != projectionId || disposed || !requestingScreen || !joined || !canShare) return;
+        requestingScreen = false;
+        if (rtc is null || MainActivity.Active?.Resources?.DisplayMetrics is not { } metrics)
+        {
+            StopScreen();
+            return;
+        }
+        try
+        {
+            var scale = Math.Min(1d, 1280d / Math.Max(metrics.WidthPixels, metrics.HeightPixels));
+            rtc.StartScreen(permission, Math.Max(2, (int)(metrics.WidthPixels * scale) & ~1),
+                Math.Max(2, (int)(metrics.HeightPixels * scale) & ~1));
+            sharing = true;
+            pendingMedia.UnionWith(negotiatedPeers);
+            Publish();
+        }
+        catch (Exception error)
+        {
+            StopScreen();
+            Report(error);
+        }
+    }
+
+    private void ProjectionStopped(Guid id)
+    {
+        if (id != projectionId || disposed) return;
+        requestingScreen = false;
+        sharing = false;
+        pendingMedia.UnionWith(negotiatedPeers);
+        rtc?.StopScreen();
+        Publish();
+    }
+
+    private void StopScreen()
+    {
+        requestingScreen = false;
+        sharing = false;
+        pendingMedia.UnionWith(negotiatedPeers);
+        rtc?.StopScreen();
+        ProjectionCaptureService.Stop(projectionId);
+        Publish();
+    }
+
+    public void ApplyTheme(MessengerTheme value) { }
+
+    private void Publish() => Changed?.Invoke(new()
+    {
+        Connected = joined, Microphone = mic, Camera = camera, Sharing = sharing,
+        Expanded = tiles.IsExpanded,
+        Participants = joined ? peers.Values.Distinct().Count() + 1 : 0,
+    });
+
+    private void Report(Exception error)
+    {
+        ClientDiagnostics.Record("Android WebRTC", error);
+        notice("Не удалось передать звук или видео.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed) return;
+        disposed = true;
+        signals.Stop();
+        foreach (var subscription in subscriptions) subscription.Dispose();
+        connection.Reconnecting -= Reconnecting;
+        ProjectionCaptureService.Ready -= StartProjection;
+        ProjectionCaptureService.Stopped -= ProjectionStopped;
+        ProjectionCaptureService.Stop(projectionId);
+        tiles.Clear();
+        try { rtc?.Close(); }
+        finally
+        {
+            rtc?.Dispose();
+            rtc = null;
+            if (callId is not null && connection.State == HubConnectionState.Connected)
+            {
+                try
+                {
+                    if (joining is not null) await joining;
+                    if (connection.State == HubConnectionState.Connected)
+                        await connection.InvokeAsync("LeaveCall");
+                }
+                catch (Exception error) { ClientDiagnostics.Record("Leave Android call", error); }
+            }
+        }
+    }
+
+}

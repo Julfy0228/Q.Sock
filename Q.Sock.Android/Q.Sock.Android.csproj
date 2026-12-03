@@ -27,6 +27,9 @@
         <GoogleServicesJson Include="$(QsockFirebaseConfig)" />
     </ItemGroup>
     <ItemGroup>
+        <AndroidJavaSource Update="Rtc/NativeRtc.java" Bind="true" />
+        <AndroidMavenLibrary Include="io.github.webrtc-sdk:android" Version="144.7559.15"
+                             Bind="false" VerifyDependencies="false" />
         <PackageReference Include="Avalonia.Android" Version="12.1.3" />
         <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
         <ProjectReference Include="../Q.Sock.UI/Q.Sock.UI.csproj" />
@@ -40,4 +43,30 @@
         <TrimmerRootAssembly Include="Avalonia.Base" />
         <TrimmerRootAssembly Include="Q.Sock.Android" />
     </ItemGroup>
+    <!-- Compile Java binding inputs when the editor asks only for the C# compilation model. -->
+    <Target Name="PrepareJavaBindingsForEditor" BeforeTargets="_CollectLibrariesToBind"
+            Condition="'$(DesignTimeBuild)' == 'true'"
+            DependsOnTargets="_MavenRestore;_CollectJavaSourceForBinding;_CompileBindingJava" />
+    <!-- Generate C# for the public entry point only. The full Java jar still ships in the APK. -->
+    <Target Name="SelectRtcBindingApi" AfterTargets="_CompileBindingJava"
+            DependsOnTargets="CreateRtcBindingApi">
+        <ItemGroup>
+            <EmbeddedJar Remove="$(_AndroidIntermediateBindingClassesZip)" />
+            <InputJar Include="$(IntermediateOutputPath)binding/rtc-api.jar" />
+        </ItemGroup>
+    </Target>
+    <Target Name="CreateRtcBindingApi"
+            Inputs="$(_AndroidIntermediateBindingClassesZip);$(MSBuildProjectFullPath)"
+            Outputs="$(IntermediateOutputPath)binding/rtc-api.jar">
+        <PropertyGroup>
+            <RtcBindingApiDirectory>$(IntermediateOutputPath)binding/rtc-api</RtcBindingApiDirectory>
+        </PropertyGroup>
+        <Copy SourceFiles="$(_AndroidIntermediateBindingJavaClassDirectory)/org/qsock/rtc/NativeRtc.class"
+              DestinationFiles="$(RtcBindingApiDirectory)/org/qsock/rtc/NativeRtc.class" />
+        <ZipDirectory SourceDirectory="$(RtcBindingApiDirectory)"
+                      DestinationFile="$(IntermediateOutputPath)binding/rtc-api.jar" Overwrite="true" />
+        <ItemGroup>
+            <FileWrites Include="$(IntermediateOutputPath)binding/rtc-api.jar;$(RtcBindingApiDirectory)/org/qsock/rtc/NativeRtc.class" />
+        </ItemGroup>
+    </Target>
 </Project>

@@ -26,5 +26,6 @@ public sealed class CallMediaState
     public bool Microphone { get; set; }
     public bool Camera { get; set; }
     public bool Sharing { get; set; }
+    public bool Expanded { get; set; }
     public int Participants { get; set; }
 }

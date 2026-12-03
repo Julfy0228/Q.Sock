@@ -114,6 +114,7 @@ export class VoiceSession {
       pendingCandidates: [],
       retryTimer: null,
       restartedIce: false,
+      announced: false,
     };
     this.peers.set(id, item);
     if (initiate) {
@@ -166,6 +167,8 @@ export class VoiceSession {
         item.makingOffer = true;
         await pc.setLocalDescription();
         await this.hub.invoke('Signal', id, 'description', pc.localDescription.toJSON());
+        item.announced = true;
+        await this.sendMedia(item);
       } catch (e) {
         this.reportMediaError(e);
       } finally {
@@ -176,6 +179,7 @@ export class VoiceSession {
   }
   async receive({ from, type, data, callId, userId }) {
     if (callId !== this.call?.id) return;
+    if (type === 'media' && !this.peers.has(from)) return;
     const peer = this.peer(from, userId);
     const next = peer.signalQueue.then(() => {
       if (this.call?.id === callId && this.peers.get(from) === peer)
@@ -186,8 +190,12 @@ export class VoiceSession {
   }
   async applySignal(p, from, type, data) {
     const pc = p.pc;
-    const polite = this.hub.connectionId.localeCompare(from) > 0;
-    if (type === 'description') {
+    if (type === 'media') {
+      p.cameraActive = data.camera;
+      p.screenActive = data.screen;
+      this.update();
+    } else if (type === 'description') {
+      const polite = this.hub.connectionId.localeCompare(from) > 0;
       const readyForOffer = !p.makingOffer && (pc.signalingState === 'stable' || p.settingRemoteAnswer);
       const collision = data.type === 'offer' && !readyForOffer;
       p.ignoreOffer = !polite && collision;
@@ -206,12 +214,28 @@ export class VoiceSession {
         await this.attachMedia(p);
         await pc.setLocalDescription();
         await this.hub.invoke('Signal', from, 'description', pc.localDescription.toJSON());
+        p.announced = true;
+        await this.sendMedia(p);
       }
     } else if (type === 'candidate') {
       if (p.ignoreOffer) return;
       if (pc.remoteDescription) await pc.addIceCandidate(data);
       else p.pendingCandidates.push(data);
     }
+  }
+  async sendMedia(peer) {
+    if (!this.ice?.mediaState || !peer.announced || this.peers.get(peer.id) !== peer) return;
+    try {
+      await this.hub.invoke('Signal', peer.id, 'media', {
+        camera: this.local.getVideoTracks().length > 0,
+        screen: this.screen !== null,
+      });
+    } catch (error) {
+      if (this.peers.get(peer.id) === peer) this.reportMediaError(error);
+    }
+  }
+  async sendMediaToPeers() {
+    await Promise.all([...this.peers.values()].map(peer => this.sendMedia(peer)));
   }
   async replaceTrack(peer, slot, track) {
     if (peer.pc.signalingState === 'closed') return;
@@ -283,6 +307,7 @@ export class VoiceSession {
       for (const p of this.peers.values()) await this.replaceTrack(p, 1, track);
     }
     this.update();
+    await this.sendMediaToPeers();
   }
   async share() {
     if (!this.call) throw Error('Сначала подключитесь к звонку.');
@@ -317,6 +342,7 @@ export class VoiceSession {
       throw error;
     }
     this.update();
+    await this.sendMediaToPeers();
   }
   async stopShare() {
     this.screenCapture?.abort();
@@ -329,6 +355,7 @@ export class VoiceSession {
       await this.replaceTrack(peer, 3, null);
     }
     this.update();
+    await this.sendMediaToPeers();
   }
   async moderate({ callId, action }) {
     if (callId !== this.call?.id) return;

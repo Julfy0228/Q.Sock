@@ -108,6 +108,41 @@ test('a candidate waits until the preceding description finishes', async () => {
   await session.dispose();
 });
 
+test('remote camera-off is reported even while the old video track remains live', async () => {
+  const states = [];
+  const { session } = await join({}, state => states.push(state));
+  const oldTrack = new Track('video');
+  const peer = { signalQueue: Promise.resolve(), stream: new Stream([oldTrack]) };
+  session.peers.set('remote', peer);
+  const remote = { from: 'remote', callId: 'test-call', type: 'media' };
+  await session.receive({ ...remote, data: { camera: true, screen: true } });
+  await session.receive({ ...remote, data: { camera: false, screen: true } });
+  assert.equal(oldTrack.readyState, 'live');
+  assert.equal(states.at(-1).peers[0].cameraActive, false);
+  assert.equal(states.at(-1).peers[0].screenActive, true);
+  session.peers.delete('remote');
+  await session.dispose();
+});
+
+test('camera toggles announce their state to an already negotiated peer', async () => {
+  const track = new Track('video');
+  const { session } = await join({ async getUserMedia() { return new Stream([track]); } });
+  session.ice.mediaState = true;
+  const sent = [];
+  session.hub.invoke = async (...args) => { if (args[0] === 'Signal') sent.push(args); };
+  const peer = { id: 'remote', announced: true };
+  session.peers.set(peer.id, peer);
+  session.replaceTrack = async () => {};
+  await session.camera();
+  await session.camera();
+  assert.deepEqual(sent, [
+    ['Signal', 'remote', 'media', { camera: true, screen: false }],
+    ['Signal', 'remote', 'media', { camera: false, screen: false }],
+  ]);
+  session.peers.delete(peer.id);
+  await session.dispose();
+});
+
 test('a screen that becomes available after leaving is immediately released', async () => {
   globalThis.window = {};
   const screen = new Track('video');
