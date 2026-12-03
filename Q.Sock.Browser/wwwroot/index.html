@@ -120,6 +120,7 @@
   <body>
     <div id="out"><div class="loading">Загрузка Q.Sock…</div></div>
     <script type="module">
+      import('./launch.js').then(module => module.prepareLaunch()).catch(error => console.error(error));
       import('./main.js').catch(error => {
         console.error('Q.Sock browser modules failed to load', error);
         const loading = document.querySelector('#out > .loading');

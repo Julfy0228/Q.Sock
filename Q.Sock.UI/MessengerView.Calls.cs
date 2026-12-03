@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Q.Sock.Shared.Models;
 using Q.Sock.UI.Calls;
@@ -66,8 +67,8 @@ public sealed partial class MessengerView
         {
             callOverlay.IsVisible = true;
             activeCall!.View.IsVisible = true;
-            if (minimizedCallBar is not null)
-                minimizedCallBar.IsVisible = false;
+            workspaceView.SetCallDock(null);
+            UpdateLayoutMode();
             return;
         }
         await LeaveCall();
@@ -99,6 +100,10 @@ public sealed partial class MessengerView
             () => Run(session.ToggleScreen),
             compact: true
         );
+        var dockMic = IconButton("MicOff", "Включить микрофон", () => Run(session.ToggleMicrophone), compact: true);
+        var dockCamera = IconButton("VideocamOffOutlined", "Включить камеру", () => Run(session.ToggleCamera), compact: true);
+        var dockScreen = IconButton("ScreenShareOutlined", "Показать экран", () => Run(session.ToggleScreen), compact: true);
+        var dockState = Text("Подключение…", 13, "accentText", true);
         var joined = false;
         session.Changed += media =>
             Dispatcher.UIThread.Post(() =>
@@ -108,7 +113,7 @@ public sealed partial class MessengerView
                 joined |= media.Connected;
                 if (joined && !media.Connected)
                 {
-                    _ = Run(LeaveCall);
+                    _ = Run(ExitCall);
                     return;
                 }
                 state.Text = media.Connected
@@ -126,6 +131,13 @@ public sealed partial class MessengerView
                 SetMediaAction(microphone, media.Microphone ? "Выключить микрофон" : "Включить микрофон");
                 SetMediaAction(camera, media.Camera ? "Выключить камеру" : "Включить камеру");
                 SetMediaAction(screen, media.Sharing ? "Остановить показ" : "Показать экран");
+                dockState.Text = media.Connected ? "Связь подключена" : "Подключение…";
+                dockMic.Content = new MaterialIcon(media.Microphone ? "Mic" : "MicOff", 20);
+                dockCamera.Content = new MaterialIcon(media.Camera ? "VideocamOutlined" : "VideocamOffOutlined", 20);
+                dockScreen.Content = new MaterialIcon(media.Sharing ? "StopScreenShareOutlined" : "ScreenShareOutlined", 20);
+                SetMediaAction(dockMic, media.Microphone ? "Выключить микрофон" : "Включить микрофон");
+                SetMediaAction(dockCamera, media.Camera ? "Выключить камеру" : "Включить камеру");
+                SetMediaAction(dockScreen, media.Sharing ? "Остановить показ" : "Показать экран");
             });
         var callChat = chats.FirstOrDefault(chat => chat.Id == call.ChatId);
         var displayTitle = callChat?.Type == "direct" ? callChat.Name : call.Title;
@@ -246,16 +258,22 @@ public sealed partial class MessengerView
         CloseDialog();
         root.Children.Add(callOverlay);
         var resume = Button(displayTitle, () => Run(() => ShowCall(callId)));
-        resume.Content = Ellipsis(displayTitle, 14, strong: true);
-        var hangUp = IconButton("CallEnd", "Выйти из звонка", () => Run(LeaveCall), compact: true);
-        hangUp.Classes.Add("danger");
-        minimizedCallBar = Surface(Row(resume, hangUp), "chrome", new Thickness(6), 12);
-        minimizedCallBar.Margin = new Thickness(12, 0, 12, Bounds.Width < 760 ? 76 : 12);
-        minimizedCallBar.HorizontalAlignment = HorizontalAlignment.Center;
-        minimizedCallBar.VerticalAlignment = VerticalAlignment.Bottom;
-        minimizedCallBar.ZIndex = 9;
-        minimizedCallBar.IsVisible = false;
-        root.Children.Add(minimizedCallBar);
+        var caption = Column(dockState, Ellipsis(displayTitle, 12, "muted"));
+        caption.Spacing = 2;
+        resume.Content = caption;
+        resume.Classes.Add("quiet");
+        resume.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        resume.Padding = new Thickness(4, 3);
+        var hangUp = HangUpButton();
+        var dockHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        dockHeader.Children.Add(resume);
+        Grid.SetColumn(hangUp, 1);
+        dockHeader.Children.Add(hangUp);
+        var dockControls = Row(dockMic, dockCamera, dockScreen);
+        dockControls.Spacing = 4;
+        var dock = Column(dockHeader, dockControls);
+        dock.Spacing = 4;
+        minimizedCallBar = Surface(dock, "chrome", new Thickness(10, 6));
         UpdateCallLayout();
         try
         {
@@ -271,8 +289,7 @@ public sealed partial class MessengerView
 
     private Control CallEndControl(Guid callId, Q.Sock.Core.MessengerClient source, bool canEnd)
     {
-        var leave = IconButton("CallEnd", "Выйти из звонка", () => Run(LeaveCall), compact: true);
-        leave.Classes.Add("danger");
+        var leave = HangUpButton();
         if (!canEnd)
             return leave;
 
@@ -281,7 +298,7 @@ public sealed partial class MessengerView
         {
             await source.Mutate($"api/calls/{callId}/end", HttpMethod.Post);
             if (activeCallId == callId)
-                await LeaveCall();
+                await ExitCall();
         }, destructive: true, icon: "CallEnd");
         var more = IconButton("MoreHoriz", "Варианты завершения звонка", () => Task.CompletedTask, compact: true);
         more.Click += (_, _) => menu.Open(more);
@@ -289,6 +306,14 @@ public sealed partial class MessengerView
         var split = Row(leave, more);
         split.Spacing = 4;
         return split;
+    }
+
+    private Button HangUpButton()
+    {
+        var button = IconButton("CallEnd", "Выйти из звонка", () => Run(ExitCall), compact: true);
+        button.Content = new MaterialIcon("CallEnd", 20) { Foreground = Brushes.White };
+        button.Classes.Add("danger");
+        return button;
     }
 
     private void UpdateCallLayout()
@@ -326,8 +351,8 @@ public sealed partial class MessengerView
             callOverlay.IsVisible = false;
         if (activeCall is not null)
             activeCall.View.IsVisible = false;
-        if (minimizedCallBar is not null)
-            minimizedCallBar.IsVisible = true;
+        workspaceView.SetCallDock(minimizedCallBar);
+        UpdateLayoutMode();
         return Task.CompletedTask;
     }
 
@@ -400,6 +425,12 @@ public sealed partial class MessengerView
         }
     }
 
+    private async Task ExitCall()
+    {
+        try { await LeaveCall(); }
+        finally { closeHostedCall?.Invoke(); }
+    }
+
     private async Task LeaveCall()
     {
         var session = activeCall;
@@ -421,8 +452,9 @@ public sealed partial class MessengerView
             root.Children.Remove(overlay);
         if (minimizedCallBar is not null)
         {
-            root.Children.Remove(minimizedCallBar);
+            workspaceView.SetCallDock(null);
             minimizedCallBar = null;
+            UpdateLayoutMode();
         }
         if (session is not null)
             await session.DisposeAsync();

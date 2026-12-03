@@ -24,9 +24,10 @@ public sealed partial class MessengerView : UserControl
 {
     private readonly IAccountRepository accountRepository;
     private readonly string? browserOrigin;
-    private readonly string? launchCode;
+    private readonly Func<Task<LaunchResponse?>>? receiveLaunch;
     private readonly ICallPlatform? callPlatform;
     private readonly Func<Guid, Uri, Task>? openCallWindow;
+    private readonly Action? closeHostedCall;
     private readonly Dictionary<string, ClientPlugin> clientPlugins;
     private readonly Dictionary<string, ClientPlugin> builtInPlugins;
     private readonly IPluginCache pluginCache;
@@ -48,7 +49,7 @@ public sealed partial class MessengerView : UserControl
     private readonly ScrollViewer messageScroll = new();
     private readonly StackPanel messageList = new()
     {
-        Spacing = 22,
+        Spacing = 2,
         Margin = new Thickness(28, 20),
     };
     private readonly TextBox messageInput = Input("Написать сообщение…");
@@ -76,7 +77,7 @@ public sealed partial class MessengerView : UserControl
     public MessengerView(
         IAccountRepository accountRepository,
         string? browserOrigin = null,
-        string? launchCode = null,
+        Func<Task<LaunchResponse?>>? receiveLaunch = null,
         ICallPlatform? callPlatform = null,
         IEnumerable<ClientPlugin>? plugins = null,
         IClientPreferences? preferences = null,
@@ -87,7 +88,8 @@ public sealed partial class MessengerView : UserControl
         IPluginSignatureVerifier? pluginSignatures = null,
         Func<Guid, Uri, Task>? openCallWindow = null,
         string? deviceName = null,
-        Action? hideToTray = null
+        Action? hideToTray = null,
+        Action? closeHostedCall = null
     )
     {
         var culture = CultureInfo.GetCultureInfo("ru-RU");
@@ -95,7 +97,7 @@ public sealed partial class MessengerView : UserControl
         CultureInfo.CurrentCulture = culture;
         this.accountRepository = accountRepository;
         this.browserOrigin = browserOrigin;
-        this.launchCode = launchCode;
+        this.receiveLaunch = receiveLaunch;
         this.qrScanner = qrScanner;
         this.notifications = notifications;
         this.displaySettings = displaySettings;
@@ -105,6 +107,7 @@ public sealed partial class MessengerView : UserControl
             : Environment.MachineName);
         this.callPlatform = callPlatform;
         this.openCallWindow = openCallWindow;
+        this.closeHostedCall = closeHostedCall;
         builtInPlugins = (plugins ?? []).ToDictionary(plugin => plugin.Id);
         clientPlugins = new(builtInPlugins);
         cacheDirectory = Path.Combine(
@@ -197,10 +200,20 @@ public sealed partial class MessengerView : UserControl
         await LoadAppearance();
         accounts.Clear();
         accounts.AddRange(await accountRepository.LoadAsync());
-        if (!string.IsNullOrWhiteSpace(launchCode) && browserOrigin is not null)
+        if (receiveLaunch is not null && browserOrigin is not null)
         {
-            await AuthenticateLaunch();
-            return;
+            LaunchResponse? launch = null;
+            try { launch = await receiveLaunch(); }
+            catch (Exception error)
+            {
+                ClientDiagnostics.Record("Launch exchange", error);
+                status.Text = "Не удалось открыть ссылку. Откройте звонок заново или войдите в аккаунт.";
+            }
+            if (launch is not null)
+            {
+                await AuthenticateLaunch(launch);
+                return;
+            }
         }
         if (browserOrigin is not null)
         {
@@ -233,18 +246,9 @@ public sealed partial class MessengerView : UserControl
         }
     }
 
-    private async Task AuthenticateLaunch()
+    private async Task AuthenticateLaunch(LaunchResponse response)
     {
         await using var transport = new MessengerClient(browserOrigin!);
-        var response = await transport.PublicPost<LaunchResponse>(
-            "api/auth/launch",
-            new
-            {
-                code = launchCode,
-                deviceId = await accountRepository.GetOrCreateDeviceIdAsync(),
-                deviceName = this.deviceName,
-            }
-        );
         transport.Restore(response.Auth);
         var identity = await transport.Get<Profile>("api/me");
         var saved = new SavedAccount
@@ -721,14 +725,18 @@ public sealed partial class MessengerView : UserControl
                     "muted"
                 );
                 day.HorizontalAlignment = HorizontalAlignment.Center;
+                day.Margin = new Thickness(0, 10, 0, 6);
                 messageList.Children.Add(day);
                 previousDate = localDate;
+                previousMessage = null;
             }
             var grouped = search.Length == 0 && previousMessage is not null
                 && message.SenderId == previousMessage.SenderId
-                && message.SentAtUtc - previousMessage.SentAtUtc <= TimeSpan.FromMinutes(5)
-                && message.SentAtUtc.ToLocalTime().Date == previousMessage.SentAtUtc.ToLocalTime().Date;
-            messageList.Children.Add(CreateMessageRow(message, grouped));
+                && message.SentAtUtc - previousMessage.SentAtUtc <= TimeSpan.FromMinutes(5);
+            var row = CreateMessageRow(message, grouped);
+            if (!grouped && previousMessage is not null)
+                row.Margin = new Thickness(0, 12, 0, 0);
+            messageList.Children.Add(row);
             previousMessage = message;
         }
         if (messages.Count == 0)

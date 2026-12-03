@@ -231,15 +231,7 @@ public sealed partial class MessengerView
             return;
         var chat = selectedChat;
         var call = availableCalls.FirstOrDefault(call =>
-            call.Status == "live"
-            && (
-                call.ChatId == chat.Id
-                || chat.Type != "room"
-                    && chat.GuildId is not null
-                    && chats.Any(channel =>
-                        channel.Id == call.ChatId && channel.GuildId == chat.GuildId
-                    )
-            )
+            call.Status == "live" && call.ChatId == chat.Id && chat.GuildId is null
         );
         conversationLesson.IsVisible = call is not null;
         conversationLesson.Child = call is null ? null : LessonCard(call);
@@ -307,37 +299,50 @@ public sealed partial class MessengerView
             ColumnSpacing = 10,
             Background = Brushes.Transparent,
         };
-        var avatar = UserAvatar(message.SenderName, message.SenderId, message.AvatarVersion, 32);
-        avatar.VerticalAlignment = VerticalAlignment.Top;
-        if (!grouped)
-            grid.Children.Add(avatar);
-        var name = Ellipsis(message.SenderName, 12, "secondary", true);
-        if (message.SenderRoleColor is { } color && Color.TryParse(color, out var roleColor))
-            name.Foreground = new SolidColorBrush(roleColor);
         var time = Text(
             DateTime.SpecifyKind(message.SentAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm"),
             11,
             "muted"
         );
+        var body = Column();
+        body.Spacing = 4;
         var labels = new WrapPanel { ItemSpacing = 10 };
-        if (!grouped)
+        if (grouped)
+        {
+            time.FontSize = 10;
+            time.VerticalAlignment = VerticalAlignment.Top;
+            time.HorizontalAlignment = HorizontalAlignment.Center;
+            time.IsHitTestVisible = false;
+            time.Classes.Add("continuation-time");
+            grid.Children.Add(time);
+        }
+        else
+        {
+            var avatar = UserAvatar(message.SenderName, message.SenderId, message.AvatarVersion, 32);
+            avatar.VerticalAlignment = VerticalAlignment.Top;
+            grid.Children.Add(avatar);
+            var name = Ellipsis(message.SenderName, 12, "secondary", true);
+            if (message.SenderRoleColor is { } color && Color.TryParse(color, out var roleColor))
+                name.Foreground = new SolidColorBrush(roleColor);
             labels.Children.Add(name);
-        labels.Children.Add(time);
+            labels.Children.Add(time);
+            body.Children.Add(labels);
+        }
+        var markers = Row();
+        markers.Spacing = 4;
         if (message.EditedAtUtc is not null)
         {
             var edited = new MaterialIcon("EditOutlined", 13);
             ToolTip.SetTip(edited, "Сообщение изменено");
-            labels.Children.Add(edited);
+            (grouped ? markers.Children : labels.Children).Add(edited);
         }
         if (own)
         {
             var receipt = new MaterialIcon(message.ReadCount > 0 ? "DoneAll" : "Check", 14);
             ToolTip.SetTip(receipt, message.ReadCount > 0 ? "Прочитано" : "Доставлено на сервер");
-            labels.Children.Add(receipt);
+            (grouped ? markers.Children : labels.Children).Add(receipt);
         }
 
-        var body = Column(labels);
-        body.Spacing = 5;
         body.VerticalAlignment = VerticalAlignment.Top;
         if (!string.IsNullOrWhiteSpace(message.Text))
             body.Children.Add(new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id))));
@@ -346,7 +351,14 @@ public sealed partial class MessengerView
         Grid.SetColumn(body, 1);
         grid.Children.Add(body);
 
-        var row = new Border { Child = grid, Padding = new Thickness(6, 4), CornerRadius = new CornerRadius(8) };
+        var row = new Border
+        {
+            Child = grid,
+            Padding = new Thickness(6, grouped ? 1 : 4),
+            CornerRadius = new CornerRadius(8),
+        };
+        if (grouped)
+            Avalonia.Automation.AutomationProperties.SetHelpText(row, $"Отправлено в {time.Text}");
         row.Classes.Add("message-row");
         row.Tag = message;
         if (selectedMessages.Contains(message.Id))
@@ -370,10 +382,28 @@ public sealed partial class MessengerView
                 icon.Bind(MaterialIcon.ForegroundProperty, new DynamicResourceExtension("dangerText"));
             tools.Children.Add(remove);
         }
+        var side = Row();
+        side.Spacing = 4;
+        side.VerticalAlignment = VerticalAlignment.Top;
+        if (markers.Children.Count > 0)
+        {
+            markers.Margin = new Thickness(0, 3, 0, 0);
+            side.Children.Add(markers);
+        }
         if (tools.Children.Count > 0 && !OperatingSystem.IsAndroid())
         {
-            Grid.SetColumn(tools, 2);
-            grid.Children.Add(tools);
+            foreach (var action in tools.Children.OfType<Button>())
+            {
+                action.MinHeight = 24;
+                action.Height = 24;
+                action.Width = 26;
+            }
+            side.Children.Add(tools);
+        }
+        if (side.Children.Count > 0)
+        {
+            Grid.SetColumn(side, 2);
+            grid.Children.Add(side);
         }
         else
             Grid.SetColumnSpan(body, 2);

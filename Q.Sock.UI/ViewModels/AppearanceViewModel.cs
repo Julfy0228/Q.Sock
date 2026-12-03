@@ -65,6 +65,7 @@ public sealed class AppearanceViewModel : ViewModel
         }
     }
     public bool ShowNameError => NameError is not null;
+    public string SaveLabel { get; init; } = "Сохранить копию";
     public ObservableCollection<ThemeColorItem> Colors { get; } = [];
     public AsyncCommand ApplyCommand { get; }
     public AsyncCommand CancelCommand { get; }

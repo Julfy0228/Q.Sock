@@ -123,11 +123,6 @@ public sealed partial class MessengerView
                 navigation.Children.Add(new Separator { Margin = new Thickness(0, 8) });
             }
         }
-        var banner = availableCalls.FirstOrDefault(call =>
-            call.Status == "live" && call.StartsAtUtc is not null
-        );
-        if (banner is not null && selectedGuild is null)
-            navigation.Children.Add(LessonCard(banner));
         var items = chats
             .Where(chat =>
                 chat.GuildId == selectedGuild
@@ -255,7 +250,7 @@ public sealed partial class MessengerView
         }
     }
 
-    private Button ChatRow(ChatInfo chat)
+    private Control ChatRow(ChatInfo chat)
     {
         if (selectedGuild is not null)
             return ChannelRow(chat);
@@ -309,7 +304,7 @@ public sealed partial class MessengerView
         return button;
     }
 
-    private Button ChannelRow(ChatInfo chat)
+    private Control ChannelRow(ChatInfo chat)
     {
         var grid = new Grid
         {
@@ -342,29 +337,37 @@ public sealed partial class MessengerView
         button.Classes.Add("nav");
         button.MinHeight = 48;
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        button.Content = grid;
         AddScopeMenu(button, chat: chat);
-        if (chat.Type == "room" && roomPresence.GetValueOrDefault(chat.Id) is { Length: > 0 } members)
-        {
-            var people = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(34, 3, 0, 2) };
-            foreach (var member in members.Take(5))
-            {
-                var avatar = UserAvatar(member.Name, member.UserId, member.AvatarVersion, 22);
-                ToolTip.SetTip(avatar, member.Name);
-                people.Children.Add(avatar);
-            }
-            if (members.Length > 5)
-            {
-                var rest = Surface(Text($"+{members.Length - 5}", 11), "surface", new Thickness(6, 3), 12);
-                ToolTip.SetTip(rest, string.Join(", ", members.Skip(5).Select(member => member.Name)));
-                people.Children.Add(rest);
-            }
-            button.Content = Column(grid, people);
-        }
-        else
-            button.Content = grid;
         if (selectedChat?.Id == chat.Id)
             button.Classes.Add("selected");
-        return button;
+        if (chat.Type != "room" || roomPresence.GetValueOrDefault(chat.Id) is not { Length: > 0 } members)
+            return button;
+
+        var channel = new StackPanel { Spacing = 2 };
+        channel.Children.Add(button);
+        var people = new StackPanel { Spacing = 4, Margin = new Thickness(30, 0, 8, 6) };
+        foreach (var member in members.Take(5))
+        {
+            var avatar = UserAvatar(member.Name, member.UserId, member.AvatarVersion, 22);
+            avatar.VerticalAlignment = VerticalAlignment.Center;
+            var label = Ellipsis(member.Name, 13, "secondary");
+            label.VerticalAlignment = VerticalAlignment.Center;
+            var person = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), ColumnSpacing = 8 };
+            person.Children.Add(avatar);
+            Grid.SetColumn(label, 1);
+            person.Children.Add(label);
+            ToolTip.SetTip(person, member.Name);
+            people.Children.Add(person);
+        }
+        if (members.Length > 5)
+        {
+            var rest = Text($"Ещё {members.Length - 5}", 12, "muted");
+            ToolTip.SetTip(rest, string.Join(", ", members.Skip(5).Select(member => member.Name)));
+            people.Children.Add(rest);
+        }
+        channel.Children.Add(people);
+        return channel;
     }
 
     private static string ChatTime(DateTimeOffset? value)

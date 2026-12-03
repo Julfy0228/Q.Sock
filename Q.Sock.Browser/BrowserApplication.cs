@@ -1,4 +1,6 @@
 using Avalonia;
+using System.Text.Json;
+using Q.Sock.Shared.Models.Auth;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
 using Q.Sock.Plugins.Moodle;
@@ -22,12 +24,13 @@ public sealed class BrowserApplication : Application
             var view = new MessengerView(
                 new BrowserAccountRepository(),
                 BrowserStorage.Origin(),
-                BrowserStorage.ConsumeLaunchCode(),
+                ReceiveLaunch,
                 new BrowserCallPlatform(),
                 [new MoodleClientPlugin()],
                 new BrowserPreferences(),
                 new BrowserQrScanner(),
-                notifications: new BrowserMessageNotifications()
+                notifications: new BrowserMessageNotifications(),
+                closeHostedCall: BrowserStorage.CloseHostedCall
             );
             BrowserMessageNotifications.OpenChat = view.OpenNotificationChat;
             BrowserMessageNotifications.OpenCall = view.OpenNotificationCall;
@@ -35,5 +38,17 @@ public sealed class BrowserApplication : Application
             lifetime.MainView = view;
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static async Task<LaunchResponse?> ReceiveLaunch()
+    {
+        var result = await BrowserStorage.ReceiveLaunch();
+        return result switch
+        {
+            "" => null,
+            "failed" => throw new InvalidOperationException("Ссылка входа недоступна."),
+            _ => JsonSerializer.Deserialize(result, BrowserJsonContext.Default.LaunchResponse)
+                ?? throw new JsonException("Сервер не вернул данные входа."),
+        };
     }
 }

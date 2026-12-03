@@ -87,6 +87,12 @@ public partial class WorkspaceView : UserControl
 
     public void SetActions(Control? sidebar) => SidebarActionsHost.Content = sidebar;
 
+    public void SetCallDock(Control? dock)
+    {
+        CallDockHost.Content = dock;
+        CallDockHost.IsVisible = dock is not null;
+    }
+
     public static bool ShowsMembers(double width, bool? requested) => requested ?? width >= 1200;
 
     public void SetLayout(
@@ -161,6 +167,12 @@ public partial class WorkspaceView : UserControl
         // Paint the conversation beneath the transparent drag targets.
         Grid.SetColumn(ConversationPanel, narrow ? 0 : wide ? 2 : 3);
         Grid.SetColumnSpan(ConversationPanel, wide ? 3 : 1);
+        var callAboveConversation = CallDockHost.IsVisible && (narrow || !showSidebar);
+        Grid.SetRowSpan(ConversationPanel, callAboveConversation ? 1 : 2);
+        Grid.SetRowSpan(ActivityPanel, callAboveConversation ? 1 : 2);
+        Grid.SetRowSpan(MembersPanel, narrow ? 1 : 2);
+        Grid.SetColumn(CallDockHost, narrow ? 0 : showSidebar ? 1 : wide ? 2 : 3);
+        Grid.SetColumnSpan(CallDockHost, !showSidebar && wide ? 3 : 1);
         Grid.SetColumn(ActivityPanel, wide ? 2 : 3);
         Grid.SetColumnSpan(ActivityPanel, wide ? 4 : 3);
         Grid.SetColumn(MembersPanel, dockDetails ? 5 : narrow ? 0 : 3);

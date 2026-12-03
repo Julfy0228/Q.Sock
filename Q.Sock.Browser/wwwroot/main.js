@@ -5,6 +5,7 @@ import { scanQr } from './qr.js';
 import { pluginCache, verifyPluginSignature } from './plugin-cache.js';
 import { configureClipboard, readClipboardText } from './clipboard.js';
 import { configureNotifications, notificationPageActive, requestMessageNotifications, showMessageNotification, dismissCallNotification } from './notifications.js';
+import { browserDeviceId, receiveLaunch } from './launch.js';
 
 const loading = document.querySelector('#out > .loading');
 
@@ -34,22 +35,13 @@ setModuleImports('qsock', {
   readPreference: (key) => localStorage.getItem('qsock.preference.' + key) || '',
   writePreference: (key, value) => localStorage.setItem('qsock.preference.' + key, value),
   origin: () => location.origin + '/',
-  consumeLaunchCode: () => {
-    const fragment = new URLSearchParams(location.hash.slice(1));
-    const code = fragment.get('launch') || '';
-    if (code) history.replaceState(null, '', location.pathname + location.search);
-    return code;
+  receiveLaunch,
+  closeHostedCall: () => {
+    if (window.qsockAndroidCallHostCanClose) window.prompt('qsock-call-ended');
   },
   readAccounts: () => sessionStorage.getItem('qsock.avalonia.accounts') || '[]',
   writeAccounts: (value) => sessionStorage.setItem('qsock.avalonia.accounts', value),
-  deviceId: () => {
-    let device = localStorage.getItem('qsock.device');
-    if (!device) {
-      device = crypto.randomUUID();
-      localStorage.setItem('qsock.device', device);
-    }
-    return device;
-  },
+  deviceId: browserDeviceId,
 });
 
 const browser = (await getAssemblyExports('Q.Sock.Browser.dll')).Q.Sock.Browser;

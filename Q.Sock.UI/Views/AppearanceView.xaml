@@ -46,7 +46,7 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Content="Сохранить копию" Classes="primary" Command="{Binding ApplyCommand}" />
+        <Button Content="{Binding SaveLabel}" Classes="primary" Command="{Binding ApplyCommand}" />
         <Button Content="Отмена" Command="{Binding CancelCommand}" />
     </StackPanel>
 </UserControl>

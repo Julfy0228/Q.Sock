@@ -161,8 +161,8 @@ internal static class XamlViewChecks
                     "Переключатель поворота не обновляет модель."
                 );
                 Check(
-                    !Button(view, "Сканировать QR-код камерой").IsVisible,
-                    "Камера должна зависеть от платформы."
+                    Button(view, "Оформление").IsVisible,
+                    "Из общих настроек должно открываться оформление."
                 );
             }
         );
@@ -270,8 +270,8 @@ internal static class XamlViewChecks
                 Arrange(1280, true, false);
                 Check(
                     members.IsVisible
-                        && sidebar.Bounds.Right + 6 == view.Conversation.Bounds.Left
-                        && view.Conversation.Bounds.Right + 6 == members.Bounds.Left
+                        && sidebar.Bounds.Right == view.Conversation.Bounds.Left
+                        && view.Conversation.Bounds.Right == members.Bounds.Left
                         && members.Bounds.Right == view.Workspace.Bounds.Width,
                     "В широком окне чат должен быть между каналами и участниками."
                 );
@@ -288,6 +288,17 @@ internal static class XamlViewChecks
                 Arrange(1280, true, false);
                 Check(sidebar.Bounds.Width == initialSidebar + 36 && members.Bounds.Width == initialMembers + 30,
                     "Перетаскивание и сужение окна должны сохранять размеры панелей.");
+                var callDock = view.FindControl<ContentControl>("CallDockHost")!;
+                view.SetCallDock(new Border { Height = 50 });
+                Arrange(1280, true, false);
+                Check(callDock.IsVisible && callDock.Bounds.Left == sidebar.Bounds.Left
+                    && callDock.Bounds.Top == sidebar.Bounds.Bottom,
+                    "Свёрнутый звонок должен занимать своё место под навигацией.");
+                Arrange(390, true, true);
+                Check(callDock.Bounds.Top == view.Conversation.Bounds.Bottom && callDock.Bounds.Width == view.Workspace.Bounds.Width,
+                    "На телефоне панель звонка должна стоять под перепиской.");
+                view.SetCallDock(null);
+                Arrange(1280, true, false);
                 void Drag(GridSplitter splitter, double delta)
                 {
                     var start = splitter.TranslatePoint(new Point(3, 10), window)!.Value;
@@ -358,11 +369,14 @@ internal static class XamlViewChecks
 
     private static void CheckMenuIconColor()
     {
-        var item = new MenuItem { Foreground = Brushes.Red };
+        var item = new MenuItem { Header = "Удалить" };
         MessengerView.SetMenuIcon(item, "DeleteOutlineOutlined");
-        var icon = (MaterialIcon)item.Icon!;
+        var header = (StackPanel)item.Header!;
+        var icon = header.Children.OfType<MaterialIcon>().Single();
+        var label = header.Children.OfType<TextBlock>().Single();
+        label.Foreground = Brushes.Red;
         Check(Equals(icon.Foreground, Brushes.Red), "Значок должен брать цвет текста пункта меню.");
-        item.Foreground = Brushes.Gray;
+        label.Foreground = Brushes.Gray;
         Check(Equals(icon.Foreground, Brushes.Gray), "Значок должен обновляться при смене цвета пункта.");
     }
 

@@ -179,6 +179,12 @@
     <Style Selector="Border.message-row:pointerover">
         <Setter Property="Background" Value="{DynamicResource chrome}" />
     </Style>
+    <Style Selector="TextBlock.continuation-time">
+        <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Border.message-row:pointerover TextBlock.continuation-time">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
     <Style Selector="Border.message-row.message-selected">
         <Setter Property="Background" Value="{DynamicResource selection}" />
     </Style>

@@ -4,6 +4,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Media.Projection;
 using Android.OS;
+using Android.Views;
 using Android.Webkit;
 
 namespace Q.Sock.Android;
@@ -32,6 +33,7 @@ public sealed class CallActivity : Activity
 
     protected override void OnCreate(Bundle? state)
     {
+        RequestWindowFeature(WindowFeatures.NoTitle);
         base.OnCreate(state);
         if (!Uri.TryCreate(Intent?.GetStringExtra("address"), UriKind.Absolute, out server) ||
             server.Scheme is not ("http" or "https"))
@@ -39,7 +41,11 @@ public sealed class CallActivity : Activity
             Finish();
             return;
         }
+        var dark = (Resources?.Configuration?.UiMode & global::Android.Content.Res.UiMode.NightMask)
+            == global::Android.Content.Res.UiMode.NightYes;
+        var background = global::Android.Graphics.Color.ParseColor(dark ? "#313338" : "#F8F9FC");
         browser = new WebView(this);
+        browser.SetBackgroundColor(background);
         browser.Settings.JavaScriptEnabled = true;
         browser.Settings.DomStorageEnabled = true;
         browser.Settings.MediaPlaybackRequiresUserGesture = false;
@@ -176,7 +182,7 @@ public sealed class CallActivity : Activity
         public override void OnPageFinished(WebView? view, string? url)
         {
             if (activity.IsServer(url))
-                view?.EvaluateJavascript("window.qsockAndroidCall = true", null);
+                view?.EvaluateJavascript("window.qsockAndroidCall = true; window.qsockAndroidCallHostCanClose = true", null);
         }
     }
 
@@ -200,6 +206,10 @@ public sealed class CallActivity : Activity
                 return base.OnJsPrompt(view, url, message, value, result);
             switch (message)
             {
+                case "qsock-call-ended":
+                    result.Confirm("ok");
+                    activity.Finish();
+                    return true;
                 case "qsock-screen-start":
                     result.Confirm("ok");
                     activity.StartProjection();

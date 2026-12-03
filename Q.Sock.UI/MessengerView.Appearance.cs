@@ -218,13 +218,14 @@ public sealed partial class MessengerView
                 await Run(SaveAppearance);
             }
         };
-        var page = Column(Text("Режим оформления"), picker, ThemeSlot(false), ThemeSlot(true),
+        var page = Column(Field("Режим оформления", picker), ThemeSlot(false), ThemeSlot(true),
+            IconButton("PaletteOutlined", "Все темы", () => Run(ShowThemeLibrary)),
             IconButton("ShareOutlined", "Поделиться темой", () => Run(ShowThemeQr)),
-            Button("Импорт темы из JSON", () => Run(ImportTheme)),
-            Button("Импорт QR-кода из изображения", () => Run(ImportQrTheme)),
-            Button("Экспорт темы в JSON", () => Run(() => ExportTheme(false))));
+            IconButton("FileUploadOutlined", "Импорт темы из JSON", () => Run(ImportTheme)),
+            IconButton("ImageOutlined", "Импорт QR-кода из изображения", () => Run(ImportQrTheme)),
+            IconButton("FileDownloadOutlined", "Экспорт темы в JSON", () => Run(() => ExportTheme(false))));
         if (qrScanner is not null)
-            page.Children.Add(Button("Сканировать QR-код камерой", () => Run(ScanTheme)));
+            page.Children.Add(IconButton("QrCodeScanner", "Сканировать QR-код камерой", () => Run(ScanTheme)));
         return ShowDialog("Оформление", page, activity: true);
     }
 
@@ -235,7 +236,7 @@ public sealed partial class MessengerView
 
     private Control ThemeSlot(bool dark)
     {
-        var builtin = new ThemeChoice(null, dark ? "Стандартная тёмная" : "Стандартная светлая");
+        var builtin = new ThemeChoice(null, MessengerTheme.Standard(dark).Name);
         var choices = new[] { builtin }.Concat(appearance.Themes.Select(entry => new ThemeChoice(entry.Key, entry.Value.Name))
             .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)).ToArray();
         var selected = dark ? appearance.DarkTheme : appearance.LightTheme;
@@ -251,29 +252,83 @@ public sealed partial class MessengerView
             if (picker.SelectedItem is ThemeChoice choice)
                 await Run(() => SelectTheme(dark, choice.Id));
         };
-        return Column(Text(label, 14, strong: true), picker,
-            Button("Изменить и сохранить копию", () => Run(() => EditThemeCopy(dark))));
+        return Field(label, picker);
     }
 
-    private Task EditThemeCopy(bool dark)
+    private Task ShowThemeLibrary()
     {
-        var theme = SelectedTheme(dark);
-        var copy = new MessengerTheme
+        var list = Column(IconButton("Add", "Создать тему", () => Run(() => EditLibraryTheme(
+            new MessengerTheme { Name = "Новая тема", Colors = new(currentTheme.Colors) }))));
+        list.Children.Add(Text("Встроенные", 15, strong: true));
+        foreach (var dark in new[] { false, true })
         {
-            Name = theme.Name[..Math.Min(theme.Name.Length, 52)] + " (копия)",
-            Colors = new(theme.Colors),
-        };
+            var standard = MessengerTheme.Standard(dark);
+            list.Children.Add(ThemeLibraryRow(standard,
+                IconButton("ContentCopy", "Создать копию", () => Run(() => EditLibraryTheme(
+                    new MessengerTheme { Name = standard.Name + " (копия)", Colors = new(standard.Colors) })), compact: true)));
+        }
+        list.Children.Add(Text("Мои темы", 15, strong: true));
+        if (appearance.Themes.Count == 0)
+            list.Children.Add(Text("Здесь появятся созданные и импортированные темы.", 13, "muted"));
+        foreach (var (id, theme) in appearance.Themes.OrderBy(entry => entry.Value.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var delete = IconButton("DeleteOutlineOutlined", "Удалить", () => Run(() => ConfirmDeleteTheme(id, theme)), compact: true);
+            delete.Classes.Add("danger");
+            delete.Content = new MaterialIcon("DeleteOutlineOutlined", 20) { Foreground = Avalonia.Media.Brushes.White };
+            list.Children.Add(ThemeLibraryRow(theme,
+                IconButton("EditOutlined", "Редактировать", () => Run(() => EditLibraryTheme(theme, id)), compact: true),
+                delete));
+        }
+        list.Children.Add(IconButton("ArrowBack", "К оформлению", () => Run(ShowThemeEditor)));
+        return ShowDialog("Все темы", list, activity: true);
+    }
+
+    private static Control ThemeLibraryRow(MessengerTheme theme, params Control[] actions)
+    {
+        var name = Ellipsis(theme.Name, 14, strong: true);
+        name.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        row.Children.Add(name);
+        var tools = Row(actions);
+        tools.Spacing = 4;
+        Grid.SetColumn(tools, 1);
+        row.Children.Add(tools);
+        return row;
+    }
+
+    private Task EditLibraryTheme(MessengerTheme theme, Guid? id = null)
+    {
         var model = new AppearanceViewModel(
-            copy,
+            theme,
             proposed => Run(async () =>
             {
-                await SaveThemeCopy(dark, proposed);
-                await ShowThemeEditor();
+                appearance.Themes[id ?? Guid.NewGuid()] = MessengerTheme.Parse(proposed.Export());
+                ApplyCurrentPalette();
+                await SaveAppearance();
+                await ShowThemeLibrary();
             }),
-            ShowThemeEditor
-        );
-        return ShowDialog("Копия темы", new AppearanceView { DataContext = model }, activity: true);
+            ShowThemeLibrary)
+        {
+            SaveLabel = "Сохранить",
+        };
+        return ShowDialog(id is null ? "Новая тема" : "Редактирование темы",
+            new AppearanceView { DataContext = model }, activity: true);
     }
+
+    private Task ConfirmDeleteTheme(Guid id, MessengerTheme theme) => ShowDialog("Удаление темы", Column(
+        Text($"Удалить тему «{theme.Name}»?"),
+        Danger("Удалить", () => Run(async () =>
+        {
+            if (appearance.Themes.Remove(id))
+            {
+                if (appearance.LightTheme == id) appearance.LightTheme = null;
+                if (appearance.DarkTheme == id) appearance.DarkTheme = null;
+                ApplyCurrentPalette();
+                await SaveAppearance();
+            }
+            await ShowThemeLibrary();
+        })),
+        Button("Отмена", ShowThemeLibrary)));
 
     private async Task SaveThemeCopy(bool dark, MessengerTheme proposed)
     {

@@ -17,8 +17,8 @@
         </Style>
     </UserControl.Styles>
     <Grid RowDefinitions="*,Auto">
-        <Grid x:Name="WorkspaceGrid" ColumnDefinitions="72,280,0,*,0,0">
-            <Border x:Name="RailPanel" Background="{DynamicResource chrome}">
+        <Grid x:Name="WorkspaceGrid" ColumnDefinitions="72,280,0,*,0,0" RowDefinitions="*,Auto">
+            <Border x:Name="RailPanel" Grid.RowSpan="2" Background="{DynamicResource chrome}">
                 <ScrollViewer>
                     <StackPanel x:Name="RailItemsPanel" Spacing="10" Margin="8,14" HorizontalAlignment="Center" />
                 </ScrollViewer>
@@ -60,11 +60,11 @@
                 </Grid>
             </Border>
             <GridSplitter x:Name="SidebarSplitter" Grid.Column="2" ResizeDirection="Columns"
-                          ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" />
+                          ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" Grid.RowSpan="2" />
             <Grid x:Name="ConversationPanel" Grid.Column="3" />
             <GridSplitter x:Name="DetailsSplitter" Grid.Column="4" ResizeDirection="Columns"
-                          ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" />
-            <Border x:Name="MembersPanel" Grid.Column="5" Background="{DynamicResource panel}">
+                          ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" Grid.RowSpan="2" />
+            <Border x:Name="MembersPanel" Grid.Column="5" Grid.RowSpan="2" Background="{DynamicResource panel}">
                 <ScrollViewer>
                     <Grid>
                         <StackPanel x:Name="MemberListPanel" Spacing="8" Margin="12" />
@@ -73,6 +73,8 @@
                 </ScrollViewer>
             </Border>
             <Grid x:Name="ActivityPanel" Grid.Column="3" Grid.ColumnSpan="3" ZIndex="2" IsVisible="False" />
+            <ContentControl x:Name="CallDockHost" Grid.Row="1" Grid.Column="1" IsVisible="False"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
         <Border x:Name="BottomBar" Grid.Row="1" Padding="4,4" Background="{DynamicResource chrome}">
             <Grid x:Name="BottomNavigationGrid" ColumnDefinitions="*,*,*,*" />

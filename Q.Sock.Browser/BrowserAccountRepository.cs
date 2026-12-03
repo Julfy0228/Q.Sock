@@ -18,8 +18,12 @@ internal static partial class BrowserStorage
     [JSImport("deviceId", "qsock")]
     public static partial string DeviceId();
 
-    [JSImport("consumeLaunchCode", "qsock")]
-    public static partial string ConsumeLaunchCode();
+    [JSImport("receiveLaunch", "qsock")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    public static partial Task<string> ReceiveLaunch();
+
+    [JSImport("closeHostedCall", "qsock")]
+    public static partial void CloseHostedCall();
 }
 
 public sealed class BrowserAccountRepository : IAccountRepository

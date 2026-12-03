@@ -6,6 +6,7 @@ using Q.Sock.UI.Calls;
 namespace Q.Sock.Browser;
 
 [JsonSerializable(typeof(List<BrowserAccount>))]
+[JsonSerializable(typeof(Q.Sock.Shared.Models.Auth.LaunchResponse))]
 [JsonSerializable(typeof(BrowserMediaJoin))]
 [JsonSerializable(typeof(CallMediaState))]
 [JsonSerializable(typeof(JsonElement[]))]
