@@ -110,6 +110,7 @@ export class VoiceSession {
       makingOffer: false,
       settingRemoteAnswer: false,
       ignoreOffer: false,
+      signalQueue: Promise.resolve(),
       pendingCandidates: [],
       retryTimer: null,
       restartedIce: false,
@@ -151,7 +152,12 @@ export class VoiceSession {
           item.restartedIce = true;
           pc.restartIce();
         } else if (pc.iceConnectionState === 'failed') {
-          this.notice('Медиа не удалось передать. Проверьте доступность TURN-сервера.');
+          const hasRelay = this.ice?.iceServers?.some(server =>
+            [server.urls].flat().some(url => /^turns?:/i.test(url))
+          );
+          this.notice(hasRelay
+            ? 'Не удалось передать звук или видео. Проверьте, доступен ли TURN-сервер.'
+            : 'Не удалось передать звук или видео. На сервере не настроен TURN для связи между разными сетями.');
         }
       }, state === 'failed' ? 0 : 5000);
     };
@@ -170,8 +176,16 @@ export class VoiceSession {
   }
   async receive({ from, type, data, callId, userId }) {
     if (callId !== this.call?.id) return;
-    const p = this.peer(from, userId),
-      pc = p.pc;
+    const peer = this.peer(from, userId);
+    const next = peer.signalQueue.then(() => {
+      if (this.call?.id === callId && this.peers.get(from) === peer)
+        return this.applySignal(peer, from, type, data);
+    });
+    peer.signalQueue = next.catch(() => {});
+    return next;
+  }
+  async applySignal(p, from, type, data) {
+    const pc = p.pc;
     const polite = this.hub.connectionId.localeCompare(from) > 0;
     if (type === 'description') {
       const readyForOffer = !p.makingOffer && (pc.signalingState === 'stable' || p.settingRemoteAnswer);

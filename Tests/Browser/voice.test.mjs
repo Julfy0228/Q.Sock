@@ -85,6 +85,29 @@ test('microphone has an independent permission request and camera stops on leave
   assert.deepEqual(calls, ['JoinCall', 'LeaveCall']);
 });
 
+test('a candidate waits until the preceding description finishes', async () => {
+  const { session } = await join({});
+  const peer = { signalQueue: Promise.resolve() };
+  session.peers.set('remote', peer);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const handled = [];
+  session.applySignal = async (_, __, type) => {
+    if (type === 'description') await pending;
+    handled.push(type);
+  };
+  const remote = { from: 'remote', callId: 'test-call' };
+  const description = session.receive({ ...remote, type: 'description' });
+  const candidate = session.receive({ ...remote, type: 'candidate' });
+  await Promise.resolve();
+  assert.deepEqual(handled, []);
+  release();
+  await Promise.all([description, candidate]);
+  assert.deepEqual(handled, ['description', 'candidate']);
+  session.peers.delete('remote');
+  await session.dispose();
+});
+
 test('a screen that becomes available after leaving is immediately released', async () => {
   globalThis.window = {};
   const screen = new Track('video');

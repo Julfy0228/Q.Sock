@@ -46,6 +46,9 @@ public sealed class CallActivity : Activity
         var background = global::Android.Graphics.Color.ParseColor(dark ? "#313338" : "#F8F9FC");
         browser = new WebView(this);
         browser.SetBackgroundColor(background);
+        browser.VerticalScrollBarEnabled = false;
+        browser.HorizontalScrollBarEnabled = false;
+        browser.ScrollBarStyle = ScrollbarStyles.InsideOverlay;
         browser.Settings.JavaScriptEnabled = true;
         browser.Settings.DomStorageEnabled = true;
         browser.Settings.MediaPlaybackRequiresUserGesture = false;

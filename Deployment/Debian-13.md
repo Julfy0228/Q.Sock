@@ -118,6 +118,39 @@ curl -I https://chat.example.com/avalonia/index.html
 
 Открой `https://chat.example.com`. Путь `/health` можно использовать для проверки сервера.
 
+## 5. Настроить передачу звука и видео между разными сетями
+
+Для звонков с мобильного интернета настрой TURN. Если участники видят друг друга в комнате, но камера, микрофон или демонстрация работают только локально, вход в комнату уже работает, а WebRTC может не находить маршрут для медиа.
+
+Если на сервере ещё нет TURN, установи `sudo apt install coturn`. В `/etc/turnserver.conf` задай параметры ниже. Используй свой домен вместо `chat.example.com` и новый случайный секрет, например из `openssl rand -hex 32`.
+
+```ini
+listening-port=3478
+realm=chat.example.com
+use-auth-secret
+static-auth-secret=REPLACE_WITH_RANDOM_SECRET
+fingerprint
+min-port=49160
+max-port=49200
+no-loopback-peers
+no-multicast-peers
+no-cli
+no-tls
+no-dtls
+```
+
+Открой в файрволе сервера и панели хостинга TCP и UDP 3478, а также UDP 49160–49200. TURN принимает подключения напрямую. Если сервер за NAT, добавь в coturn `external-ip=ПУБЛИЧНЫЙ_IP/ВНУТРЕННИЙ_IP` и настрой проброс этих портов. При наличии серверного IPv6 домен с записью AAAA тоже должен вести на адрес, где доступен TURN.
+
+В `/etc/qsock.env` добавь тот же секрет:
+
+```ini
+WebRtc__Turn__Urls__0=turn:chat.example.com:3478?transport=udp
+WebRtc__Turn__Urls__1=turn:chat.example.com:3478?transport=tcp
+WebRtc__Turn__Secret=REPLACE_WITH_RANDOM_SECRET
+```
+
+Запусти `sudo systemctl enable --now coturn`, затем `sudo systemctl restart qsock`. Если coturn уже был запущен, примени настройку через `sudo systemctl restart coturn`. Проверь звонок с двух сетей, например с ПК по Wi-Fi и с телефона по 4G. Участники должны заново войти в звонок, чтобы получить новые параметры ICE.
+
 ## Обновление
 
 Скачай ZIP новой версии во временную папку и подготовь отдельный каталог. После остановки службы переключи каталоги; так старые файлы не останутся рядом с новой версией. Данные в `/var/lib/qsock` не трогай:
