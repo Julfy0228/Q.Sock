@@ -3,7 +3,8 @@
     [string]$Runtime = 'linux-x64',
     [string]$OutputDirectory,
     [switch]$SkipBrowserBuild,
-    [switch]$InProcessWasmTasks
+    [switch]$InProcessWasmTasks,
+    [switch]$StageOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,11 @@ if ($Runtime -notin @('linux-x64', 'linux-arm64', 'win-x64')) {
 if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $repository 'artifacts/products/moodle'
 }
-$stage = Join-Path $repository ('artifacts/package-staging/' + [guid]::NewGuid().ToString('N'))
+$stage = if ($StageOnly) {
+    $OutputDirectory
+} else {
+    Join-Path $repository ('artifacts/package-staging/' + [guid]::NewGuid().ToString('N'))
+}
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 foreach ($type in @('local', 'mod')) {
     $destination = Join-Path $stage $type
@@ -32,6 +37,7 @@ if ($LASTEXITCODE -ne 0) {
 & (Join-Path $PSScriptRoot 'Build-MoodleServerPlugin.ps1') -Dotnet $Dotnet -OutputDirectory (Join-Path $server 'server-plugins/moodle')
 & (Join-Path $PSScriptRoot 'Build-MoodlePlugin.ps1') -Dotnet $Dotnet -Configuration Release -OutputDirectory (Join-Path $server 'client-modules')
 Set-Content -LiteralPath (Join-Path $server '.htaccess') -Value 'Require all denied' -Encoding ascii
+if ($StageOnly) { return }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 foreach ($type in @('local', 'mod')) {
     $destination = Join-Path $OutputDirectory "$($type)_qsock_$Runtime.zip"

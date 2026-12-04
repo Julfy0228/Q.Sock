@@ -3,7 +3,9 @@
     [ValidatePattern('^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
     [string]$Version,
     [string]$Dotnet = 'dotnet',
-    [switch]$Upload
+    [switch]$Upload,
+    [switch]$SkipAndroid,
+    [switch]$InProcessWasmTasks
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +19,8 @@ $serverProject = Join-Path $repository 'Q.Sock.Server/Q.Sock.Server.csproj'
 $clientProject = Join-Path $repository 'Q.Sock.Client/Q.Sock.Client.csproj'
 $androidProject = Join-Path $repository 'Q.Sock.Android/Q.Sock.Android.csproj'
 $assets = [System.Collections.Generic.List[string]]::new()
+$zipJobs = [System.Collections.Generic.List[System.Management.Automation.Job]]::new()
+$androidRuntimes = @('android-arm64', 'android-x64', 'android-x86')
 $repositorySlug = 'Julfy0228/Q.Sock'
 
 function Invoke-Checked {
@@ -55,7 +59,8 @@ function Get-GitHubReleaseDraftState {
 function Add-Zip {
     param(
         [string]$SourceDirectory,
-        [string]$Name
+        [string]$Name,
+        [switch]$IncludeBaseDirectory
     )
 
     if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
@@ -67,13 +72,16 @@ function Add-Zip {
         throw "Архив уже существует: $destination"
     }
 
-    [System.IO.Compression.ZipFile]::CreateFromDirectory(
-        $SourceDirectory,
-        $destination,
-        [System.IO.Compression.CompressionLevel]::Optimal,
-        $false
-    )
-    Write-Host "Создан $Name"
+    $job = Start-Job -Name $Name -ArgumentList $SourceDirectory, $destination, $IncludeBaseDirectory.IsPresent -ScriptBlock {
+        param($Source, $Archive, $IncludeDirectory)
+        $ErrorActionPreference = 'Stop'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $Source, $Archive, [System.IO.Compression.CompressionLevel]::Optimal, $IncludeDirectory
+        )
+    }
+    $zipJobs.Add($job)
+    Write-Host "Упаковка в фоне: $Name"
 }
 
 function Publish-Server {
@@ -88,16 +96,28 @@ function Publish-Server {
     Add-Zip -SourceDirectory $output -Name "Q.Sock-Server-$Runtime.zip"
 }
 
-$expectedArchiveCount = 14
+if ($SkipAndroid -and $Upload) { throw 'Для загрузки полного релиза нужны подписанные APK.' }
+$expectedAssetCount = if ($SkipAndroid) { 11 } else { 14 }
+$expectedApks = @($androidRuntimes | ForEach-Object { "Q.Sock-Android-$_.apk" })
 $existingReleaseFiles = @()
 $resumeUpload = $false
 if (Test-Path -LiteralPath $releaseDirectory) {
-    $existingReleaseFiles = @(Get-ChildItem -LiteralPath $releaseDirectory -Filter '*.zip' -File)
-    if ($Upload -and $existingReleaseFiles.Count -eq $expectedArchiveCount) {
+    $existingReleaseFiles = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+        Where-Object Extension -in '.zip', '.apk')
+    $missingApks = @($expectedApks | Where-Object { $_ -notin $existingReleaseFiles.Name })
+    if ($Upload -and $existingReleaseFiles.Count -eq $expectedAssetCount -and $missingApks.Count -eq 0) {
         $resumeUpload = $true
     }
     else {
         throw "Папка релиза уже существует: $releaseDirectory. Удали незавершённую папку или укажи новую версию."
+    }
+}
+
+if (-not $SkipAndroid -and -not $resumeUpload) {
+    foreach ($name in 'QSOCK_ANDROID_KEYSTORE', 'QSOCK_ANDROID_PASSWORD', 'QSOCK_ANDROID_CERT_SHA256') {
+        if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+            throw "Для выпуска подписанных APK требуется $name."
+        }
     }
 }
 
@@ -137,7 +157,7 @@ try {
         foreach ($file in $existingReleaseFiles) {
             $assets.Add($file.FullName)
         }
-        Write-Host "Возобновляю загрузку готовых архивов из $releaseDirectory" -ForegroundColor Cyan
+        Write-Host "Возобновляю загрузку готовых файлов из $releaseDirectory" -ForegroundColor Cyan
         $head = (& git -C $repository rev-parse HEAD).Trim()
         $draftState = Get-GitHubReleaseDraftState -Tag $Version
         if ($null -eq $draftState) {
@@ -155,7 +175,7 @@ try {
             throw "GitHub пока не находит черновик релиза $Version. Повтори команду через несколько секунд."
         }
         $arguments = @('release', 'upload', $Version, '--repo', $repositorySlug) + $assets.ToArray() + @('--clobber')
-        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Загрузка ZIP-архивов в GitHub Release $Version"
+        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Загрузка файлов в GitHub Release $Version"
         if ($draftState -eq 'true') {
             Invoke-Checked -File 'gh' -Arguments @('release', 'edit', $Version, '--repo', $repositorySlug, '--draft=false') -Description "Публикация GitHub Release $Version"
         }
@@ -164,7 +184,7 @@ try {
 
     Invoke-Checked -File $Dotnet -Arguments @('--version') -Description 'Проверка .NET SDK'
 
-    & (Join-Path $PSScriptRoot 'Build-Browser.ps1') -Dotnet $Dotnet -Configuration Release -Publish
+    & (Join-Path $PSScriptRoot 'Build-Browser.ps1') -Dotnet $Dotnet -Configuration Release -Publish -InProcessWasmTasks:$InProcessWasmTasks
     if ($LASTEXITCODE -ne 0) {
         throw 'Не удалось собрать браузерный клиент.'
     }
@@ -184,47 +204,36 @@ try {
     ) -Description 'Публикация настольного клиента для Windows x64'
     Add-Zip -SourceDirectory $clientOutput -Name 'Q.Sock-Desktop-windows-x64.zip'
 
-    foreach ($runtime in @('android-arm64', 'android-x64', 'android-x86')) {
-        Invoke-Checked -File $Dotnet -Arguments @(
-            'publish', $androidProject, '-c', 'Debug', '-f', 'net10.0-android',
-            "-p:QsockAndroidRid=$runtime", '-m:1', '-nr:false'
-        ) -Description "Сборка тестового APK для $runtime"
-
-        $apk = Get-ChildItem -LiteralPath (Join-Path $repository 'Q.Sock.Android/bin/Debug/net10.0-android') `
-            -Filter '*.apk' -File -Recurse |
-            Where-Object { $_.FullName -match ("[\\/]" + [regex]::Escape($runtime) + "[\\/]") } |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
-        if ($null -eq $apk) {
-            throw "После сборки $runtime не найден APK."
+    if (-not $SkipAndroid) {
+        foreach ($runtime in $androidRuntimes) {
+            $androidOutput = Join-Path $workDirectory $runtime
+            & (Join-Path $PSScriptRoot 'Publish-Android.ps1') -Version $Version -Runtime $runtime -OutputDirectory $androidOutput -Dotnet $Dotnet
+            $apkName = "Q.Sock-Android-$runtime.apk"
+            Copy-Item -LiteralPath (Join-Path $androidOutput $apkName) -Destination (Join-Path $stagedAssets $apkName)
         }
-
-        $androidPackage = Join-Path $workDirectory "android-$runtime"
-        New-Item -ItemType Directory -Path $androidPackage -Force | Out-Null
-        Copy-Item -LiteralPath $apk.FullName -Destination (Join-Path $androidPackage "Q.Sock-$runtime-debug.apk")
-        Set-Content -LiteralPath (Join-Path $androidPackage 'README.txt') -Encoding UTF8 -Value @(
-            'Это отладочная сборка Q.Sock, подписанная ключом разработчика.'
-            'Для публикации в магазине приложений APK нужно собрать с собственным ключом подписи.'
-        )
-        Add-Zip -SourceDirectory $androidPackage -Name "Q.Sock-Android-$runtime-debug.zip"
     }
 
-    $moodleOutput = Join-Path $workDirectory 'moodle'
     foreach ($runtime in @('linux-x64', 'linux-arm64', 'win-x64')) {
+        $moodleOutput = Join-Path $workDirectory "moodle-$runtime"
         & (Join-Path $PSScriptRoot 'Package-Moodle.ps1') `
-            -Dotnet $Dotnet -Runtime $runtime -OutputDirectory $moodleOutput -SkipBrowserBuild
+            -Dotnet $Dotnet -Runtime $runtime -OutputDirectory $moodleOutput -SkipBrowserBuild -StageOnly
         if ($LASTEXITCODE -ne 0) {
             throw "Не удалось собрать Moodle-пакеты для $runtime."
         }
-    }
-    Get-ChildItem -LiteralPath $moodleOutput -Filter '*.zip' -File | ForEach-Object {
-        $destination = Join-Path $stagedAssets $_.Name
-        Copy-Item -LiteralPath $_.FullName -Destination $destination
+        foreach ($type in @('local', 'mod')) {
+            Add-Zip -SourceDirectory (Join-Path $moodleOutput "$type/qsock") -Name "${type}_qsock_$runtime.zip" -IncludeBaseDirectory
+        }
     }
 
-    $stagedFiles = @(Get-ChildItem -LiteralPath $stagedAssets -Filter '*.zip' -File)
-    if ($stagedFiles.Count -lt 1) {
-        throw 'Не созданы архивы релиза.'
+    foreach ($job in $zipJobs) {
+        $null = Wait-Job -Job $job
+        Receive-Job -Job $job -ErrorAction Stop
+        if ($job.State -ne 'Completed') { throw "Не удалось создать $($job.Name)." }
+        Write-Host "Создан $($job.Name)"
+    }
+    $stagedFiles = @(Get-ChildItem -LiteralPath $stagedAssets -File | Where-Object Extension -in '.zip', '.apk')
+    if ($stagedFiles.Count -ne $expectedAssetCount) {
+        throw "Ожидалось $expectedAssetCount файлов релиза, получено $($stagedFiles.Count)."
     }
 
     New-Item -ItemType Directory -Path $releaseDirectory -Force | Out-Null
@@ -234,8 +243,9 @@ try {
         $assets.Add($destination)
     }
 
-    Write-Host "`nПодготовлены ZIP-архивы: $releaseDirectory" -ForegroundColor Green
-    Get-ChildItem -LiteralPath $releaseDirectory -Filter '*.zip' -File |
+    Write-Host "`nПодготовлены файлы релиза: $releaseDirectory" -ForegroundColor Green
+    Get-ChildItem -LiteralPath $releaseDirectory -File |
+        Where-Object Extension -in '.zip', '.apk' |
         Sort-Object Name |
         Format-Table Name, Length -AutoSize
 
@@ -257,13 +267,14 @@ try {
             throw "GitHub пока не находит черновик релиза $Version. Повтори команду через несколько секунд."
         }
         $arguments = @('release', 'upload', $Version, '--repo', $repositorySlug) + $assets.ToArray() + @('--clobber')
-        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Загрузка ZIP-архивов в GitHub Release $Version"
+        Invoke-Checked -File 'gh' -Arguments $arguments -Description "Загрузка файлов в GitHub Release $Version"
         if ($draftState -eq 'true') {
             Invoke-Checked -File 'gh' -Arguments @('release', 'edit', $Version, '--repo', $repositorySlug, '--draft=false') -Description "Публикация GitHub Release $Version"
         }
     }
 }
 finally {
+    foreach ($job in $zipJobs) { Remove-Job -Job $job -Force }
     if (Test-Path -LiteralPath $workDirectory) {
         $resolvedWork = (Resolve-Path -LiteralPath $workDirectory).Path
         $resolvedRoot = (Resolve-Path -LiteralPath (Join-Path $artifactRoot 'release-work')).Path

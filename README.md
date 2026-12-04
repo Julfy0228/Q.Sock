@@ -70,9 +70,17 @@ dotnet run --project Q.Sock.Client
 | Клиент Windows | `./build/Publish-Client.ps1` | `artifacts/products/client` |
 | Клиент Android | `dotnet build Q.Sock.Android -c Debug` | Подписанный отладочный APK в `Q.Sock.Android/bin/Debug/net10.0-android` |
 | Комплект Moodle для Windows | `./build/Package-Moodle.ps1 -Runtime win-x64` | `artifacts/products/moodle` |
-| ZIP-пакеты всех платформ и GitHub Release | `./build/Publish-Release.ps1 -Version v0.1.0 -Upload` | `artifacts/releases/v0.1.0` |
+| Пакеты всех платформ и GitHub Release | `./build/Publish-Release.ps1 -Version v0.2.0 -Upload` | `artifacts/releases/v0.2.0` |
 
-Скрипт релиза собирает браузерные файлы, серверы Linux x64/ARM64 и Windows x64, клиент Windows, тестовые APK Android ARM64/x64/x86 и комплекты Moodle для Linux x64/ARM64 и Windows x64. Для браузера нужен workload `wasm-tools`, для Android — `android`, Android SDK API 36 и JDK 21. Android APK собираются в Debug и подписываются ключом разработчика; для магазинов приложений настройте собственную подпись. Перед `-Upload` отправьте текущую ветку в GitHub и войдите в `gh auth login`. Скрипт проверяет чистую рабочую копию и создаёт GitHub Release с архивами из локальной папки. Для standalone-сервера есть [инструкция установки на Debian 13](Deployment/Debian-13.md).
+Скрипт релиза собирает 11 ZIP-пакетов для браузера, серверов, Windows-клиента и Moodle, а также три отдельных подписанных APK Android. Упаковка готовых сборок идёт в фоне. Для локальной сборки нужны workloads `wasm-tools` и `android`, Android SDK API 36, Build Tools 36.0.0 и JDK. Перед `-Upload` отправьте текущую ветку в GitHub и войдите через `gh auth login`. Для standalone-сервера есть [инструкция установки на Debian 13](Deployment/Debian-13.md).
+
+### Релиз через GitHub Actions
+
+Отправьте в GitHub тег `vMAJOR.MINOR.PATCH`, например `v0.2.0`. GitHub Actions собирает ZIP-пакеты и три архитектуры Android параллельно, затем прикрепляет файлы к черновику релиза. После проверки опубликуйте черновик в GitHub Releases.
+
+Подпись использует PKCS#12 с псевдонимом `qsock` и общим паролем хранилища и ключа. В GitHub Actions используются секреты `QSOCK_ANDROID_KEYSTORE_BASE64` и `QSOCK_ANDROID_PASSWORD`, а переменная `QSOCK_ANDROID_CERT_SHA256` содержит SHA-256 DER-сертификата в HEX без разделителей. `apksigner` проверяет APK и сравнивает его отпечаток с этой переменной. Для локальной сборки задайте `QSOCK_ANDROID_KEYSTORE` с путём к PKCS#12, `QSOCK_ANDROID_PASSWORD` и `QSOCK_ANDROID_CERT_SHA256` в окружении.
+
+Храните резервную копию хранилища и пароль в доступных вам защищённых местах. Обновления APK с тем же идентификатором приложения должны использовать тот же ключ. Установку поверх старого Debug APK Android отклонит из-за другого сертификата. Перед удалением старого APK учтите, что Android удалит и локальные данные приложения.
 
 Android-клиент требует Android 7.0 (API 24) или новее. Сборка без указания архитектуры включает ARM64 и x64. Для установки на конкретное устройство выберите нужную архитектуру.
 

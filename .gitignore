@@ -384,3 +384,6 @@ FodyWeavers.xsd
 /.env
 /Q.Sock.Android/google-services.json
 /.firebase-service-account.json
+*.p12
+*.jks
+*.keystore

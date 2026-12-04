@@ -21,6 +21,9 @@ public sealed partial class BrowserMessageNotifications : IMessageNotifications,
     [JSImport("showMessageNotification", "qsock")]
     private static partial void ShowNotification(string title, string body, string chatId, string callId);
 
+    [JSImport("showIncomingMessage", "qsock")]
+    private static partial void ShowIncomingMessage(string title, string body, string chatId);
+
     [JSImport("dismissCallNotification", "qsock")]
     private static partial void DismissNotification(string callId);
 
@@ -62,5 +65,7 @@ public sealed partial class BrowserMessageNotifications : IMessageNotifications,
     public Task<bool> Enable() => RequestPermission();
     public void Show(string title, string body, Guid chatId, Guid sessionId, Guid? callId = null) =>
         ShowNotification(title, body, chatId.ToString("D"), callId?.ToString("D") ?? "");
+    public void ShowMessage(string title, string body, Guid chatId, Guid sessionId, Guid messageId) =>
+        ShowIncomingMessage(title, body, chatId.ToString("D"));
     public void DismissCall(Guid callId) => DismissNotification(callId.ToString("D"));
 }

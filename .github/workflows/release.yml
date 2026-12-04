@@ -1,0 +1,114 @@
+name: Q.Sock Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.4xx'
+      - run: dotnet workload restore Q.Sock.Browser/Q.Sock.Browser.csproj
+      - name: Build browser, servers, desktop and Moodle packages
+        shell: pwsh
+        run: ./build/Publish-Release.ps1 -Version $env:GITHUB_REF_NAME -SkipAndroid -InProcessWasmTasks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zips
+          path: artifacts/releases/${{ github.ref_name }}/*.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [android-arm64, android-x64, android-x86]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.4xx'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android workload and SDK
+        shell: bash
+        run: |
+          dotnet workload restore Q.Sock.Android/Q.Sock.Android.csproj
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Build and verify signed APK
+        shell: pwsh
+        env:
+          KEYSTORE_BASE64: ${{ secrets.QSOCK_ANDROID_KEYSTORE_BASE64 }}
+          QSOCK_ANDROID_PASSWORD: ${{ secrets.QSOCK_ANDROID_PASSWORD }}
+          QSOCK_ANDROID_CERT_SHA256: ${{ vars.QSOCK_ANDROID_CERT_SHA256 }}
+          ANDROID_RID: ${{ matrix.rid }}
+        run: |
+          if (!$env:KEYSTORE_BASE64) { throw 'Set QSOCK_ANDROID_KEYSTORE_BASE64 in Actions secrets.' }
+          $env:QSOCK_ANDROID_KEYSTORE = Join-Path $env:RUNNER_TEMP 'qsock-release.p12'
+          try {
+              [IO.File]::WriteAllBytes($env:QSOCK_ANDROID_KEYSTORE, [Convert]::FromBase64String($env:KEYSTORE_BASE64))
+              chmod 600 $env:QSOCK_ANDROID_KEYSTORE
+              if ($LASTEXITCODE) { throw 'Could not restrict keystore permissions.' }
+              Remove-Item Env:KEYSTORE_BASE64
+              ./build/Publish-Android.ps1 -Version $env:GITHUB_REF_NAME -Runtime $env:ANDROID_RID -OutputDirectory (Join-Path $env:RUNNER_TEMP 'android-release')
+          }
+          finally {
+              Remove-Item -LiteralPath $env:QSOCK_ANDROID_KEYSTORE -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: ${{ runner.temp }}/android-release/*.apk
+          compression-level: 0
+          if-no-files-found: error
+
+  draft:
+    needs: [packages, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: Prepare GitHub Release draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem release -File)
+          if ($files.Count -ne 14 -or @($files | Where-Object Extension -eq '.apk').Count -ne 3) {
+              throw 'Expected 11 ZIP packages and 3 signed APKs.'
+          }
+          $paths = $files.FullName
+          $PSNativeCommandUseErrorActionPreference = $false
+          $draft = gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --json isDraft --jq .isDraft 2>$null
+          if ($LASTEXITCODE -eq 0) {
+              if ($draft -ne 'true') { throw 'This tag already has a published release.' }
+              gh release upload $env:GITHUB_REF_NAME @paths --repo $env:GITHUB_REPOSITORY --clobber
+          }
+          else {
+              gh release create $env:GITHUB_REF_NAME @paths --repo $env:GITHUB_REPOSITORY --verify-tag --draft --generate-notes
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -1,5 +1,7 @@
 let openChat;
 const calls = new Map();
+let messageSound;
+let startingSound;
 
 export function dismissCallNotification(callId) {
   calls.get(callId)?.close();
@@ -20,10 +22,37 @@ export async function requestMessageNotifications() {
   return Notification.permission === 'granted';
 }
 
-export function showMessageNotification(title, body, chatId, callId = '') {
+export async function playMessageSound() {
+  if (typeof Audio !== 'function' || globalThis.Notification?.permission !== 'granted') return false;
+  if (startingSound) return startingSound;
+  messageSound ??= new Audio(new URL('./media/message.wav', document.baseURI).href);
+  if (!messageSound.paused) return true;
+
+  startingSound = new Promise(resolve => {
+    const timeout = setTimeout(() => {
+      messageSound.pause();
+      resolve(false);
+    }, 250);
+    const finish = played => {
+      clearTimeout(timeout);
+      resolve(played);
+    };
+    messageSound.play().then(() => finish(true), () => finish(false));
+  }).finally(() => { startingSound = undefined; });
+  return startingSound;
+}
+
+export async function showIncomingMessage(title, body, chatId) {
+  if (!('Notification' in globalThis) || Notification.permission !== 'granted') return;
+  const wasActive = notificationPageActive();
+  const silent = await playMessageSound().catch(() => false);
+  if (!wasActive) showMessageNotification(title, body, chatId, '', silent);
+}
+
+export function showMessageNotification(title, body, chatId, callId = '', silent = false) {
   if (notificationPageActive() || !('Notification' in globalThis) || Notification.permission !== 'granted') return;
   try {
-    const notification = new Notification(title, { body, icon: './favicon.svg' });
+    const notification = new Notification(title, { body, icon: './favicon.svg', ...(silent ? { silent: true } : {}) });
     if (callId) {
       dismissCallNotification(callId);
       calls.set(callId, notification);

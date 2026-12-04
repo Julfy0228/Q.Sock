@@ -2,6 +2,7 @@ using Android;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Media;
 using Q.Sock.UI;
 
 namespace Q.Sock.Android;
@@ -13,6 +14,7 @@ internal sealed partial class AndroidMessageNotifications : IMessageNotification
 
     internal const string CallExtra = "org.qsock.notification.call";
     private const string Messages = "messages";
+    private const string MessageSoundChannel = "messages-sound-v1";
     private const string Calls = "calls";
     private static int notificationId = (int)(Environment.TickCount64 & int.MaxValue);
     private static readonly object RecentGate = new();
@@ -59,17 +61,36 @@ internal sealed partial class AndroidMessageNotifications : IMessageNotification
                 tag = key;
         }
 
+        using var sound = kind == "message"
+            ? global::Android.Net.Uri.Parse($"android.resource://{context.PackageName}/raw/qsock_message")
+            : null;
         Notification.Builder builder;
         if (OperatingSystem.IsAndroidVersionAtLeast(26))
         {
             var channelId = kind is "ring" or "missed" ? Calls : Messages;
-            using var channel = new NotificationChannel(channelId, channelId == Calls ? "Звонки" : "Сообщения",
-                channelId == Calls ? NotificationImportance.High : NotificationImportance.Default);
-            manager.CreateNotificationChannel(channel);
+            if (sound is not null && UseCustomMessageChannel(manager))
+                channelId = MessageSoundChannel;
+            if (manager.GetNotificationChannel(channelId) is not { } existing)
+            {
+                using var channel = new NotificationChannel(channelId, channelId == Calls ? "Звонки" : "Сообщения",
+                    channelId == Calls ? NotificationImportance.High : NotificationImportance.Default);
+                if (channelId == MessageSoundChannel)
+                {
+                    using var audio = new AudioAttributes.Builder().SetUsage(AudioUsageKind.Notification)!.Build();
+                    channel.SetSound(sound, audio);
+                }
+                manager.CreateNotificationChannel(channel);
+            }
+            else
+                existing.Dispose();
             builder = new Notification.Builder(context, channelId);
         }
         else
+        {
             builder = new Notification.Builder(context);
+            if (sound is not null)
+                builder.SetSound(sound);
+        }
         var intent = new Intent(context, typeof(MainActivity));
         intent.AddFlags(ActivityFlags.ClearTop | ActivityFlags.SingleTop);
         intent.PutExtra(ChatExtra, chatId.ToString("D"));
@@ -93,6 +114,25 @@ internal sealed partial class AndroidMessageNotifications : IMessageNotification
             manager.Notify(tag, 0, notification);
         else
             manager.Notify(number, notification);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("android26.0")]
+    private static bool UseCustomMessageChannel(NotificationManager manager)
+    {
+        using var current = manager.GetNotificationChannel(MessageSoundChannel);
+        if (current is not null)
+            return true;
+
+        using var previous = manager.GetNotificationChannel(Messages);
+        if (previous is null)
+            return true;
+
+        using var previousSound = previous.Sound;
+        using var defaultSound = RingtoneManager.GetDefaultUri(RingtoneType.Notification);
+        return previous.Importance == NotificationImportance.Default &&
+            (!OperatingSystem.IsAndroidVersionAtLeast(29) || !previous.HasUserSetImportance) &&
+            (!OperatingSystem.IsAndroidVersionAtLeast(30) || !previous.HasUserSetSound) &&
+            previousSound is not null && previousSound.Equals(defaultSound);
     }
 
     public void DismissCall(Guid callId)

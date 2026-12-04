@@ -8,9 +8,23 @@ const notifications = await import('data:text/javascript;base64,' + script.toStr
 test('requests permission explicitly and opens the chat from a background notification', async () => {
     let count = 0;
     let shown;
+    let played = 0;
+    let playbackAllowed = true;
     let focused = false;
     let opened;
-    globalThis.document = { visibilityState: 'visible', hasFocus: () => true };
+    globalThis.document = {
+        visibilityState: 'visible', hasFocus: () => true, baseURI: 'https://test.example/avalonia/index.html',
+    };
+    globalThis.Audio = class {
+        paused = true;
+        constructor(url) {
+            assert.equal(url, 'https://test.example/avalonia/media/message.wav');
+        }
+        async play() {
+            if (!playbackAllowed) throw new Error('Autoplay blocked');
+            played++;
+        }
+    };
     globalThis.window = { focus() { focused = true; } };
     globalThis.isSecureContext = false;
     globalThis.Notification = class {
@@ -23,6 +37,7 @@ test('requests permission explicitly and opens the chat from a background notifi
             shown = this;
             this.title = title;
             this.body = options.body;
+            this.silent = options.silent;
         }
         close() { this.closed = true; }
     };
@@ -50,4 +65,13 @@ test('requests permission explicitly and opens the chat from a background notifi
     notifications.showMessageNotification('Звонок', 'Входящий', 'chat-id', 'next-call');
     shown.onclick();
     assert.equal(opened, 'call:next-call');
+    assert.equal(played, 0);
+    await notifications.showIncomingMessage('Чат', 'Новое сообщение', 'chat-id');
+    assert.equal(played, 1);
+    assert.equal(shown.silent, true);
+    playbackAllowed = false;
+    await notifications.showIncomingMessage('Чат', 'Ещё сообщение', 'chat-id');
+    assert.equal(played, 1);
+    assert.equal(shown.silent, undefined);
+    assert.equal(shown.body, 'Ещё сообщение');
 });

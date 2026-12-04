@@ -28,6 +28,7 @@
     </ItemGroup>
     <ItemGroup>
         <AndroidJavaSource Update="Rtc/NativeRtc.java" Bind="true" />
+        <AndroidResource Include="../Q.Sock.Browser/wwwroot/media/message.wav" Link="Resources/raw/qsock_message.wav" />
         <AndroidMavenLibrary Include="io.github.webrtc-sdk:android" Version="144.7559.15"
                              Bind="false" VerifyDependencies="false" />
         <PackageReference Include="Avalonia.Android" Version="12.1.3" />
@@ -35,13 +36,13 @@
         <ProjectReference Include="../Q.Sock.UI/Q.Sock.UI.csproj" />
     </ItemGroup>
     <ItemGroup>
-        <TrimmerRootAssembly Include="Q.Sock.Core" />
-        <TrimmerRootAssembly Include="Q.Sock.Shared" />
-        <TrimmerRootAssembly Include="Q.Sock.UI" />
-        <TrimmerRootAssembly Include="Q.Sock.PluginContracts" />
-        <TrimmerRootAssembly Include="Avalonia.Controls" />
-        <TrimmerRootAssembly Include="Avalonia.Base" />
-        <TrimmerRootAssembly Include="Q.Sock.Android" />
+        <TrimmerRootAssembly Include="Q.Sock.Core" RootMode="All" />
+        <TrimmerRootAssembly Include="Q.Sock.Shared" RootMode="All" />
+        <TrimmerRootAssembly Include="Q.Sock.UI" RootMode="All" />
+        <TrimmerRootAssembly Include="Q.Sock.PluginContracts" RootMode="All" />
+        <TrimmerRootAssembly Include="Avalonia.Controls" RootMode="All" />
+        <TrimmerRootAssembly Include="Avalonia.Base" RootMode="All" />
+        <TrimmerRootAssembly Include="Q.Sock.Android" RootMode="All" />
     </ItemGroup>
     <!-- Compile Java binding inputs when the editor asks only for the C# compilation model. -->
     <Target Name="PrepareJavaBindingsForEditor" BeforeTargets="_CollectLibrariesToBind"

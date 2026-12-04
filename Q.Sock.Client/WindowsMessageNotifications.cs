@@ -9,6 +9,9 @@ internal sealed class WindowsMessageNotifications : IMessageNotifications, IDisp
     private const uint CallbackMessage = 0x8001; // WM_APP + 1
     private const uint BalloonUserClick = 0x405;
     private const uint LeftButtonUp = 0x202;
+    private const uint NoBalloonSound = 0x10;
+    private const uint WaveFileAsync = 0x00020000 | 0x0001 | 0x0002 | 0x0010; // FILENAME, ASYNC, NODEFAULT, NOSTOP
+    private const int AcceptsNotifications = 5;
     private readonly Window window;
     private (Guid ChatId, Guid SessionId, Guid? CallId)? lastNotification;
     public Func<Guid, Guid, Guid?, Task>? OpenChat { get; set; }
@@ -86,15 +89,25 @@ internal sealed class WindowsMessageNotifications : IMessageNotifications, IDisp
     public Task<bool> Enable() => Task.FromResult(OperatingSystem.IsWindows());
 
     public void Show(string title, string body, Guid chatId, Guid sessionId, Guid? callId = null)
+        => Display(title, body, chatId, sessionId, callId, message: false);
+
+    public void ShowMessage(string title, string body, Guid chatId, Guid sessionId, Guid messageId)
+        => Display(title, body, chatId, sessionId, null, message: true);
+
+    private void Display(string title, string body, Guid chatId, Guid sessionId, Guid? callId, bool message)
     {
         if (!Register())
             return;
         data.Title = Limit(title, 63);
         data.Body = Limit(body, 255);
         data.Flags = 0x10;
-        data.InfoFlags = 1;
-        if (Send(1, ref data))
-            lastNotification = (chatId, sessionId, callId);
+        data.InfoFlags = message ? 1 | NoBalloonSound : 1;
+        if (!Send(1, ref data))
+            return;
+
+        lastNotification = (chatId, sessionId, callId);
+        if (message && SHQueryUserNotificationState(out var state) == 0 && state == AcceptsNotifications)
+            PlaySound(Path.Combine(AppContext.BaseDirectory, "media", "message.wav"), 0, WaveFileAsync);
     }
 
     public void DismissCall(Guid callId)
@@ -154,6 +167,13 @@ internal sealed class WindowsMessageNotifications : IMessageNotifications, IDisp
         public Guid Guid;
         public nint BalloonIcon;
     }
+
+    [DllImport("shell32.dll", ExactSpelling = true)]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    [DllImport("winmm.dll", EntryPoint = "PlaySoundW", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PlaySound(string fileName, nint module, uint flags);
 
     [DllImport("shell32.dll", EntryPoint = "Shell_NotifyIconW")]
     [return: MarshalAs(UnmanagedType.Bool)]

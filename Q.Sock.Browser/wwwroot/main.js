@@ -4,7 +4,7 @@ import { media, configureMedia } from './bridge.js';
 import { scanQr } from './qr.js';
 import { pluginCache, verifyPluginSignature } from './plugin-cache.js';
 import { configureClipboard, readClipboardText } from './clipboard.js';
-import { configureNotifications, notificationPageActive, requestMessageNotifications, showMessageNotification, dismissCallNotification } from './notifications.js';
+import { configureNotifications, notificationPageActive, requestMessageNotifications, showMessageNotification, showIncomingMessage, dismissCallNotification } from './notifications.js';
 import { browserDeviceId, receiveLaunch } from './launch.js';
 import { browserAccounts } from './accounts.js';
 import { configureMobileInput, mobileInputEnabled, updateMobileInput, positionMobileInput, closeMobileInput } from './mobile-input.js';
@@ -69,6 +69,7 @@ setModuleImports('qsock', {
   notificationPageActive,
   requestMessageNotifications,
   showMessageNotification,
+  showIncomingMessage,
   dismissCallNotification,
   browserPushSubscription,
   setBrowserPushUser,

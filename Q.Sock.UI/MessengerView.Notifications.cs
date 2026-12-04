@@ -217,7 +217,8 @@ public sealed partial class MessengerView
 
     private void ShowMessageNotification(Guid chatId, JsonElement change)
     {
-        if (notifications is null || browserPushActive || !notificationsEnabled || profile is null ||
+        if (notifications is null || !notificationsEnabled || profile is null ||
+            (browserPushActive && !notifications.IsActive) ||
             (notifications.IsActive && (showConversation && selectedChat?.Id == chatId || callOverlay?.IsVisible == true && callDiscussionChat == chatId)) ||
             !change.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Object ||
             !value.TryGetProperty("senderId", out var author) || !author.TryGetGuid(out var senderId) || senderId == profile.Id ||

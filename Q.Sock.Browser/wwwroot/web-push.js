@@ -1,3 +1,5 @@
+import { playMessageSound } from './notifications.js';
+
 let userId = '';
 
 export function setBrowserPushUser(id) {
@@ -33,6 +35,12 @@ export function observePushNavigation(open) {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', event => {
       if (event.data?.type === 'qsock-push-user') event.ports[0]?.postMessage(userId);
+      if (event.data?.type === 'qsock-push-sound' && event.ports[0]) {
+        const port = event.ports[0];
+        const sameUser = userId && event.data.userId === userId;
+        void (sameUser ? playMessageSound() : Promise.resolve(false))
+          .then(played => port.postMessage(played), () => port.postMessage(false));
+      }
       if (event.data?.type === 'qsock-push-navigation')
         open(event.data.chatId, event.data.userId);
     });

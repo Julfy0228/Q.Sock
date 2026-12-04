@@ -1,6 +1,6 @@
 const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-function readUser(window) {
+function requestFromWindow(window, message, timeoutMs = 300) {
   return new Promise(resolve => {
     const channel = new MessageChannel();
     const finish = userId => {
@@ -8,10 +8,18 @@ function readUser(window) {
       channel.port1.close();
       resolve(userId);
     };
-    const timeout = setTimeout(() => finish(null), 300);
+    const timeout = setTimeout(() => finish(null), timeoutMs);
     channel.port1.onmessage = event => finish(event.data);
-    window.postMessage({ type: 'qsock-push-user' }, [channel.port2]);
+    try {
+      window.postMessage(message, [channel.port2]);
+    } catch {
+      finish(null);
+    }
   });
+}
+
+function readUser(window) {
+  return requestFromWindow(window, { type: 'qsock-push-user' });
 }
 
 self.addEventListener('push', event => {
@@ -25,12 +33,18 @@ self.addEventListener('push', event => {
     if (!payload || !guid.test(payload.chatId) || !guid.test(payload.userId) ||
         !guid.test(payload.messageId)) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const focused = windows.filter(client => client.focused && client.url.startsWith(self.registration.scope));
-    if ((await Promise.all(focused.map(readUser))).includes(payload.userId)) return;
+    const candidates = windows.filter(client => client.url.startsWith(self.registration.scope));
+    const users = await Promise.all(candidates.map(readUser));
+    if (candidates.some((client, index) => client.focused && users[index] === payload.userId)) return;
+    const window = candidates[users.indexOf(payload.userId)];
+    const silent = window && await requestFromWindow(window, {
+      type: 'qsock-push-sound', userId: payload.userId,
+    }, 500) === true;
 
     await self.registration.showNotification('Q.Sock', {
       body: 'Новое сообщение',
       tag: payload.messageId,
+      ...(silent ? { silent: true } : {}),
       icon: new URL('favicon.svg', self.registration.scope).href,
       data: { chatId: payload.chatId, userId: payload.userId },
     });
