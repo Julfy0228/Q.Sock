@@ -162,7 +162,7 @@ public sealed partial class MessengerView
         await accountRepository.SaveAsync(accounts);
     }
 
-    private Border UserAvatar(string name, Guid id, Guid? version, double size = 42, bool interactive = true, bool showPresence = true)
+    private Border UserAvatar(string name, Guid id, Guid? version, double size = 42, bool interactive = true, bool showPresence = true, Func<Task>? openProfile = null)
     {
         var holder = Avatar(name, id, AvatarKind.User, size);
         if (version is { } current && client is { } source)
@@ -171,7 +171,7 @@ public sealed partial class MessengerView
             holder.Tapped += async (_, e) =>
             {
                 e.Handled = true;
-                await Run(() => OpenPersonCard(name, id, version));
+                await Run(openProfile ?? (() => OpenPersonCard(name, id, version)));
             };
         if (!showPresence || id == Guid.Empty || size < 20) return holder;
 
@@ -192,9 +192,9 @@ public sealed partial class MessengerView
         return avatar;
     }
 
-    private async Task OpenPersonCard(string name, Guid id, Guid? version)
+    private async Task OpenPersonCard(string name, Guid id, Guid? version, MemberInfo? known = null)
     {
-        var known = conversationMembers.FirstOrDefault(member => member.UserId == id);
+        known ??= conversationMembers.FirstOrDefault(member => member.UserId == id);
         var identity = Column(UserAvatar(name, id, version, 72, interactive: false), Text(name, 19, strong: true));
         if (known is { UserName.Length: > 0 })
             identity.Children.Add(Text("@" + known.UserName, 13, "muted"));

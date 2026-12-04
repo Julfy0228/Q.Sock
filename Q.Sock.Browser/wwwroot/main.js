@@ -6,9 +6,33 @@ import { pluginCache, verifyPluginSignature } from './plugin-cache.js';
 import { configureClipboard, readClipboardText } from './clipboard.js';
 import { configureNotifications, notificationPageActive, requestMessageNotifications, showMessageNotification, dismissCallNotification } from './notifications.js';
 import { browserDeviceId, receiveLaunch } from './launch.js';
+import { browserAccounts } from './accounts.js';
 import { configureMobileInput, mobileInputEnabled, updateMobileInput, positionMobileInput, closeMobileInput } from './mobile-input.js';
 
 const loading = document.querySelector('#out > .loading');
+const temporaryPreferences = new Map();
+function readPreference(key) {
+  if (temporaryPreferences.has(key)) return temporaryPreferences.get(key);
+  try { return localStorage.getItem('qsock.preference.' + key) || ''; }
+  catch { return ''; }
+}
+function writePreference(key, value) {
+  try {
+    localStorage.setItem('qsock.preference.' + key, value);
+    temporaryPreferences.delete(key);
+  } catch {
+    temporaryPreferences.set(key, value);
+  }
+}
+const isEmbeddedCall = () => new URLSearchParams(location.search).get('embeddedCall') === '1' && !!window.chrome?.webview;
+const accounts = browserAccounts({
+  local: () => localStorage,
+  session: () => sessionStorage,
+  origin: location.origin + '/',
+  transient: isEmbeddedCall(),
+  fetch: (url, options) => fetch(url, options),
+  locks: navigator.locks,
+});
 
 function showStartupError(error) {
   console.error('Q.Sock browser startup failed', error);
@@ -49,17 +73,18 @@ setModuleImports('qsock', {
   browserPushSubscription,
   setBrowserPushUser,
   verifyPluginSignature,
-  readPreference: (key) => localStorage.getItem('qsock.preference.' + key) || '',
-  writePreference: (key, value) => localStorage.setItem('qsock.preference.' + key, value),
+  readPreference,
+  writePreference,
   origin: () => location.origin + '/',
-  isEmbeddedCall: () => new URLSearchParams(location.search).get('embeddedCall') === '1' && !!window.chrome?.webview,
+  isEmbeddedCall,
   receiveLaunch,
   closeHostedCall: () => {
     if (window.qsockAndroidCallHostCanClose) window.prompt('qsock-call-ended');
     window.chrome?.webview?.postMessage('qsock-call-ended');
   },
-  readAccounts: () => sessionStorage.getItem('qsock.avalonia.accounts') || '[]',
-  writeAccounts: (value) => sessionStorage.setItem('qsock.avalonia.accounts', value),
+  readAccounts: accounts.read,
+  writeAccounts: accounts.write,
+  refreshAccount: accounts.refresh,
   deviceId: browserDeviceId,
 });
 

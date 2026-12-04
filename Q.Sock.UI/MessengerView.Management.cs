@@ -265,6 +265,7 @@ public sealed partial class MessengerView
         prefix.Margin = new Thickness(10, 0, 0, 0);
         prefix.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         input.InnerLeftContent = prefix;
+        input.TextChanged += (_, _) => prefix.IsVisible = input.Text?.TrimStart().StartsWith('@') != true;
         Avalonia.Automation.AutomationProperties.SetName(input, "Логин пользователя");
         return input;
     }

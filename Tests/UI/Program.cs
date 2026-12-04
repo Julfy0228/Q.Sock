@@ -32,6 +32,7 @@ internal static class Program
 
         XamlViewChecks.Run();
         DocumentationUiChecks.Run();
+        ConversationChecks.Run();
         CheckCallTiles();
 
         Check(MaterialIcon.Names.Count == 10750, "Каталог MUI обрезан.");
@@ -287,6 +288,24 @@ internal static class Program
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
+            if (name == "lesson-narrow")
+            {
+                var pickers = view.GetVisualDescendants().OfType<CalendarDatePicker>().ToArray();
+                var lessonDay = pickers.Single(picker =>
+                    (Avalonia.Automation.AutomationProperties.GetLabeledBy(picker) as TextBlock)?.Text == "Дата");
+                var numerator = pickers.Single(picker =>
+                    (Avalonia.Automation.AutomationProperties.GetLabeledBy(picker) as TextBlock)?.Text == "Дата в первой неделе числителя");
+                var september = Enumerable.Range(DateTime.Today.Year + 1, 10)
+                    .Select(year => new DateTime(year, 9, 1))
+                    .First(day => day.DayOfWeek == DayOfWeek.Sunday);
+                lessonDay.SelectedDate = september.AddDays(2);
+                Check(numerator.SelectedDate == september.AddDays(1),
+                    $"Для {lessonDay.SelectedDate:dd.MM.yyyy} ожидалась опорная дата {september.AddDays(1):dd.MM.yyyy}, выбрано {numerator.SelectedDate:dd.MM.yyyy}.");
+                numerator.SelectedDate = september.AddDays(8);
+                lessonDay.SelectedDate = september.AddDays(9);
+                Check(numerator.SelectedDate == september.AddDays(8),
+                    "При выборе другой даты занятия ручная настройка числителя должна сохраниться.");
+            }
             foreach (var input in view.GetVisualDescendants().OfType<TextBox>())
             {
                 var position = input.TranslatePoint(default, window);

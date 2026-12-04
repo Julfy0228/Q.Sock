@@ -539,6 +539,9 @@ public sealed partial class MessengerView
             IconButton("Devices", "Устройства и сессии", () => Run(ShowDeviceSessions))
         );
         actions.Children.Add(
+            IconButton("AdminPanelSettingsOutlined", "Двухфакторная аутентификация", ShowTwoFactorPreview)
+        );
+        actions.Children.Add(
             IconButton("PaletteOutlined", "Оформление", () => Run(ShowThemeEditor))
         );
         actions.Children.Add(

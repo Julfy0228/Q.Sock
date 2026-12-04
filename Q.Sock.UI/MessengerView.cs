@@ -316,31 +316,7 @@ public sealed partial class MessengerView : UserControl
 
     private async Task Authenticate(string server, string username, string password, bool register)
     {
-        if (register)
-        {
-            username = username.Trim();
-            if (username.Length == 0)
-            {
-                await ShowDialog("Проверьте логин", Column(Text("Введите логин.")));
-                return;
-            }
-            if (username.Length > 256)
-            {
-                await ShowDialog("Проверьте логин", Column(Text("Логин слишком длинный. Максимум — 256 символов.")));
-                return;
-            }
-            if (username.Any(character =>
-                !char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-')))
-            {
-                await ShowDialog("Проверьте логин", Column(Text("В логине можно использовать латинские буквы, цифры, точку, дефис и подчёркивание.")));
-                return;
-            }
-            if (password.Length < 4)
-            {
-                await ShowDialog("Проверьте пароль", Column(Text("Пароль должен содержать не менее 4 символов.")));
-                return;
-            }
-        }
+        username = username.Trim();
 
         await using var transport = new MessengerClient(server);
         var device = await accountRepository.GetOrCreateDeviceIdAsync();
@@ -384,7 +360,7 @@ public sealed partial class MessengerView : UserControl
         await UnloadClientPlugins();
         if (client is not null)
             await client.DisposeAsync();
-        client = new(saved.ServerUrl);
+        client = new(saved.ServerUrl, sessionRefresh: accountRepository as IAccountSessionRefresh);
         androidPushRegistered = false;
         (notifications as IAndroidPushNotifications)?.SetActiveSession(null);
         browserPushActive = false;
@@ -666,6 +642,11 @@ public sealed partial class MessengerView : UserControl
             navigationOffset = workspaceView.NavigationScroller.Offset;
         selectedMessages.Clear();
         selectionAnchor = null;
+        if (selectedChat?.Id != chat.Id)
+        {
+            messageList.Children.Clear();
+            messageScroll.Offset = default;
+        }
         selectedChat = chat;
         if (chat.Type == "channel" && chat.GuildId is { } spaceId)
             lastSpaceChannels[spaceId] = chat.Id;
@@ -700,11 +681,14 @@ public sealed partial class MessengerView : UserControl
         var offset = search.Length == 0 ? historyOffset : 0;
         var messages = new List<ChatMessage>();
         var hasOlder = false;
-        for (var page = 0; page < historyPages; page++)
+        var pages = historyPages;
+        for (var page = 0; page < pages; page++)
         {
             var batch = await source.Get<ChatMessage[]>(
                 $"api/chats/{currentChat}/messages?offset={offset + page * 100}&search={query}"
             );
+            if (client != source || selectedChat?.Id != currentChat || request != historyRequest)
+                return;
             messages.AddRange(batch);
             hasOlder = batch.Length == 100;
             if (!hasOlder)
@@ -895,17 +879,17 @@ public sealed partial class MessengerView : UserControl
         await stream.WriteAsync(bytes);
     }
 
-    private async Task PreviewCode(FileInfoDto file)
+    private async Task PreviewCode(FileInfoDto file, string language)
     {
-        if (file.Size > 1024 * 1024)
-            throw new InvalidOperationException("Предпросмотр кода: до 1 МБ.");
-        var bytes = await client!.Download($"api/files/{file.Id}");
-        await ShowDialog(
-            file.Name,
-            new MarkdownView(
-                $"```{Path.GetExtension(file.Name).TrimStart('.')}\n{System.Text.Encoding.UTF8.GetString(bytes)}\n```"
-            )
-        );
+        if (client is not { } source)
+            return;
+        var bytes = await source.DownloadLimited($"api/files/{file.Id}", 1024 * 1024);
+        if (client != source)
+            return;
+
+        var code = System.Text.Encoding.UTF8.GetString(bytes);
+        var block = MarkdownView.CodeBlock(code, language);
+        await ShowDialog(file.Name, block);
     }
 
     private Task EditMessage(ChatMessage message)

@@ -9,6 +9,12 @@ public interface IAccountRepository
     Task<string> GetOrCreateDeviceIdAsync();
 }
 
+public interface IAccountSessionRefresh
+{
+    Task<Q.Sock.Shared.Models.Auth.AuthResponse> RefreshSessionAsync(
+        Q.Sock.Shared.Models.Auth.AuthResponse session, CancellationToken cancellationToken);
+}
+
 public sealed record SavedAccountPortrait(Guid UserId, Guid? Version, string Name, byte[]? Thumbnail);
 
 public sealed class SavedAccount

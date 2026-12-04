@@ -209,7 +209,7 @@
         <Setter Property="Opacity" Value="0" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
-    <Style Selector="Border.message-row:pointerover StackPanel.message-actions">
+    <Style Selector="Border.message-row:pointerover StackPanel.message-actions, Border.message-row:focus-within StackPanel.message-actions">
         <Setter Property="Opacity" Value="1" />
         <Setter Property="IsHitTestVisible" Value="True" />
     </Style>

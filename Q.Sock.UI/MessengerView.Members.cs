@@ -29,14 +29,9 @@ public sealed partial class MessengerView
     {
         if (member.Roles.Length == 0)
             return;
-        var roles = member.Roles.OrderByDescending(role => role.Position).Select(role =>
-        {
-            return (Control)RoleLabelText(role.Name, role.Color);
-        }).ToArray();
-        AddMemberAction(actions, "Профиль в пространстве", () => ShowDialog(
-            "Профиль в пространстве",
-            Column(PersonIdentity(MemberName(member), member.UserId, member.AvatarVersion, "@" + member.UserName),
-                Column(roles)), 400), icon: "PersonOutlineOutlined");
+        AddMemberAction(actions, "Профиль в пространстве",
+            () => OpenPersonCard(MemberName(member), member.UserId, member.AvatarVersion, member),
+            icon: "PersonOutlineOutlined");
     }
 
     private static string MemberName(MemberInfo member) =>
@@ -47,10 +42,10 @@ public sealed partial class MessengerView
             ? new TextBlock { Text = name, FontSize = 14, Foreground = new SolidColorBrush(parsed), LineHeight = 19.6 }
             : Text(name, 14);
 
-    private Grid PersonIdentity(string name, Guid id, Guid? version = null, string? subtitle = null, string? color = null)
+    private Grid PersonIdentity(string name, Guid id, Guid? version = null, string? subtitle = null, string? color = null, Func<Task>? openProfile = null)
     {
         var identity = new Grid { ColumnDefinitions = new ColumnDefinitions("32,*"), ColumnSpacing = 8 };
-        var avatar = UserAvatar(name, id, version, 32);
+        var avatar = UserAvatar(name, id, version, 32, openProfile: openProfile);
         avatar.VerticalAlignment = VerticalAlignment.Center;
         identity.Children.Add(avatar);
         var label = RoleLabelText(name, color);
@@ -160,10 +155,11 @@ public sealed partial class MessengerView
     }
 
     private Control MemberRow(
-        string name, Guid id, string role, IReadOnlyList<string> groups, ContextMenu actions,
-        Func<string, Task>? changeRole = null, Guid? avatarVersion = null, string? color = null
+        MemberInfo member, IReadOnlyList<string> groups, ContextMenu actions,
+        Func<string, Task>? changeRole = null, string? color = null
     )
     {
+        var role = member.Role;
         if (changeRole is not null)
         {
             var roles = new MenuItem { Header = "Роль" };
@@ -185,7 +181,9 @@ public sealed partial class MessengerView
         var subtitle = RoleLabel(role);
         if (groups.Count > 0)
             subtitle += " · " + string.Join(", ", groups);
-        var identity = PersonIdentity(name, id, avatarVersion, subtitle, color);
+        var name = MemberName(member);
+        var identity = PersonIdentity(name, member.UserId, member.AvatarVersion, subtitle, color,
+            () => OpenPersonCard(name, member.UserId, member.AvatarVersion, member));
         var row = Surface(identity, "panel", new Thickness(8, 6), 9);
         if (actions.Items.Count > 0)
         {
@@ -245,8 +243,7 @@ public sealed partial class MessengerView
                     CanShare = member.CanShare,
                 });
         var primary = PrimarySpaceRole(member);
-        return MemberRow(MemberName(member), member.UserId, member.Role,
-            primary?.Section is null ? member.Groups : [], actions, setRole, member.AvatarVersion, primary?.Color);
+        return MemberRow(member, primary?.Section is null ? member.Groups : [], actions, setRole, primary?.Color);
     }
 
     private async Task UpdateChatMember(MessengerClient source, ChatInfo chat, Guid userId, MemberUpdate update)

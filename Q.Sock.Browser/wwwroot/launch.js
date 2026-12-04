@@ -1,14 +1,16 @@
 let pendingLaunch;
 let consumed = false;
+let temporaryDeviceId;
 
 export function browserDeviceId() {
-  let device = localStorage.getItem('qsock.device');
-  if (!device) {
-    device = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-      byte => byte.toString(16).padStart(2, '0')).join('');
-    localStorage.setItem('qsock.device', device);
-  }
-  return device;
+  try {
+    const stored = localStorage.getItem('qsock.device');
+    if (stored) return stored;
+  } catch {}
+  temporaryDeviceId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem('qsock.device', temporaryDeviceId); } catch {}
+  return temporaryDeviceId;
 }
 
 export function prepareLaunch() {

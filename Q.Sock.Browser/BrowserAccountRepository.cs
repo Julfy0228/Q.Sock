@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Text.Json;
 using Q.Sock.Core;
+using System.Net;
+using Q.Sock.Shared.Models.Auth;
 
 namespace Q.Sock.Browser;
 
@@ -18,6 +20,10 @@ internal static partial class BrowserStorage
     [JSImport("writeAccounts", "qsock")]
     public static partial void WriteAccounts(string value);
 
+    [JSImport("refreshAccount", "qsock")]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    public static partial Task<string> RefreshAccount(string sessionId, string refreshToken);
+
     [JSImport("deviceId", "qsock")]
     public static partial string DeviceId();
 
@@ -29,7 +35,7 @@ internal static partial class BrowserStorage
     public static partial void CloseHostedCall();
 }
 
-public sealed class BrowserAccountRepository : IAccountRepository
+public sealed class BrowserAccountRepository : IAccountRepository, IAccountSessionRefresh
 {
     public Task<List<SavedAccount>> LoadAsync()
     {
@@ -75,8 +81,23 @@ public sealed class BrowserAccountRepository : IAccountRepository
         return Task.CompletedTask;
     }
 
+    public async Task<AuthResponse> RefreshSessionAsync(AuthResponse session, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = JsonSerializer.Deserialize(
+            await BrowserStorage.RefreshAccount(session.SessionId.ToString(), session.RefreshToken).WaitAsync(cancellationToken),
+            BrowserJsonContext.Default.BrowserRefreshResult);
+        if (result is { Status: 200, Session: { } renewed })
+            return renewed;
+        if (result is { Status: > 0 })
+            throw new ApiResponseException("Не удалось обновить сеанс.", (HttpStatusCode)result.Status);
+        throw new HttpRequestException("Сервер сохранённого аккаунта недоступен.");
+    }
+
     public Task<string> GetOrCreateDeviceIdAsync() => Task.FromResult(BrowserStorage.DeviceId());
 }
+
+internal sealed record BrowserRefreshResult(int Status, AuthResponse? Session);
 
 internal sealed class BrowserAccount
 {

@@ -70,6 +70,7 @@ public sealed class LessonPlanningView : UserControl
     private readonly Button save;
     private bool loadingCourses;
     private bool saving;
+    private DateTime? suggestedNumerator;
 
     public LessonPlanningView(ClientPluginContext context)
     {
@@ -142,8 +143,15 @@ public sealed class LessonPlanningView : UserControl
         AutomationProperties.SetName(reminder, reminderLabel);
         var reminderText = Text(reminderLabel);
         reminderText.VerticalAlignment = VerticalAlignment.Center;
+        date.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == CalendarDatePicker.SelectedDateProperty)
+                SuggestNumeratorDate();
+        };
+        SuggestNumeratorDate();
         var repeatDetails = Column(
             Field("Дата в первой неделе числителя", firstNumerator),
+            Text("Сверьте предложенную дату с учебным календарём курса.", 12, "muted"),
             Field("Повторять до", repeatUntil)
         );
         repeatDetails.IsVisible = false;
@@ -160,6 +168,22 @@ public sealed class LessonPlanningView : UserControl
             Field("Почта для связи (необязательно)", email),
             SideBySide(reminderText, reminder, "*,Auto")
         );
+    }
+
+    private void SuggestNumeratorDate()
+    {
+        if (date.SelectedDate is not { } lessonDate ||
+            (firstNumerator.SelectedDate is { } chosen && chosen.Date != suggestedNumerator))
+            return;
+
+        var september = new DateTime(lessonDate.Year - (lessonDate.Month < 9 ? 1 : 0), 9, 1);
+        suggestedNumerator = september.DayOfWeek switch
+        {
+            DayOfWeek.Saturday => september.AddDays(2),
+            DayOfWeek.Sunday => september.AddDays(1),
+            _ => september,
+        };
+        firstNumerator.SelectedDate = suggestedNumerator;
     }
 
     private StackPanel BuildMaterials()
@@ -372,7 +396,7 @@ public sealed class LessonPlanningView : UserControl
         if (repeat.SelectedIndex > 0)
         {
             if (firstNumerator.SelectedDate is not { } anchor || repeatUntil.SelectedDate is not { } until ||
-                anchor.Date > day.Date || until.Date < day.Date || (until.Date - day.Date).TotalDays > 364)
+                Monday(anchor) > Monday(day) || until.Date < day.Date || (until.Date - day.Date).TotalDays > 364)
             {
                 ShowResult("Укажите первую неделю числителя и дату окончания серии в пределах года.", isError: true);
                 return;

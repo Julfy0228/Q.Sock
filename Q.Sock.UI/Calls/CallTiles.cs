@@ -178,6 +178,7 @@ public sealed class CallTiles : Grid
                 Refresh();
                 return Task.CompletedTask;
             });
+            swap.Classes.Add("call-control");
             swap.Content = new Border { Child = preview, CornerRadius = new CornerRadius(6), ClipToBounds = true };
             swap.Padding = new Thickness(0);
             swap.Margin = new Thickness(8);
@@ -191,6 +192,7 @@ public sealed class CallTiles : Grid
                 toggleExpanded();
                 return Task.CompletedTask;
             }, compact: true);
+            expand.Classes.Add("call-control");
             expand.Margin = new Thickness(8);
             expand.HorizontalAlignment = HorizontalAlignment.Right;
             expand.VerticalAlignment = VerticalAlignment.Bottom;

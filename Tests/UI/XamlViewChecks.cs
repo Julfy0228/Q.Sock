@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Headless;
@@ -20,6 +21,9 @@ internal static class XamlViewChecks
     public static void Run()
     {
         CheckLoginBindings();
+        CheckRegistrationValidation();
+        CheckCodePreview();
+        CheckKeyboardFocus();
         CheckSettingsBindings();
         CheckDeviceSessionConfirmation();
         CheckAppearanceBindings();
@@ -29,6 +33,59 @@ internal static class XamlViewChecks
         Console.WriteLine(
             "PASS: XAML login bindings and Enter, saved accounts, settings commands and rotation, theme editing and live resources, adaptive workspace."
         );
+    }
+
+    private static void CheckRegistrationValidation()
+    {
+        Check(MessengerView.RegistrationError("", "password") == "Введите логин.",
+            "Пустой логин должен объясняться в форме регистрации.");
+        Check(MessengerView.RegistrationError("user@example.test", "password") is not null,
+            "Адрес почты не должен проходить проверку имени пользователя.");
+        Check(MessengerView.RegistrationError("valid_name-1", "abc") is not null &&
+              MessengerView.RegistrationError("valid.name-1", "abcd") is null,
+            "Проверка формы должна поддерживать допустимые логины и длину пароля.");
+    }
+
+    private static void CheckCodePreview()
+    {
+        const string example = "print(\"\x60\x60\x60\")\n\x60\x60\x60\nprint(42)\n";
+        var view = MarkdownView.CodeBlock(example, "python");
+        var text = view.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+        Check(string.Concat(text.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(run => run.Text)) == example,
+            "Предпросмотр должен сохранять строки исходника, включая разделители Markdown.");
+        var copy = view.GetVisualDescendants().OfType<Button>().Single();
+        Check(Grid.GetColumn(copy) == 1 && AutomationProperties.GetName(copy) == "Копировать код",
+            "Кнопка копирования должна находиться справа от языка блока.");
+    }
+
+    private static void CheckKeyboardFocus()
+    {
+        var control = new Button { Content = "Микрофон", Width = 40, Height = 40 };
+        control.Classes.Add("call-control");
+        var edit = new Button { Content = "Редактировать" };
+        var actions = new StackPanel { Children = { edit } };
+        actions.Classes.Add("message-actions");
+        var row = new Border { Child = actions };
+        row.Classes.Add("message-row");
+
+        WithWindow(new StackPanel { Children = { control, row } }, window =>
+        {
+            foreach (var dark in new[] { false, true })
+            {
+                window.RequestedThemeVariant = dark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+                MessengerStyles.ApplyPalette((Border)window.Content!, MessengerTheme.Standard(dark));
+                Check(control.Focus(NavigationMethod.Tab), "Кнопка звонка должна получать фокус с клавиатуры.");
+                Dispatcher.UIThread.RunJobs();
+                var presenter = control.GetVisualDescendants().OfType<ContentPresenter>().Single();
+                Check(control.FocusAdorner is null && presenter.BorderThickness == new Thickness(2) &&
+                      presenter.Bounds.Size == control.Bounds.Size,
+                    "Рамка должна совпадать с границами одной кнопки звонка.");
+                Check(actions.Opacity == 0, "Действия сообщения скрываются после ухода фокуса.");
+                Check(edit.Focus(NavigationMethod.Tab), "Действия сообщения должны быть доступны с клавиатуры.");
+                Dispatcher.UIThread.RunJobs();
+                Check(actions.Opacity == 1, "Действие сообщения должно появиться при получении фокуса.");
+            }
+        });
     }
 
     private static void CheckLoginBindings()

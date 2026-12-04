@@ -138,7 +138,6 @@ public sealed partial class MessengerView
         {
             var id = member.UserId;
             var role = member.Role;
-            var name = MemberName(member);
             var actions = new ContextMenu();
             if (id != profile?.Id)
                 AddMemberAction(actions, "Написать", () => WriteToMember(source, id));
@@ -171,8 +170,7 @@ public sealed partial class MessengerView
                     };
             }
             var primary = PrimarySpaceRole(member);
-            return MemberRow(name, id, role, primary?.Section is null ? member.Groups : [],
-                actions, changeRole, member.AvatarVersion, primary?.Color);
+            return MemberRow(member, primary?.Section is null ? member.Groups : [], actions, changeRole, primary?.Color);
         }
         if (!guild.Managed && (owner || profile?.IsAdmin == true))
             list.Children.Add(

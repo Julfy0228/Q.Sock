@@ -1,4 +1,5 @@
 using Q.Sock.Core;
+using Avalonia.Automation;
 using Q.Sock.Shared.Models;
 using Q.Sock.UI.ViewModels;
 using Q.Sock.UI.Views;
@@ -78,13 +79,77 @@ public sealed partial class MessengerView
 
     private Task ShowRegistration(LoginViewModel model)
     {
-        var username = Input("Логин", model.UserName);
+        var username = Input("Имя пользователя", model.UserName);
         var password = Input("Пароль", model.Password);
         password.PasswordChar = '*';
-        var submit = Primary("Зарегистрироваться", () =>
-            Run(() => Authenticate(model.ServerUrl, username.Text ?? "", password.Text ?? "", true)));
-        return ShowDialog("Создать аккаунт", Column(Field("Логин", username), Field("Пароль", password), submit), 400);
+        var error = Text("", 13, "dangerText");
+        error.IsVisible = false;
+        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
+        Button submit = null!;
+        void ShowError(string message)
+        {
+            error.Text = message;
+            error.IsVisible = message.Length > 0;
+        }
+        submit = Primary("Зарегистрироваться", async () =>
+        {
+            if (!submit.IsEnabled)
+                return;
+            var login = (username.Text ?? "").Trim();
+            var secret = password.Text ?? "";
+            var validation = RegistrationError(login, secret);
+            if (validation is { } problem)
+            {
+                ShowError(problem);
+                (login.Length is < 1 or > 256 || !IsRegistrationLogin(login) ? username : password).Focus();
+                return;
+            }
+
+            submit.IsEnabled = false;
+            ShowError("");
+            try
+            {
+                await Authenticate(model.ServerUrl, login, secret, true);
+            }
+            catch (ApiResponseException response)
+            {
+                ShowError(response.Message);
+            }
+            catch (HttpRequestException exception)
+            {
+                ClientDiagnostics.Record("Registration", exception);
+                ShowError("Сервер недоступен. Проверьте подключение и повторите попытку.");
+            }
+            catch (Exception exception)
+            {
+                ClientDiagnostics.Record("Registration", exception);
+                ShowError("Не удалось завершить регистрацию. Попробуйте войти с указанным логином.");
+            }
+            finally
+            {
+                submit.IsEnabled = true;
+            }
+        });
+        username.TextChanged += (_, _) => ShowError("");
+        password.TextChanged += (_, _) => ShowError("");
+        return ShowDialog("Создать аккаунт", Column(
+            Field("Логин (имя пользователя)", username),
+            Text("Вход по электронной почте недоступен. Друзья смогут найти и добавить вас по @логину.", 13, "muted"),
+            Field("Пароль", password), error, submit), 400);
     }
+
+    internal static string? RegistrationError(string login, string password) => login.Length switch
+    {
+        0 => "Введите логин.",
+        > 256 => "Логин слишком длинный. Максимум — 256 символов.",
+        _ when !IsRegistrationLogin(login) =>
+            "В логине можно использовать латинские буквы, цифры, точку, дефис и подчёркивание.",
+        _ when password.Length < 4 => "Пароль должен содержать не менее 4 символов.",
+        _ => null,
+    };
+
+    private static bool IsRegistrationLogin(string login) =>
+        login.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-');
 
     private Task ShowLoginSettings()
     {

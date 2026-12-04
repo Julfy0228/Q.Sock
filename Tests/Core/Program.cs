@@ -66,6 +66,18 @@ internal static class Program
         ExpectInvalid(() => MessengerTheme.Parse(incomplete.Export()));
         ExpectInvalid(() => MessengerTheme.Parse("{\"version\":1,\"name\":null,\"colors\":null}"));
 
+        Check(CodeSyntax.LanguageForFile("query.SQL") == "sql" &&
+              CodeSyntax.LanguageForFile("header.hpp") == "cpp" &&
+              CodeSyntax.LanguageForFile("report.pdf") is null,
+            "Формат вложения должен определяться по расширению без учёта регистра.");
+        var python = CodeSyntax.Tokenize("return value // 2 # пояснение\nflag = True", "python").ToArray();
+        Check(python.Single(token => token.Kind == "comment").Text == "# пояснение" &&
+              python.Any(token => token.Kind == "number" && token.Text == "2") &&
+              python.Any(token => token.Kind == "keyword" && token.Text == "True"),
+            "Целочисленное деление в Python не должно скрывать остаток строки.");
+        Check(CodeSyntax.Tokenize("SELECT name -- пояснение", "sql").First().Kind == "keyword",
+            "Ключевые слова SQL распознаются без учёта регистра.");
+
         var code =
             "public string Value = \"// not a comment\";\n// настоящий комментарий\nvar number = 42;";
         var tokens = CodeSyntax.Tokenize(code, "csharp").ToArray();

@@ -12,6 +12,7 @@ public sealed class MessengerClient : IAsyncDisposable
     public Uri Server { get; }
     private readonly HttpClient http;
     private readonly SemaphoreSlim refresh = new(1, 1);
+    private readonly IAccountSessionRefresh? sessionRefresh;
     public AuthResponse? Session { get; private set; }
     public HubConnection? Connection { get; private set; }
     public event Action<AuthResponse>? SessionChanged;
@@ -21,9 +22,10 @@ public sealed class MessengerClient : IAsyncDisposable
     public event Action? SessionRevoked;
     public event Action? Reconnected;
 
-    public MessengerClient(string server, HttpMessageHandler? handler = null)
+    public MessengerClient(string server, HttpMessageHandler? handler = null, IAccountSessionRefresh? sessionRefresh = null)
     {
         Server = NormalizeServer(server);
+        this.sessionRefresh = sessionRefresh;
         http = handler == null ? new() : new(handler);
         http.BaseAddress = Server;
         http.Timeout = TimeSpan.FromSeconds(30);
@@ -224,11 +226,9 @@ public sealed class MessengerClient : IAsyncDisposable
         {
             if (Session == null)
                 throw new InvalidOperationException("Нет сессии.");
-            Session = await PublicPost<AuthResponse>(
-                "api/auth/refresh",
-                new { Session.SessionId, Session.RefreshToken },
-                ct
-            );
+            Session = sessionRefresh is null
+                ? await PublicPost<AuthResponse>("api/auth/refresh", new { Session.SessionId, Session.RefreshToken }, ct)
+                : await sessionRefresh.RefreshSessionAsync(Session, ct);
             SessionChanged?.Invoke(Session);
         }
         finally

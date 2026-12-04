@@ -28,53 +28,55 @@ public sealed class MarkdownView : StackPanel
             Children.Add(trailing);
     }
 
+    internal static Control CodeBlock(string content, string? language)
+    {
+        var text = new SelectableTextBlock
+        {
+            FontFamily = new FontFamily("Consolas, monospace"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        text.Bind(SelectableTextBlock.ForegroundProperty, new DynamicResourceExtension("text"));
+        foreach (var token in CodeSyntax.Tokenize(content, language))
+        {
+            var run = new Run(token.Text);
+            var color = token.Kind switch
+            {
+                "keyword" => "#C792EA",
+                "string" => "#C3E88D",
+                "number" => "#F78C6C",
+                "comment" => "#A2A8BD",
+                "type" => "#51AFC6",
+                "function" => "#87AFFF",
+                "property" => "#51AFC6",
+                "operator" => "#9D99C0",
+                _ => null,
+            };
+            if (color is not null)
+                run.Foreground = Brush.Parse(color);
+            text.Inlines!.Add(run);
+        }
+        var copy = UiFactory.IconButton(
+            "ContentCopyOutlined",
+            "Копировать код",
+            async () =>
+            {
+                if (TopLevel.GetTopLevel(text)?.Clipboard is { } clipboard)
+                    await clipboard.SetTextAsync(content);
+            },
+            compact: true
+        );
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        heading.Children.Add(UiFactory.Ellipsis(string.IsNullOrWhiteSpace(language) ? "Код" : language, 11));
+        Grid.SetColumn(copy, 1);
+        heading.Children.Add(copy);
+        return UiFactory.Card(UiFactory.Column(heading, text));
+    }
+
     private void AddBlock(Block block)
     {
         if (block is FencedCodeBlock code)
         {
-            var content = code.Lines.ToString();
-            var text = new SelectableTextBlock
-            {
-                FontFamily = new FontFamily("Consolas, monospace"),
-                TextWrapping = TextWrapping.Wrap,
-            };
-            text.Bind(SelectableTextBlock.ForegroundProperty, new DynamicResourceExtension("text"));
-            foreach (var token in CodeSyntax.Tokenize(content, code.Info))
-            {
-                var run = new Run(token.Text);
-                var color = token.Kind switch
-                {
-                    "keyword" => "#C792EA",
-                    "string" => "#C3E88D",
-                    "number" => "#F78C6C",
-                    "comment" => "#A2A8BD",
-                    "type" => "#51AFC6",
-                    "function" => "#87AFFF",
-                    "property" => "#51AFC6",
-                    "operator" => "#9D99C0",
-                    _ => null,
-                };
-                if (color is not null)
-                    run.Foreground = Brush.Parse(color);
-                text.Inlines!.Add(run);
-            }
-            var copy = UiFactory.IconButton(
-                "ContentCopyOutlined",
-                "Копировать код",
-                async () =>
-                {
-                    if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-                        await clipboard.SetTextAsync(content);
-                },
-                compact: true
-            );
-            var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            heading.Children.Add(UiFactory.Text(code.Info ?? "Код", 11));
-            Grid.SetColumn(copy, 1);
-            heading.Children.Add(copy);
-            Children.Add(
-                UiFactory.Card(UiFactory.Column(heading, text))
-            );
+            Children.Add(CodeBlock(code.Lines.ToString(), code.Info));
             return;
         }
 

@@ -20,6 +20,20 @@ public static class CodeSyntax
         StringComparer.OrdinalIgnoreCase
     );
 
+    public static string? LanguageForFile(string name)
+    {
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        return extension switch
+        {
+            ".cs" or ".js" or ".ts" or ".py" or ".php" or ".sql" or ".json" or ".java" or
+            ".c" or ".cpp" or ".go" or ".rs" or ".sh" or ".kt" or ".swift" or ".txt" => extension[1..],
+            ".h" => "c",
+            ".cc" or ".cxx" or ".hpp" => "cpp",
+            ".kts" => "kt",
+            _ => null,
+        };
+    }
+
     public static IEnumerable<CodeToken> Tokenize(string source, string? language)
     {
         var normalized = language?.Trim().Split(' ')[0].ToLowerInvariant();
@@ -78,7 +92,7 @@ public static class CodeSyntax
                 kind = normalized == "json" && separator < source.Length && source[separator] == ':' ? "property" : "string";
             }
             else if (
-                source.AsSpan(index).StartsWith("//")
+                source.AsSpan(index).StartsWith("//") && normalized is not ("py" or "python" or "sql" or "json" or "sh" or "bash")
                 || source.AsSpan(index).StartsWith("--") && normalized == "sql"
                 || character == '#' && normalized is "py" or "python" or "php" or "sh" or "bash"
             )
@@ -87,7 +101,7 @@ public static class CodeSyntax
                 index = end < 0 ? source.Length : end;
                 kind = "comment";
             }
-            else if (source.AsSpan(index).StartsWith("/*"))
+            else if (source.AsSpan(index).StartsWith("/*") && normalized is not ("py" or "python" or "json" or "sh" or "bash"))
             {
                 var end = source.IndexOf("*/", index + 2, StringComparison.Ordinal);
                 index = end < 0 ? source.Length : end + 2;
@@ -109,7 +123,9 @@ public static class CodeSyntax
                     && (char.IsLetterOrDigit(source[index]) || source[index] == '_')
                 )
                     index++;
-                if (Keywords.Contains(source[start..index]))
+                var word = source[start..index];
+                var isPythonLiteral = normalized is "py" or "python" && word is "True" or "False" or "None";
+                if (isPythonLiteral || (normalized == "sql" || char.IsLower(character)) && Keywords.Contains(word))
                     kind = "keyword";
                 else if (normalized != "json")
                 {

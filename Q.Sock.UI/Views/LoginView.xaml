@@ -69,12 +69,15 @@
                     />
                 </StackPanel>
                 <StackPanel Spacing="6">
-                    <TextBlock Text="Логин" Classes="muted" Foreground="{DynamicResource secondary}" />
+                    <TextBlock Text="Логин (имя пользователя)" Classes="muted" Foreground="{DynamicResource secondary}" />
                     <TextBox
                         x:Name="UserNameInput"
-                        PlaceholderText="User"
+                        AutomationProperties.Name="Логин"
+                        PlaceholderText="Имя пользователя"
                         Text="{Binding UserName, Mode=TwoWay}"
                     />
+                    <TextBlock Text="Вход по электронной почте недоступен. Друзья найдут вас по @логину."
+                               Classes="muted" />
                 </StackPanel>
                 <StackPanel Spacing="6">
                     <TextBlock Text="Пароль" Classes="muted" Foreground="{DynamicResource secondary}" />

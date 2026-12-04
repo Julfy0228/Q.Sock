@@ -461,8 +461,8 @@ public sealed partial class MessengerView
                 }
             }
         }
-        var preview = file.Size <= 1024 * 1024
-            && Path.GetExtension(file.Name).ToLowerInvariant() is ".cs" or ".js" or ".ts" or ".py" or ".php" or ".json" or ".txt";
+        var language = file.Size <= 1024 * 1024 ? CodeSyntax.LanguageForFile(file.Name) : null;
+        var preview = language is not null;
         var badge = Surface(
             new MaterialIcon(preview ? "Code" : "InsertDriveFileOutlined", 20),
             "accent", radius: 17
@@ -474,7 +474,7 @@ public sealed partial class MessengerView
         var description = Column(Ellipsis(file.Name, 14, strong: true), Text(FileSize(file.Size), 12, "muted"));
         description.Spacing = 2;
         description.VerticalAlignment = VerticalAlignment.Center;
-        var main = Button(file.Name, () => Run(() => preview ? PreviewCode(file) : PreviewAttachment(file)));
+        var main = Button(file.Name, () => Run(() => language is null ? PreviewAttachment(file) : PreviewCode(file, language)));
         main.Classes.Add("quiet");
         main.Padding = new Thickness(8, 6);
         main.HorizontalContentAlignment = HorizontalAlignment.Stretch;

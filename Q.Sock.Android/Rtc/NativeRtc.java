@@ -169,6 +169,7 @@ public final class NativeRtc {
     public void removePeer(String id) {
         Peer peer = peers.remove(id);
         if (peer == null) return;
+        peer.cancelIceRetry();
         peer.videos.close();
         peer.pc.dispose();
     }
@@ -472,6 +473,7 @@ public final class NativeRtc {
         PeerConnection pc;
         List<RtpTransceiver> slots;
         boolean remoteSet, applying, restarted;
+        Runnable iceRetry;
         double voiceVolume = 1, screenVolume = 1;
         long lastSample;
         volatile boolean speaking;
@@ -585,15 +587,33 @@ public final class NativeRtc {
                 }
             });
         }
+        void cancelIceRetry() {
+            if (iceRetry == null) return;
+            ui.removeCallbacks(iceRetry);
+            iceRetry = null;
+        }
         @Override public void onIceConnectionChange(PeerConnection.IceConnectionState state) {
             ui.post(() -> {
                 if (!active()) return;
+                cancelIceRetry();
                 if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED)
                     restarted = false;
-                if (state == PeerConnection.IceConnectionState.FAILED) {
-                    if (initiator && !restarted) { restarted = true; offer(true); }
-                    else error("ICE failed for " + id);
-                }
+                if (state != PeerConnection.IceConnectionState.DISCONNECTED && state != PeerConnection.IceConnectionState.FAILED)
+                    return;
+                iceRetry = () -> {
+                    iceRetry = null;
+                    if (!active()) return;
+                    PeerConnection.IceConnectionState current = pc.iceConnectionState();
+                    if (current != PeerConnection.IceConnectionState.DISCONNECTED && current != PeerConnection.IceConnectionState.FAILED)
+                        return;
+                    if (initiator && !restarted) {
+                        restarted = true;
+                        offer(true);
+                    } else if (current == PeerConnection.IceConnectionState.FAILED) {
+                        error("ICE failed for " + id);
+                    }
+                };
+                ui.postDelayed(iceRetry, state == PeerConnection.IceConnectionState.FAILED ? 0 : 2500);
             });
         }
         @Override public void onSignalingChange(PeerConnection.SignalingState state) {}
