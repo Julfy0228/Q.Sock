@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Q.Sock.UI.ViewModels;
 
@@ -21,7 +22,7 @@ public partial class LoginView : UserControl
         if (Design.IsDesignMode)
             DataContext = new LoginViewModel();
         SizeChanged += (_, _) => SetViewport(Bounds.Size);
-        if (!OperatingSystem.IsAndroid())
+        if (!OperatingSystem.IsAndroid() && !OperatingSystem.IsBrowser())
             AttachedToVisualTree += (_, _) =>
                 Dispatcher.UIThread.Post(() => UserNameInput.Focus(), DispatcherPriority.Input);
     }
@@ -31,6 +32,11 @@ public partial class LoginView : UserControl
         Viewport.MinHeight = Math.Max(0, size.Height);
         var compact = size.Height < 650;
         var shortScreen = size.Height < 560;
+        Form.VerticalAlignment = size.Height < 460 ? VerticalAlignment.Top : VerticalAlignment.Center;
+        if (OperatingSystem.IsBrowser() && size.Height < 510 &&
+            TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox field &&
+            this.IsVisualAncestorOf(field))
+            Dispatcher.UIThread.Post(() => field.BringIntoView(), DispatcherPriority.Background);
         Form.Width = Math.Min(342, Math.Max(0, size.Width - (compact ? 32 : 48)));
         Form.Spacing = shortScreen ? 4 : compact ? 5 : 9;
         Form.Margin = new Thickness(compact ? 12 : 18, compact ? 6 : 14);
@@ -48,14 +54,14 @@ public partial class LoginView : UserControl
 
     private void TogglePasswordVisibility(object? sender, RoutedEventArgs args)
     {
-        PasswordInput.PasswordChar = PasswordInput.PasswordChar == '\0' ? '*' : '\0';
-        UpdatePasswordVisibilityButton();
+        PasswordInput.RevealPassword = !PasswordInput.RevealPassword;
         PasswordInput.Focus();
+        UpdatePasswordVisibilityButton();
     }
 
     private void UpdatePasswordVisibilityButton()
     {
-        var hidden = PasswordInput.PasswordChar != '\0';
+        var hidden = !PasswordInput.RevealPassword;
         var label = hidden ? "Показать пароль" : "Скрыть пароль";
         PasswordVisibility.Content = new MaterialIcon(hidden ? "Visibility" : "VisibilityOff", 20);
         AutomationProperties.SetName(PasswordVisibility, label);

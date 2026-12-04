@@ -6,6 +6,9 @@ namespace Q.Sock.Browser;
 
 internal static partial class BrowserStorage
 {
+    [JSImport("isEmbeddedCall", "qsock")]
+    public static partial bool IsEmbeddedCall();
+
     [JSImport("origin", "qsock")]
     public static partial string Origin();
 

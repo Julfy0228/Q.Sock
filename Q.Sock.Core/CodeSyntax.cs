@@ -13,7 +13,9 @@ public static class CodeSyntax
             + "raise readonly record ref return sbyte sealed select set short sizeof stackalloc static string struct super switch synchronized "
             + "this throw throws true try typeof uint ulong unchecked union unsafe ushort using var virtual void volatile when where while with yield "
             + "add all alter asc begin between by cascade check column constraint create database desc distinct drop end exists foreign group having "
-            + "index inner insert join key left limit on outer primary references right table top truncate unique update values view"
+            + "index inner insert join key left limit on outer primary references right table top truncate unique update values view "
+            + "as associatedtype func guard nil protocol let self defer match fn impl mut pub use trait crate mod dyn move "
+            + "export require module import then fi done esac local until unset inline constexpr nullptr template typename"
         ).Split(' ', StringSplitOptions.RemoveEmptyEntries),
         StringComparer.OrdinalIgnoreCase
     );
@@ -38,6 +40,15 @@ public static class CodeSyntax
                 or "java"
                 or "cpp"
                 or "c"
+                or "c++"
+                or "go"
+                or "rs"
+                or "rust"
+                or "sh"
+                or "bash"
+                or "kotlin"
+                or "kt"
+                or "swift"
             )
         )
         {
@@ -62,12 +73,14 @@ public static class CodeSyntax
                     else if (next == quote)
                         break;
                 }
-                kind = "string";
+                var separator = index;
+                while (separator < source.Length && char.IsWhiteSpace(source[separator])) separator++;
+                kind = normalized == "json" && separator < source.Length && source[separator] == ':' ? "property" : "string";
             }
             else if (
                 source.AsSpan(index).StartsWith("//")
                 || source.AsSpan(index).StartsWith("--") && normalized == "sql"
-                || character == '#' && normalized is "py" or "python" or "php"
+                || character == '#' && normalized is "py" or "python" or "php" or "sh" or "bash"
             )
             {
                 var end = source.IndexOf('\n', index);
@@ -98,6 +111,20 @@ public static class CodeSyntax
                     index++;
                 if (Keywords.Contains(source[start..index]))
                     kind = "keyword";
+                else if (normalized != "json")
+                {
+                    var next = index;
+                    while (next < source.Length && source[next] is ' ' or '\t') next++;
+                    if (next < source.Length && source[next] == '(')
+                        kind = "function";
+                    else if (char.IsUpper(character) && normalized != "sql" && index > start + 1)
+                        kind = "type";
+                }
+            }
+            else if ("=+-*/%<>!&|^~?:.".Contains(character))
+            {
+                index++;
+                kind = "operator";
             }
             else
                 index++;

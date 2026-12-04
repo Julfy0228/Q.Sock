@@ -2,6 +2,7 @@ using System.Runtime.InteropServices.JavaScript;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Q.Sock.UI;
 
 namespace Q.Sock.Browser;
 
@@ -33,6 +34,21 @@ public static partial class BrowserTextClipboard
 
     [JSExport]
     public static bool HasInput() => focusedInput is { } input && CanInsert(input);
+
+    [JSExport]
+    public static bool CanAttach() => AttachmentInput.BrowserCanAttach;
+    [JSExport]
+    public static bool CanPasteAttachment() => focusedInput is { } input &&
+        AttachmentInput.IsComposer(input) && AttachmentInput.BrowserCanAttach;
+    [JSExport]
+    public static int MaximumAttachmentBytes() => AttachmentInput.BrowserMaximumBytes;
+
+    [JSExport]
+    public static string AttachmentContext() => AttachmentInput.BrowserContext;
+
+    [JSExport]
+    public static Task AttachFile(string context, string name, [JSMarshalAs<JSType.Array<JSType.Number>>] byte[] bytes) =>
+        AttachmentInput.AttachBrowserFile(context, name, bytes);
 
     [JSExport]
     public static bool PasteText(string text)

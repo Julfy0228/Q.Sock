@@ -65,4 +65,15 @@ final class client {
         ]);
         return rtrim(get_config('local_qsock', 'serverurl'), '/') . '/avalonia/index.html#launch=' . rawurlencode($response['code']);
     }
+
+    public static function launch_location(string $browserurl, string $agent): string {
+        if (!preg_match('/Android.*(?:Chrome|Chromium)\//i', $agent)) {
+            return $browserurl;
+        }
+        $code = substr($browserurl, strrpos($browserurl, '#launch=') + 8);
+        $server = rtrim(get_config('local_qsock', 'serverurl'), '/');
+        return 'intent://launch?code=' . $code . '&server=' . rawurlencode($server)
+            . '#Intent;scheme=qsock;package=org.qsock.messenger;S.browser_fallback_url='
+            . rawurlencode($browserurl) . ';end';
+    }
 }

@@ -11,6 +11,7 @@ public sealed partial class MessengerView
 {
     private LoginView? loginView;
     private Func<Task>? refreshLoginIdentity;
+    private long loginServerRequest;
     private readonly HashSet<SavedAccount> expiredSavedAccounts = [];
 
     private async Task ConnectSavedAccount(SavedAccount saved)
@@ -33,6 +34,13 @@ public sealed partial class MessengerView
         loginView?.FocusPassword();
     }
 
+    private IEnumerable<SavedAccount> VisibleAccounts() =>
+        accounts.Where(saved => browserOrigin is null ||
+            (Uri.TryCreate(saved.ServerUrl, UriKind.Absolute, out var savedServer) &&
+             Uri.TryCreate(browserOrigin, UriKind.Absolute, out var origin) &&
+             savedServer.GetLeftPart(UriPartial.Authority).Equals(
+                 origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase)));
+
     private void ShowLogin(SavedAccount? prefill = null)
     {
         showingLogin = true;
@@ -43,8 +51,7 @@ public sealed partial class MessengerView
         var model = new LoginViewModel(
             login: input =>
                 Run(() => Authenticate(input.ServerUrl, input.UserName, input.Password, false)),
-            register: input =>
-                Run(() => Authenticate(input.ServerUrl, input.UserName, input.Password, true)),
+            register: ShowRegistration,
             refreshServer: RefreshLoginServer,
             help: ShowDocumentation
         )
@@ -57,7 +64,7 @@ public sealed partial class MessengerView
             Notice = status.Text is { Length: > 0 } message && message != "Q.Sock" ? message : "",
             SettingsCommand = new(() => Run(ShowLoginSettings)),
         };
-        foreach (var saved in accounts)
+        foreach (var saved in VisibleAccounts())
             model.SavedAccounts.Add(
                 new(saved.Portrait?.Name ?? saved.UserName, new(() => Run(() => ConnectSavedAccount(saved))),
                     SavedAvatar(saved), browserOrigin is null ? new Uri(saved.ServerUrl).Authority : "",
@@ -67,6 +74,16 @@ public sealed partial class MessengerView
         loginView.SetViewport(ContentViewport);
         root.Children.Add(loginView);
         refreshLoginIdentity = () => model.RefreshServerCommand.ExecuteAsync();
+    }
+
+    private Task ShowRegistration(LoginViewModel model)
+    {
+        var username = Input("Логин", model.UserName);
+        var password = Input("Пароль", model.Password);
+        password.PasswordChar = '*';
+        var submit = Primary("Зарегистрироваться", () =>
+            Run(() => Authenticate(model.ServerUrl, username.Text ?? "", password.Text ?? "", true)));
+        return ShowDialog("Создать аккаунт", Column(Field("Логин", username), Field("Пароль", password), submit), 400);
     }
 
     private Task ShowLoginSettings()
@@ -85,12 +102,14 @@ public sealed partial class MessengerView
 
     private async Task RefreshLoginServer(LoginViewModel model)
     {
+        var request = ++loginServerRequest;
+        var address = model.ServerUrl;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            await using var transport = new MessengerClient(model.ServerUrl);
+            await using var transport = new MessengerClient(address);
             var info = await transport.PublicGet<ServerInfo>("api/server", timeout.Token);
-            if (!showingLogin || loginView?.DataContext != model)
+            if (!showingLogin || loginView?.DataContext != model || request != loginServerRequest || address != model.ServerUrl)
                 return;
             serverInfo = info;
             model.Hint = "Введите логин и пароль выбранного сервера.";
@@ -104,7 +123,7 @@ public sealed partial class MessengerView
                         or ArgumentException
             )
         {
-            if (!showingLogin || loginView?.DataContext != model)
+            if (!showingLogin || loginView?.DataContext != model || request != loginServerRequest || address != model.ServerUrl)
                 return;
             model.Hint = "Сервер недоступен. Проверьте адрес подключения.";
             model.AllowRegistration = false;

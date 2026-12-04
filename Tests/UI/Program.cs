@@ -322,7 +322,8 @@ internal static class Program
             var screen = new byte[] { 2, 0, 1, 0, 0, 0, 255, 255, 0, 0, 255, 255 };
             tiles.Update("peer", camera, null);
             var swap = tiles.GetVisualDescendants().OfType<Button>().Single(x => x.Width == 96);
-            var expand = tiles.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Развернуть"));
+            var expand = tiles.GetVisualDescendants().OfType<Button>()
+                .Single(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Развернуть");
             Image MainImage() => tiles.GetVisualDescendants().OfType<Image>()
                 .Single(x => !x.IsHitTestVisible && x.IsEffectivelyVisible);
             int MainWidth() => ((Bitmap)MainImage().Source!).PixelSize.Width;

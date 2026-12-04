@@ -103,6 +103,7 @@
                 </StackPanel>
                 <Button
                     x:Name="LoginButton"
+                    ToolTip.Tip="Войти"
                     Content="Войти"
                     MinWidth="160"
                     MinHeight="44"
@@ -114,6 +115,7 @@
                 />
                 <Button
                     Content="Создать аккаунт"
+                    ToolTip.Tip="Создать аккаунт"
                     Classes="quiet"
                     Command="{Binding RegisterCommand}"
                     IsVisible="{Binding AllowRegistration}"
@@ -125,13 +127,13 @@
                     Classes="muted"
                 />
                 <WrapPanel HorizontalAlignment="Center" ItemSpacing="8">
-                    <Button Command="{Binding HelpCommand}" Classes="quiet" AutomationProperties.Name="Справка">
+                    <Button Command="{Binding HelpCommand}" Classes="quiet" AutomationProperties.Name="Справка" ToolTip.Tip="Справка">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <ContentControl x:Name="HelpIcon" VerticalAlignment="Center" />
                             <TextBlock Text="Справка" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Command="{Binding SettingsCommand}" Classes="quiet" AutomationProperties.Name="Настройки">
+                    <Button Command="{Binding SettingsCommand}" Classes="quiet" AutomationProperties.Name="Настройки" ToolTip.Tip="Настройки">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <ContentControl x:Name="SettingsIcon" VerticalAlignment="Center" />
                             <TextBlock Text="Настройки" VerticalAlignment="Center" />

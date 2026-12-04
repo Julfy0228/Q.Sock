@@ -12,7 +12,7 @@ public sealed partial class MessengerView
     private async Task PickUser(Func<Profile, Task> select, IReadOnlySet<Guid>? excluded = null)
     {
         var source = client!;
-        var query = Input("@логин");
+        var query = UserLookupInput();
         var results = new StackPanel { Spacing = 10 };
         var contacts = new StackPanel { Spacing = 6 };
         var known = await source.Get<Profile[]>("api/users/contacts");
@@ -67,9 +67,21 @@ public sealed partial class MessengerView
         await EnrichSpaceMembers(members);
         if (client != source || selectedGuild != guild.Id)
             return;
-        var list = Column(Text(guild.Name, 22));
+        var list = Column();
         if (guild.Managed)
             list.Children.Add(Text("Название, состав и роли управляются интеграцией сервера."));
+        if (guild.CanManage)
+        {
+            list.Children.Add(IconButton("PhotoLibraryOutlined", "Установить аватар пространства",
+                () => Run(() => SetAvatar(guild.Id))));
+            if (guild.AvatarVersion is not null)
+                list.Children.Add(Danger("Удалить аватар", () => Run(async () =>
+                {
+                    await source.Mutate($"api/avatars/space/{guild.Id}", HttpMethod.Delete);
+                    await RefreshWorkspace();
+                    await ShowSpace();
+                })));
+        }
         if (guild.CanManage)
             list.Children.Add(IconButton("AdminPanelSettingsOutlined", "Роли пространства",
                 () => Run(() => ShowSpaceRoles(source, guild.Id))));
@@ -193,6 +205,6 @@ public sealed partial class MessengerView
                         )
                 )
             );
-        await ShowDialog("Пространство", list);
+        await ShowDialog(guild.Name, list);
     }
 }

@@ -14,6 +14,20 @@ public sealed class Profile
     public bool IsStudent { get; set; }
 }
 
+public sealed class UserPresenceInfo
+{
+    public Guid UserId { get; set; }
+    public bool IsOnline { get; set; }
+    public DateTime? LastSeenUtc { get; set; }
+}
+
+public sealed class ChatAvatarMember
+{
+    public Guid UserId { get; set; }
+    public string Name { get; set; } = "";
+    public Guid? AvatarVersion { get; set; }
+}
+
 public sealed class ChatInfo
 {
     public Guid Id { get; set; }
@@ -28,11 +42,13 @@ public sealed class ChatInfo
     public string LastMessagePreview { get; set; } = "";
     public DateTimeOffset? LastMessageAt { get; set; }
     public int UnreadCount { get; set; }
+    public ChatAvatarMember[] AvatarMembers { get; set; } = [];
 }
 
 public sealed class GuildInfo
 {
     public Guid Id { get; set; }
+    public Guid? AvatarVersion { get; set; }
     public string Name { get; set; } = "";
     public bool Managed { get; set; }
     public bool CanManage { get; set; }
@@ -144,6 +160,8 @@ public sealed class CallInfo
     public Guid ChatId { get; set; }
     public string Title { get; set; } = "";
     public Guid OrganizerId { get; set; }
+    public string? OrganizerName { get; set; }
+    public Guid? OrganizerAvatarVersion { get; set; }
     public string Status { get; set; } = "live";
     public DateTime? StartsAtUtc { get; set; }
     public int DurationMinutes { get; set; }
@@ -157,6 +175,7 @@ public sealed class LessonRequest
     public Guid ChatId { get; set; }
     public string Title { get; set; } = "";
     public DateTime StartsAtUtc { get; set; }
+    public DateTime[] AdditionalStartsAtUtc { get; set; } = [];
     public int DurationMinutes { get; set; } = 90;
     public bool Reminder { get; set; } = true;
     public string? ContactEmail { get; set; }

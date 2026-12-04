@@ -161,6 +161,20 @@ internal static class Program
                 "Оба участника могут завершить личный звонок."
             );
 
+            var resumable = await alice.Client.Post<CallInfo>("api/calls", new CallRequest { ChatId = directId });
+            await alice.Join(resumable.Id);
+            var connection = alice.Client.Connection!;
+            await connection.StopAsync();
+            await Task.Delay(250);
+            Check((await alice.Client.Get<CallInfo>($"api/calls/{resumable.Id}")).Status == "live",
+                "Потеря последнего соединения должна сохранять звонок для переподключения.");
+            await connection.StartAsync();
+            await alice.Join(resumable.Id);
+            await connection.InvokeAsync("LeaveCall");
+            Check((await alice.Client.Get<CallInfo>($"api/calls/{resumable.Id}")).Status == "ended",
+                "Явный выход последнего участника должен завершать звонок.");
+            await bob.NextCall();
+
             var group = await alice.Client.Post<JsonElement>(
                 "api/chats",
                 new CreateChat

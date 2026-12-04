@@ -25,7 +25,7 @@
             </Border>
             <Border x:Name="SidebarPanel" Grid.Column="1" Background="{DynamicResource panel}">
                 <Grid RowDefinitions="Auto,Auto,*">
-                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="40"
+                    <Grid x:Name="SidebarHeader" ColumnDefinitions="Auto,*,Auto" RowDefinitions="40"
                           ColumnSpacing="6" Margin="12,12,12,8">
                         <Grid x:Name="SidebarHeading" ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <ContentControl x:Name="SidebarBackHost" VerticalAlignment="Center" IsVisible="False" />
@@ -61,7 +61,14 @@
             </Border>
             <GridSplitter x:Name="SidebarSplitter" Grid.Column="2" ResizeDirection="Columns"
                           ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" Grid.RowSpan="2" />
-            <Grid x:Name="ConversationPanel" Grid.Column="3" />
+            <Grid x:Name="ConversationFrame" Grid.Column="3" RowDefinitions="0,0,*">
+                <ContentControl x:Name="InlineCallHost" IsVisible="False"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                <GridSplitter x:Name="InlineCallSplitter" Grid.Row="1" IsVisible="False"
+                    ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Cursor="SizeNorthSouth"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                <Grid x:Name="ConversationPanel" Grid.Row="2" />
+            </Grid>
             <GridSplitter x:Name="DetailsSplitter" Grid.Column="4" ResizeDirection="Columns"
                           ResizeBehavior="PreviousAndNext" Classes="panel-resize" ZIndex="1" Grid.RowSpan="2" />
             <Border x:Name="MembersPanel" Grid.Column="5" Grid.RowSpan="2" Background="{DynamicResource panel}">

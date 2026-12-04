@@ -33,6 +33,7 @@ public static class UiFactory
     {
         var button = new Button { Content = label, MinHeight = 40 };
         AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
         button.Click += async (_, _) => await action();
         return button;
     }

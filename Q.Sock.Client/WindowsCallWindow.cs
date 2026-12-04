@@ -15,7 +15,7 @@ internal sealed class WindowsCallWindow : Window
     {
         this.callId = callId;
         Title = "Звонок Q.Sock";
-        Width = 1000;
+        Width = 1180;
         Height = 720;
         MinWidth = 430;
         MinHeight = 480;
@@ -53,26 +53,9 @@ internal sealed class WindowsCallWindow : Window
 
     private async Task StartBrowser(Uri address)
     {
-        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Q.Sock", "CallWebView");
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
-        if (current != this || TryGetPlatformHandle() is not { } parent)
-            return;
-        var browser = await environment.CreateCoreWebView2ControllerAsync(parent.Handle);
-        if (current != this)
-        {
-            browser.Close();
-            return;
-        }
-        controller = browser;
-        browser.CoreWebView2.NavigationStarting += (_, request) =>
-            request.Cancel = !Uri.TryCreate(request.Uri, UriKind.Absolute, out var target) ||
-                             !address.GetLeftPart(UriPartial.Authority).Equals(
-                                 target.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
-        browser.CoreWebView2.NewWindowRequested += (_, request) => request.Handled = true;
+        if (current != this || TryGetPlatformHandle() is not { } parent) return;
+        controller = await WindowsCallBrowser.Create(address, parent.Handle, () => current == this, Close);
         ResizeBrowser();
-        browser.IsVisible = true;
-        browser.CoreWebView2.Navigate(address.AbsoluteUri);
     }
 
     private void ResizeBrowser()

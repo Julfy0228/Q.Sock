@@ -8,7 +8,7 @@
         <Ellipse Margin="3" Fill="{DynamicResource accent}" />
         <Path
             Data="M49,25 A24,24 0 1 1 49,73 A24,24 0 1 1 49,25 Z M66,67 L73,75"
-            Stroke="{DynamicResource text}"
+            Stroke="White"
             StrokeThickness="10.5"
             StrokeLineCap="Round"
         />

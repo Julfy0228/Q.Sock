@@ -27,6 +27,13 @@ public sealed class LessonPlanningView : UserControl
         CustomDateFormatString = "dd.MM.yyyy",
     };
     private readonly TextBox time = Input("ЧЧ:ММ", "10:00");
+    private readonly ComboBox repeat = new()
+    {
+        ItemsSource = new[] { "Без повторов", "По числителю", "По знаменателю" },
+        SelectedIndex = 0,
+    };
+    private readonly CalendarDatePicker firstNumerator = new() { FirstDayOfWeek = DayOfWeek.Monday };
+    private readonly CalendarDatePicker repeatUntil = new() { FirstDayOfWeek = DayOfWeek.Monday };
     private readonly ComboBox duration = new() { MaxDropDownHeight = 240 };
     private readonly TextBox email = Input("name@example.org");
     private readonly ToggleSwitch reminder = new()
@@ -135,6 +142,12 @@ public sealed class LessonPlanningView : UserControl
         AutomationProperties.SetName(reminder, reminderLabel);
         var reminderText = Text(reminderLabel);
         reminderText.VerticalAlignment = VerticalAlignment.Center;
+        var repeatDetails = Column(
+            Field("Дата в первой неделе числителя", firstNumerator),
+            Field("Повторять до", repeatUntil)
+        );
+        repeatDetails.IsVisible = false;
+        repeat.SelectionChanged += (_, _) => repeatDetails.IsVisible = repeat.SelectedIndex > 0;
 
         return Column(
             Text("О занятии", 17, strong: true),
@@ -142,6 +155,8 @@ public sealed class LessonPlanningView : UserControl
             Field("Курс Moodle", courseButton),
             SideBySide(Field("Дата", date), Field("Начало", time), "*,94"),
             Field("Длительность", duration),
+            Field("Повтор", repeat),
+            repeatDetails,
             Field("Почта для связи (необязательно)", email),
             SideBySide(reminderText, reminder, "*,Auto")
         );
@@ -353,6 +368,27 @@ public sealed class LessonPlanningView : UserControl
             return;
         }
         var localDate = DateTime.SpecifyKind(day.Date + start.ToTimeSpan(), DateTimeKind.Local);
+        DateTime[] additional = [];
+        if (repeat.SelectedIndex > 0)
+        {
+            if (firstNumerator.SelectedDate is not { } anchor || repeatUntil.SelectedDate is not { } until ||
+                anchor.Date > day.Date || until.Date < day.Date || (until.Date - day.Date).TotalDays > 364)
+            {
+                ShowResult("Укажите первую неделю числителя и дату окончания серии в пределах года.", isError: true);
+                return;
+            }
+            static DateTime Monday(DateTime date) => date.Date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+            var parity = (int)((Monday(day) - Monday(anchor)).TotalDays / 7) % 2;
+            if (parity != repeat.SelectedIndex - 1)
+                localDate = localDate.AddDays(7);
+            if (localDate.Date > until.Date)
+            {
+                ShowResult("До выбранной даты нет занятий с такой периодичностью.", isError: true);
+                return;
+            }
+            additional = Enumerable.Range(1, (int)((until.Date - localDate.Date).TotalDays / 14))
+                .Select(index => localDate.AddDays(index * 14).ToUniversalTime()).ToArray();
+        }
         var startsAtUtc = localDate.ToUniversalTime();
         if (startsAtUtc < DateTime.UtcNow)
         {
@@ -379,13 +415,15 @@ public sealed class LessonPlanningView : UserControl
                     ChatId = course.RoomId,
                     Title = lessonTitle,
                     StartsAtUtc = startsAtUtc,
+                    AdditionalStartsAtUtc = additional,
                     DurationMinutes = (duration.SelectedIndex + 1) * 15,
                     ContactEmail = contact,
                     Reminder = reminder.IsChecked == true,
                     Materials = materials.Select(item => item.AbsoluteUri).ToArray(),
                 }
             );
-            ShowResult("Занятие запланировано. Оно появится в календаре Moodle.");
+            ShowResult(additional.Length == 0 ? "Занятие запланировано. Оно появится в календаре Moodle."
+                : $"Запланировано занятий — {additional.Length + 1}. Они появятся в календаре Moodle.");
             context.ShowMessage("Занятие запланировано");
             context.RefreshWorkspace();
         }

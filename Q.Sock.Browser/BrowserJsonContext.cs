@@ -11,6 +11,11 @@ namespace Q.Sock.Browser;
 [JsonSerializable(typeof(CallMediaState))]
 [JsonSerializable(typeof(JsonElement[]))]
 [JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(ScreenShareOptions))]
+[JsonSerializable(typeof(MicrophoneOptions))]
+[JsonSerializable(typeof(MicrophoneDevice[]))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true

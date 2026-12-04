@@ -30,6 +30,10 @@ internal sealed class AndroidCallSession : ICallSession
     private readonly Guid projectionId = Guid.NewGuid();
     private readonly CallTiles tiles = new();
     private bool canSignalMedia;
+    private ScreenShareOptions screenOptions = new();
+    private MicrophoneOptions microphoneOptions = new();
+    private Guid? speaker;
+    private Guid ownUserId;
     private NativeRtc? rtc;
     private Guid? callId;
     private Task<JsonElement>? joining;
@@ -50,6 +54,7 @@ internal sealed class AndroidCallSession : ICallSession
 
     public Control View => tiles;
     public event Action<CallMediaState>? Changed;
+    public event Action<Guid, string, Guid?>? AvatarSelected;
 
     public async Task Join(CallInfo call)
     {
@@ -60,6 +65,7 @@ internal sealed class AndroidCallSession : ICallSession
         if (disposed) return;
         var ice = await initialIce;
         var profile = await initialProfile;
+        ownUserId = profile.Id;
         canSignalMedia = ice.TryGetProperty("mediaState", out var mediaState) && mediaState.ValueKind == JsonValueKind.True;
         foreach (var member in await initialMembers)
             members[member.UserId] = member;
@@ -93,16 +99,17 @@ internal sealed class AndroidCallSession : ICallSession
         Listen("CallEnded", _ => Disconnected());
         Listen("CallModerated", ApplyModeration);
         connection.Reconnecting += Reconnecting;
+        connection.Reconnected += Reconnected;
+        connection.Closed += ConnectionClosed;
         ProjectionCaptureService.Ready += StartProjection;
         ProjectionCaptureService.Stopped += ProjectionStopped;
         joining = connection.InvokeAsync<JsonElement>("JoinCall", call.Id);
         var result = await joining;
         if (disposed || callId != call.Id) return;
-        muted = result.GetProperty("muted").GetBoolean();
-        canShare = result.GetProperty("canShare").GetBoolean();
-        foreach (var peer in result.GetProperty("peers").EnumerateArray())
-            AddPeer(peer, offer: true);
+        ApplyJoin(result);
         joined = true;
+        try { CallForegroundService.Start(activity); }
+        catch (Java.Lang.IllegalStateException error) { ClientDiagnostics.Record("Android call service", error); }
         signals.Start();
         Publish();
     }
@@ -128,7 +135,8 @@ internal sealed class AndroidCallSession : ICallSession
         var member = members.GetValueOrDefault(userId);
         var name = member is null ? "Участник"
             : string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName;
-        tiles.Add(id, name, name, userId, member?.AvatarVersion, client);
+        tiles.Add(id, name, name, userId, member?.AvatarVersion, client, (voice, screen) => rtc?.AudioVolume(id, voice, screen),
+            () => AvatarSelected?.Invoke(userId, name, member?.AvatarVersion));
         Publish();
     }
 
@@ -138,15 +146,29 @@ internal sealed class AndroidCallSession : ICallSession
         try
         {
             tiles.Update("", rtc.TakeFrame(null, false), rtc.TakeFrame(null, true));
-            foreach (var id in peers.Keys)
+            Guid? currentSpeaker = null;
+            foreach (var (id, person) in peers)
+            {
                 tiles.Update(id, rtc.TakeFrame(id, false), rtc.TakeFrame(id, true));
+                var speaking = rtc.Speaking(id);
+                tiles.SetSpeaking(id, speaking);
+                if (speaking) currentSpeaker ??= person;
+            }
+            var selfSpeaking = mic && rtc.LocalSpeaking();
+            tiles.SetSpeaking("", selfSpeaking);
+            if (selfSpeaking) currentSpeaker ??= ownUserId;
+            if (speaker != currentSpeaker)
+            {
+                speaker = currentSpeaker;
+                Publish();
+            }
         }
         catch (Exception error) { Report(error); }
     }
 
     private async Task SendSignals()
     {
-        if (sending || disposed || rtc is null) return;
+        if (sending || disposed || rtc is null || connection.State != HubConnectionState.Connected) return;
         sending = true;
         try
         {
@@ -184,7 +206,7 @@ internal sealed class AndroidCallSession : ICallSession
         switch (payload.GetProperty("action").GetString())
         {
             case "remove": Disconnected(); break;
-            case "mute": muted = true; mic = false; rtc?.Microphone(false); break;
+            case "mute": muted = true; mic = false; rtc?.Microphone(false); CallForegroundService.UpdateCapture(false, camera); break;
             case "allow-mic": muted = false; break;
             case "deny-share": canShare = false; StopScreen(); break;
             case "allow-share": canShare = true; break;
@@ -197,10 +219,54 @@ internal sealed class AndroidCallSession : ICallSession
         Dispatcher.UIThread.Post(() =>
         {
             if (disposed) return;
-            notice("Соединение потеряно. Подключитесь к звонку снова.");
-            Disconnected();
+            notice("Восстанавливаем соединение…");
+            signals.Stop();
+            rtc?.ResetPeers();
+            foreach (var id in peers.Keys) tiles.Remove(id);
+            peers.Clear();
+            negotiatedPeers.Clear();
+            pendingMedia.Clear();
         });
         return Task.CompletedTask;
+    }
+
+    private Task ConnectionClosed(Exception? error)
+    {
+        Dispatcher.UIThread.Post(() => { if (!disposed) Disconnected(); });
+        return Task.CompletedTask;
+    }
+
+    private async Task Reconnected(string? connectionId)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (disposed || callId is not { } id) return;
+            try
+            {
+                var result = await connection.InvokeAsync<JsonElement>("JoinCall", id);
+                if (disposed || callId != id) return;
+                ApplyJoin(result);
+                signals.Start();
+                notice("");
+                Publish();
+            }
+            catch (Exception error)
+            {
+                if (disposed || connection.State == HubConnectionState.Reconnecting) return;
+                Report(error);
+                Disconnected();
+            }
+        });
+    }
+
+    private void ApplyJoin(JsonElement result)
+    {
+        muted = result.GetProperty("muted").GetBoolean();
+        canShare = result.GetProperty("canShare").GetBoolean();
+        if (muted && mic) { mic = false; rtc?.Microphone(false); }
+        if (!canShare && sharing) StopScreen();
+        foreach (var peer in result.GetProperty("peers").EnumerateArray())
+            AddPeer(peer, offer: true);
     }
 
     private void Disconnected()
@@ -225,8 +291,10 @@ internal sealed class AndroidCallSession : ICallSession
             return;
         }
         if (!joined || disposed || muted) return;
+        rtc.NoiseSuppression(microphoneOptions.NoiseSuppression);
         rtc.Microphone(!mic);
         mic = !mic;
+        CallForegroundService.UpdateCapture(mic, camera);
         Publish();
     }
 
@@ -242,11 +310,12 @@ internal sealed class AndroidCallSession : ICallSession
         if (!joined || disposed) return;
         rtc.Camera(!camera);
         camera = !camera;
+        CallForegroundService.UpdateCapture(mic, camera);
         pendingMedia.UnionWith(negotiatedPeers);
         Publish();
     }
 
-    public async Task ToggleScreen()
+    public async Task ToggleScreen(ScreenShareOptions? options = null)
     {
         if (!joined || requestingScreen || MainActivity.Active is not { } activity) return;
         if (sharing)
@@ -262,7 +331,8 @@ internal sealed class AndroidCallSession : ICallSession
         requestingScreen = true;
         try
         {
-            var permission = await activity.RequestCallProjection();
+            if (options is not null) screenOptions = options;
+            var permission = await activity.RequestCallProjection(screenOptions.EntireDisplay);
             if (permission is null || disposed || !joined || !canShare)
             {
                 requestingScreen = false;
@@ -277,6 +347,15 @@ internal sealed class AndroidCallSession : ICallSession
         }
     }
 
+    public Task<MicrophoneDevice[]> GetMicrophones() => Task.FromResult<MicrophoneDevice[]>([]);
+
+    public Task SetMicrophoneOptions(MicrophoneOptions options)
+    {
+        microphoneOptions = options;
+        rtc?.NoiseSuppression(options.NoiseSuppression);
+        return Task.CompletedTask;
+    }
+
     private void StartProjection(Guid id, Intent permission)
     {
         if (id != projectionId || disposed || !requestingScreen || !joined || !canShare) return;
@@ -288,9 +367,9 @@ internal sealed class AndroidCallSession : ICallSession
         }
         try
         {
-            var scale = Math.Min(1d, 1280d / Math.Max(metrics.WidthPixels, metrics.HeightPixels));
+            var scale = Math.Min(1d, (double)screenOptions.MaxSide / Math.Max(metrics.WidthPixels, metrics.HeightPixels));
             rtc.StartScreen(permission, Math.Max(2, (int)(metrics.WidthPixels * scale) & ~1),
-                Math.Max(2, (int)(metrics.HeightPixels * scale) & ~1));
+                Math.Max(2, (int)(metrics.HeightPixels * scale) & ~1), screenOptions.FramesPerSecond);
             sharing = true;
             pendingMedia.UnionWith(negotiatedPeers);
             Publish();
@@ -328,6 +407,7 @@ internal sealed class AndroidCallSession : ICallSession
     {
         Connected = joined, Microphone = mic, Camera = camera, Sharing = sharing,
         Expanded = tiles.IsExpanded,
+        SpeakerId = speaker,
         Participants = joined ? peers.Values.Distinct().Count() + 1 : 0,
     });
 
@@ -344,9 +424,12 @@ internal sealed class AndroidCallSession : ICallSession
         signals.Stop();
         foreach (var subscription in subscriptions) subscription.Dispose();
         connection.Reconnecting -= Reconnecting;
+        connection.Reconnected -= Reconnected;
+        connection.Closed -= ConnectionClosed;
         ProjectionCaptureService.Ready -= StartProjection;
         ProjectionCaptureService.Stopped -= ProjectionStopped;
         ProjectionCaptureService.Stop(projectionId);
+        CallForegroundService.Stop();
         tiles.Clear();
         try { rtc?.Close(); }
         finally

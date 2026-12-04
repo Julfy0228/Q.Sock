@@ -11,10 +11,59 @@ export function configureClipboard(managed) {
 
   document.addEventListener('paste', event => {
     if (event.target.closest?.('.clipboard-dialog') || !event.clipboardData) return;
+    if (event.clipboardData.files.length && managed.CanPasteAttachment()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      attach(event.clipboardData.files);
+      return;
+    }
+    if (event.target.closest?.('.mobile-ime')) return;
     if (!managed.PasteText(event.clipboardData.getData('text/plain'))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
+
+  const dropHint = document.createElement('div');
+  dropHint.className = 'file-drop-hint';
+  dropHint.textContent = 'Перетащите файл сюда';
+  dropHint.hidden = true;
+  document.body.append(dropHint);
+  window.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    dropHint.hidden = !managed.CanAttach();
+    event.dataTransfer.dropEffect = dropHint.hidden ? 'none' : 'copy';
+  });
+  window.addEventListener('dragleave', event => {
+    if (!event.relatedTarget) dropHint.hidden = true;
+  });
+  window.addEventListener('drop', event => {
+    dropHint.hidden = true;
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    if (managed.CanAttach()) attach(event.dataTransfer.files);
+  });
+
+  async function attach(fileList) {
+    try {
+      const context = managed.AttachmentContext();
+      for (const file of Array.from(fileList)) {
+        if (!context || managed.AttachmentContext() !== context) return;
+        if (file.size > managed.MaximumAttachmentBytes()) {
+          dropHint.textContent = 'Файл превышает лимит сервера';
+          dropHint.hidden = false;
+          setTimeout(() => {
+            dropHint.hidden = true;
+            dropHint.textContent = 'Перетащите файл сюда';
+          }, 2000);
+          continue;
+        }
+        await managed.AttachFile(context, file.name, new Uint8Array(await file.arrayBuffer()));
+      }
+    } catch (error) {
+      console.error('Q.Sock attachment failed', error);
+    }
+  }
 }
 
 export async function readClipboardText(sensitive) {

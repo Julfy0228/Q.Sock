@@ -102,6 +102,12 @@ check(client::subject($user) === 'UNI-42', 'Configured subject field ignored');
 expect_invalid_subject((object)[]);
 expect_invalid_subject((object)['idnumber' => str_repeat('a', 101)]);
 echo "PASS: Moodle identity selection and validation.\n";
+$launchurl = 'https://messenger.example/avalonia/index.html#launch=' . str_repeat('a', 64);
+check(client::launch_location($launchurl, 'Chrome/140.0') === $launchurl, 'Desktop must retain the browser URL');
+$intent = client::launch_location($launchurl, 'Android 10 Chrome/140.0');
+check(str_starts_with($intent, 'intent://launch?code=' . str_repeat('a', 64)), 'Android launch URI missing');
+check(str_contains($intent, 'S.browser_fallback_url=' . rawurlencode($launchurl)), 'Android browser fallback missing');
+echo "PASS: Moodle Android app and browser fallback links.\n";
 
 $payload = synchronizer::user($user);
 check($payload['subject'] === 'UNI-42' && $payload['displayName'] === 'Test Student'

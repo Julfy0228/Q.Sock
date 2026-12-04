@@ -12,5 +12,5 @@ require_capability('mod/qsock:view', context_module::instance($module->id));
 $url = \local_qsock\client::launch($USER, (int)$course->id, $activity->callid ?: null);
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
-header('Location: ' . $url);
+header('Location: ' . \local_qsock\client::launch_location($url, $_SERVER['HTTP_USER_AGENT'] ?? ''));
 exit;

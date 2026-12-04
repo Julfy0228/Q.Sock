@@ -76,10 +76,25 @@ public sealed class ThemeColorItem(string key, string label, string value) : Vie
     private Avalonia.Media.Color color = Avalonia.Media.Color.Parse(value);
     public string Key { get; } = key;
     public string Label { get; } = label;
+    private bool expanded;
+
     public string Value => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+    public Avalonia.Media.IBrush Swatch => new Avalonia.Media.SolidColorBrush(color);
+    public bool Expanded
+    {
+        get => expanded;
+        set => Set(ref expanded, value);
+    }
     public Avalonia.Media.Color SelectedColor
     {
         get => color;
-        set => Set(ref color, value);
+        set
+        {
+            if (Set(ref color, value))
+            {
+                Notify(nameof(Value));
+                Notify(nameof(Swatch));
+            }
+        }
     }
 }

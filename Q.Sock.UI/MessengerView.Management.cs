@@ -21,16 +21,22 @@ public sealed partial class MessengerView
             async name =>
             {
                 var source = client!;
+                var form = dialog;
                 var result = await source.Post<JsonElement>("api/guilds", new { name });
                 var id = result.GetProperty("id").GetGuid();
-                var updatedGuilds = await source.Get<GuildInfo[]>("api/guilds");
-                var updatedChats = await source.Get<ChatInfo[]>("api/chats");
-                if (client == source && updatedGuilds.FirstOrDefault(guild => guild.Id == id) is { } guild)
+                await AfterWorkspaceCreation(source, form, "Пространство создано", async () =>
                 {
+                    var updatedGuilds = await source.Get<GuildInfo[]>("api/guilds");
+                    var updatedChats = await source.Get<ChatInfo[]>("api/chats");
+                    if (client != source)
+                        return;
                     guilds = updatedGuilds;
                     chats = updatedChats;
-                    await NavigateToGuild(guild);
-                }
+                    if (guilds.FirstOrDefault(guild => guild.Id == id) is { } guild)
+                        await NavigateToGuild(guild);
+                    else
+                        RebuildNavigation();
+                });
             }
         );
 
@@ -108,7 +114,7 @@ public sealed partial class MessengerView
         var discussionOptions = Column(Text("Канал для сообщений из звонка"), discussion);
         discussionOptions.IsVisible = false;
         type.SelectionChanged += (_, _) => discussionOptions.IsVisible = type.SelectedIndex == 1;
-        var search = Input("@логин");
+        var search = UserLookupInput();
         var choices = new StackPanel { Spacing = 6 };
         var known = new StackPanel { Spacing = 6 };
         var selected = new HashSet<Guid>();
@@ -122,7 +128,6 @@ public sealed partial class MessengerView
                 var entry = Button($"Открыть чат с {name}", () => Run(async () =>
                 {
                     await WriteToMember(source, person.Id);
-                    CloseDialog();
                 }));
                 entry.Content = identity;
                 entry.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
@@ -184,32 +189,16 @@ public sealed partial class MessengerView
             form.Children.Add(discussionOptions);
         if (chatType != "direct")
         {
-            var create = Primary(
-                "Создать",
-                () =>
-                    Run(async () =>
-                    {
-                        var result = await client!.Post<JsonElement>(
-                            "api/chats",
-                            new CreateChat
-                            {
-                                Type = chatType ?? ((Choice)type.SelectedItem!).Value,
-                                Name = name.Text ?? "",
-                                GuildId = guildId,
-                                DiscussionChannelId = type.SelectedIndex == 1
-                                    ? ((DiscussionChoice?)discussion.SelectedItem)?.Id : null,
-                                UserIds = selected.ToArray(),
-                            }
-                        );
-                        await RefreshWorkspace();
-                        var created = chats.Single(chat => chat.Id == result.GetProperty("id").GetGuid());
-                        if (created.Type != "room")
-                            await SelectChat(created);
-                        CloseDialog();
-                    })
-            );
-            create.IsEnabled = false;
-            name.TextChanged += (_, _) => create.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
+            var create = SubmitName(name, "Создать", chatName => CreateAndOpenChat(source, new CreateChat
+            {
+                Type = chatType ?? ((Choice)type.SelectedItem!).Value,
+                Name = chatName,
+                GuildId = guildId,
+                DiscussionChannelId = type.SelectedIndex == 1
+                    ? ((DiscussionChoice?)discussion.SelectedItem)?.Id : null,
+                UserIds = selected.ToArray(),
+            }));
+            create.Classes.Add("primary");
             form.Children.Add(create);
         }
         await ShowDialog(chatType switch
@@ -218,6 +207,66 @@ public sealed partial class MessengerView
             "group" => "Новый групповой чат",
             _ => "Новый канал",
         }, form, maxWidth: guildId is null ? 600 : 420, activity: guildId is null);
+    }
+
+    private async Task CreateAndOpenChat(MessengerClient source, CreateChat request)
+    {
+        if (client != source)
+            return;
+        var form = dialog;
+        var result = await source.Post<JsonElement>("api/chats", request);
+        var id = result.GetProperty("id").GetGuid();
+        await AfterWorkspaceCreation(source, form, request.Type switch
+        {
+            "room" => "Голосовая комната создана",
+            "channel" => "Канал создан",
+            _ => "Чат создан",
+        }, async () =>
+        {
+            var updated = await source.Get<ChatInfo[]>("api/chats");
+            if (client != source)
+                return;
+            chats = updated;
+            if (request.Type is "direct" or "group")
+            {
+                selectedGuild = null;
+                navigationSection = "Чаты";
+            }
+            if (chats.FirstOrDefault(chat => chat.Id == id) is { Type: not "room" } created)
+                await SelectChat(created);
+            else
+                RebuildNavigation();
+        });
+    }
+
+    private async Task AfterWorkspaceCreation(MessengerClient source, Border? form, string title, Func<Task> open)
+    {
+        if (client != source)
+            return;
+        workspaceRevision++;
+        if (dialog == form && form is not null)
+            CloseDialog();
+        try
+        {
+            await open();
+        }
+        catch (Exception exception)
+        {
+            ClientDiagnostics.Record(title, exception);
+            if (client == source && dialog is null)
+                await ShowDialog(title, Text("Не удалось обновить экран. Откройте список ещё раз."));
+        }
+    }
+
+    private static TextBox UserLookupInput()
+    {
+        var input = Input("логин");
+        var prefix = Text("@", 14, "muted");
+        prefix.Margin = new Thickness(10, 0, 0, 0);
+        prefix.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        input.InnerLeftContent = prefix;
+        Avalonia.Automation.AutomationProperties.SetName(input, "Логин пользователя");
+        return input;
     }
 
     private static Task<Profile[]> FindUsers(MessengerClient source, string? query)
@@ -230,7 +279,7 @@ public sealed partial class MessengerView
 
     private async Task ShowContacts()
     {
-        var search = Input("@логин");
+        var search = UserLookupInput();
         var results = new StackPanel { Spacing = 8 };
         var friends = await client!.Get<FriendInfo[]>("api/friends");
         foreach (var friend in friends)
@@ -296,23 +345,8 @@ public sealed partial class MessengerView
                                         () =>
                                             Run(async () =>
                                             {
-                                                var result = await client.Post<JsonElement>(
-                                                    "api/chats",
-                                                    new CreateChat
-                                                    {
-                                                        Type = "direct",
-                                                        UserIds = [person.Id],
-                                                    }
-                                                );
-                                                selectedGuild = null;
-                                                await RefreshWorkspace();
-                                                await SelectChat(
-                                                    chats.Single(chat =>
-                                                        chat.Id
-                                                        == result.GetProperty("id").GetGuid()
-                                                    )
-                                                );
-                                                CloseDialog();
+                                                if (client is { } source)
+                                                    await WriteToMember(source, person.Id);
                                             })
                                     ),
                                     Button(
@@ -451,6 +485,7 @@ public sealed partial class MessengerView
             await ShowCall(callId);
             return;
         }
+        if (await TryOpenHostedDirectCall(callId)) return;
         var bridge = await client!.Post<JsonElement>($"api/auth/bridge?callId={callId}");
         var address = new Uri(
             client.Server,

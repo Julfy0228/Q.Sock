@@ -452,6 +452,10 @@ namespace Q.Sock.Server.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<byte[]>("AvatarData").HasColumnType("BLOB");
+
+                    b.Property<Guid?>("AvatarVersion").HasColumnType("TEXT");
+
                     b.Property<bool>("DeletionRequested")
                         .HasColumnType("INTEGER");
 

@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Q.Sock.UI"
         x:Class="Q.Sock.UI.MessengerStyles">
     <Style Selector="ToggleSwitch">
         <Setter Property="OnContent" Value="Вкл" />
@@ -90,6 +91,22 @@
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="Button.attachment-preview">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="Button.attachment-preview:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.call-control">
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Button.call-control:focus-visible /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource accentText}" />
+        <Setter Property="BorderThickness" Value="2" />
     </Style>
     <Style Selector="Button.quiet">
         <Setter Property="Background" Value="Transparent" />
@@ -196,12 +213,23 @@
         <Setter Property="Opacity" Value="1" />
         <Setter Property="IsHitTestVisible" Value="True" />
     </Style>
+    <Style Selector="ui|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource text}" />
+    </Style>
+    <Style Selector="Button.danger ui|MaterialIcon">
+        <Setter Property="Foreground" Value="White" />
+    </Style>
     <Style Selector="Button.danger">
         <Setter Property="Background" Value="{DynamicResource danger}" />
         <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource dangerHover}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.danger:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource dangerHover}" />
+        <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="MenuItem.danger">
         <Setter Property="Foreground" Value="{DynamicResource dangerText}" />

@@ -7,6 +7,8 @@ public sealed class GuildEntity
     public string Name { get; set; } = "";
     public bool Managed { get; set; }
     public bool DeletionRequested { get; set; }
+    public Guid? AvatarVersion { get; set; }
+    public byte[]? AvatarData { get; set; }
 }
 
 public sealed class GuildMemberEntity

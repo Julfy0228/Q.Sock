@@ -15,7 +15,8 @@ public sealed class MessengerController(
     AccessService access,
     MessengerService messenger,
     IWebHostEnvironment env,
-    IConfiguration configuration
+    IConfiguration configuration,
+    ILogger<MessengerController> logger
 ) : ControllerBase
 {
     private Guid Me => User.UserId();
@@ -122,6 +123,18 @@ public sealed class MessengerController(
             .Select(chat => chat.DirectUserId!.Value).Distinct().ToArray();
         var avatars = await db.Users.Where(user => directUsers.Contains(user.Id))
             .ToDictionaryAsync(user => user.Id, user => user.AvatarVersion);
+        var groups = result.Where(chat => chat.Type == "group").Select(chat => chat.Id).ToArray();
+        var groupAvatars = await db.ChatParticipants.Where(member => member.Active && member.UserId != Me &&
+                groups.Contains(member.ChatId))
+            .Join(db.Users.Where(user => !user.IsSuspended), member => member.UserId, user => user.Id,
+                (member, user) => new { member.ChatId, user.Id, user.UserName, user.DisplayName, user.AvatarVersion })
+            .OrderBy(item => item.UserName).ThenBy(item => item.Id).ToArrayAsync();
+        var groupMembers = groupAvatars.GroupBy(item => item.ChatId).ToDictionary(group => group.Key,
+            group => group.Take(3).Select(item => new ChatAvatarMember
+            {
+                UserId = item.Id, Name = item.DisplayName == "" ? item.UserName! : item.DisplayName,
+                AvatarVersion = item.AvatarVersion,
+            }).ToArray());
         var previews = await db
             .Database.SqlQuery<ChatListPreview>(
                 $"""
@@ -144,6 +157,7 @@ public sealed class MessengerController(
         {
             if (chat.DirectUserId is { } other)
                 chat.AvatarVersion = avatars.GetValueOrDefault(other);
+            chat.AvatarMembers = groupMembers.GetValueOrDefault(chat.Id) ?? [];
             if (chat.Type == "room")
                 continue;
             if (!previews.TryGetValue(chat.Id, out var preview))
@@ -231,7 +245,14 @@ public sealed class MessengerController(
             db.ChangeTracker.Clear();
             return new { id = (await db.Chats.SingleAsync(x => x.DirectKey == pair)).Id };
         }
-        await messenger.NotifyChat(chat.Id, "chats");
+        try
+        {
+            await messenger.NotifyChat(chat.Id, "chats");
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Chat {ChatId} was saved but the workspace notification failed", chat.Id);
+        }
         return new { id = chat.Id };
     }
 

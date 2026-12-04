@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import { VoiceSession } from '../../Q.Sock.Browser/wwwroot/engine.js';
 
 class Track extends EventTarget {
@@ -37,13 +37,18 @@ class Stream {
 
 globalThis.MediaStream = Stream;
 
+beforeEach(() => {
+  globalThis.window = { isSecureContext: true };
+  globalThis.document = {};
+});
+
 afterEach(() => {
   delete globalThis.window;
   delete globalThis.document;
   delete globalThis.Image;
 });
 
-async function join(devices, changed = () => {}) {
+async function join(devices, changed = () => {}, notice = message => assert.fail(message)) {
   const calls = [];
   const handlers = new Map();
   const hub = {
@@ -54,7 +59,7 @@ async function join(devices, changed = () => {}) {
       if (name === 'JoinCall') return { peers: [], muted: false, canShare: true };
     },
   };
-  const session = new VoiceSession(hub, changed, message => assert.fail(message), devices);
+  const session = new VoiceSession(hub, changed, notice, devices);
   await session.join({ id: 'test-call' }, { iceServers: [] });
   return { session, calls, handlers };
 }
@@ -71,18 +76,46 @@ test('microphone has an independent permission request and camera stops on leave
   });
 
   await session.mic();
-  assert.deepEqual(requests, [{audio: true}]);
+  const microphone = { audio: { noiseSuppression: true, echoCancellation: true } };
+  assert.deepEqual(requests, [microphone]);
   assert.deepEqual(session.local.getTracks(), [audio]);
   await session.mic();
-  assert.equal(audio.enabled, false);
+  assert.equal(audio.readyState, 'ended');
+  assert.deepEqual(session.local.getTracks(), []);
   await session.camera();
-  assert.deepEqual(requests, [{audio: true}, {video: true}]);
+  assert.deepEqual(requests, [microphone, { video: { facingMode: { ideal: 'user' } } }]);
 
   await session.dispose();
   assert.equal(audio.readyState, 'ended');
   assert.equal(video.readyState, 'ended');
   assert.equal(handlers.size, 0);
   assert.deepEqual(calls, ['JoinCall', 'LeaveCall']);
+});
+
+test('a blocked microphone does not request capture and a denied camera can retry', async () => {
+  const requests = [];
+  const notices = [];
+  let denied = true;
+  const { session } = await join({
+    async getUserMedia(constraints) {
+      requests.push(constraints);
+      if (denied) throw new DOMException('Denied', 'NotAllowedError');
+      return new Stream([new Track('video')]);
+    },
+  }, () => {}, message => notices.push(message));
+  document.permissionsPolicy = { allowsFeature: feature => feature !== 'microphone' };
+
+  await session.mic();
+  assert.equal(requests.length, 0);
+  assert.match(notices[0], /Откройте страницу Q\.Sock отдельно/);
+  await session.camera();
+  assert.equal(session.local.getTracks().length, 0);
+  assert.match(notices[1], /Разрешите камеру/);
+  denied = false;
+  await session.camera();
+  assert.equal(session.local.getVideoTracks().length, 1);
+  assert.equal(requests.length, 2);
+  await session.dispose();
 });
 
 test('a candidate waits until the preceding description finishes', async () => {

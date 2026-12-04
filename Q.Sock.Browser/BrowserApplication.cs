@@ -15,6 +15,7 @@ public sealed class BrowserApplication : Application
         ClientDiagnostics.Initialize(log: Console.Error.WriteLine);
         Styles.Add(new FluentTheme());
         BrowserTextClipboard.Attach();
+        BrowserMobileInput.Attach();
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -31,7 +32,7 @@ public sealed class BrowserApplication : Application
                 new BrowserQrScanner(),
                 notifications: new BrowserMessageNotifications(),
                 closeHostedCall: BrowserStorage.CloseHostedCall
-            );
+            ) { EmbeddedCall = BrowserStorage.IsEmbeddedCall() };
             BrowserMessageNotifications.OpenChat = view.OpenNotificationChat;
             BrowserMessageNotifications.OpenCall = view.OpenNotificationCall;
             BrowserMessageNotifications.OpenPush = view.OpenBrowserPush;

@@ -16,6 +16,50 @@ public sealed class AvatarsController(
 {
     private const int MaximumSize = 1024 * 1024;
 
+    [HttpGet("space/{id:guid}/{version:guid}")]
+    public async Task<IActionResult> GetSpaceImage(Guid id, Guid version)
+    {
+        var me = User.UserId();
+        await access.User(me);
+        if (!await db.GuildMembers.AnyAsync(member => member.GuildId == id && member.UserId == me && member.Active))
+            return NotFound();
+        var image = await db.Guilds.AsNoTracking().Where(guild => guild.Id == id && guild.AvatarVersion == version)
+            .Select(guild => guild.AvatarData).SingleOrDefaultAsync();
+        if (image is null) return NotFound();
+        Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(image, "image/png");
+    }
+
+    [HttpPost("space/{id:guid}"), RequestSizeLimit(MaximumSize + 8192)]
+    public async Task<IActionResult> SetSpace(Guid id, IFormFile file, CancellationToken cancellation)
+    {
+        var guild = await access.ManageGuild(id, User.UserId());
+        guild.AvatarData = await ReadAvatar(file, cancellation);
+        guild.AvatarVersion = Guid.NewGuid();
+        await db.SaveChangesAsync(cancellation);
+        await NotifySpace(id);
+        return Ok(new { guild.AvatarVersion });
+    }
+
+    [HttpDelete("space/{id:guid}")]
+    public async Task<IActionResult> RemoveSpace(Guid id)
+    {
+        var guild = await access.ManageGuild(id, User.UserId());
+        guild.AvatarData = null;
+        guild.AvatarVersion = null;
+        await db.SaveChangesAsync();
+        await NotifySpace(id);
+        return NoContent();
+    }
+
+    private async Task NotifySpace(Guid id)
+    {
+        var members = await db.GuildMembers.Where(member => member.GuildId == id && member.Active)
+            .Select(member => member.UserId.ToString()).ToArrayAsync();
+        await hub.Clients.Users(members).SendAsync("Changed", new { kind = "avatar", guildId = id });
+    }
+
     [HttpGet("{id:guid}/{version:guid}")]
     public async Task<IActionResult> GetImage(Guid id, Guid version)
     {
@@ -34,6 +78,15 @@ public sealed class AvatarsController(
     public async Task<IActionResult> Set(IFormFile file, CancellationToken cancellation)
     {
         var user = await access.User(User.UserId());
+        user.AvatarData = await ReadAvatar(file, cancellation);
+        user.AvatarVersion = Guid.NewGuid();
+        await db.SaveChangesAsync(cancellation);
+        await NotifyContacts(user.Id);
+        return Ok(new { user.AvatarVersion });
+    }
+
+    private static async Task<byte[]> ReadAvatar(IFormFile file, CancellationToken cancellation)
+    {
         if (file.Length is < 33 or > MaximumSize)
             throw new ApiException(400, "Изображение должно быть до 1 МБ.");
         using var image = new MemoryStream((int)file.Length);
@@ -41,11 +94,7 @@ public sealed class AvatarsController(
         var bytes = image.ToArray();
         if (!IsAvatarPng(bytes))
             throw new ApiException(400, "Загрузите PNG размером до 512 × 512 пикселей.");
-        user.AvatarData = bytes;
-        user.AvatarVersion = Guid.NewGuid();
-        await db.SaveChangesAsync(cancellation);
-        await NotifyContacts(user.Id);
-        return Ok(new { user.AvatarVersion });
+        return bytes;
     }
 
     [HttpDelete("me")]

@@ -122,13 +122,16 @@ public sealed partial class MessengerView
             if (spaceBack is not null)
                 spaceBack.IsVisible = narrow;
             if (sidebarToggle is not null)
-                sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль";
+                sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль" && selectedGuild is null;
+            UpdateInlineCallPresentation();
+            var beforeCompact = workspaceView.IsSidebarCompact;
             workspaceView.SetLayout(
                 Bounds.Width, showConversation, selectedChat?.Type == "direct", membersOpen,
                 profilePage: navigationSection == "Профиль", searching: searchingMessages,
                 searchResultsVisible: searchResultsVisible, navigationCanSearch: NavigationCanSearch,
-                navigationSearchOpen: navigationSearchOpen
+                navigationSearchOpen: navigationSearchOpen, compactChannelsAllowed: selectedGuild is not null
             );
+            if (beforeCompact != workspaceView.IsSidebarCompact) RebuildNavigation();
             messageList.Margin = new Thickness(narrow ? 16 : 28, 20);
             if (conversationHeaderTitle is not null)
                 conversationHeaderTitle.FontSize = narrow ? 18 : 24;

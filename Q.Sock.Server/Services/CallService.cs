@@ -17,6 +17,7 @@ public sealed class CallPresence
     internal ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, byte>> Invitations { get; } = new();
     public SemaphoreSlim Gate { get; } = new(1, 1);
     public ConcurrentDictionary<string, (bool Muted, bool CanShare)> Policies { get; } = new();
+    public ConcurrentDictionary<Guid, DateTime> ReconnectingUntil { get; } = new();
 }
 
 public sealed class CallService(
@@ -153,6 +154,9 @@ public sealed class CallService(
             db.CallParticipants.Add(cp);
         }
         await db.SaveChangesAsync();
+        foreach (var previous in presence.Peers.Values.Where(peer =>
+            peer.CallId == callId && peer.SessionId == sessionId && peer.ConnectionId != connectionId).ToArray())
+            await LeaveLocked(previous.ConnectionId, allowReconnect: true);
         var peers = presence.Peers.Values
             .Where(peer => peer.CallId == callId && peer.ConnectionId != connectionId)
             .ToArray();
@@ -161,6 +165,7 @@ public sealed class CallService(
         if (presence.Peers.TryGetValue(connectionId, out var old) && old.CallId != callId)
             await LeaveLocked(connectionId);
         presence.Peers[connectionId] = new(connectionId, user, callId, sessionId);
+        presence.ReconnectingUntil.TryRemove(callId, out _);
         var muted = cp.Muted || !p.CanSpeak;
         var canShare = cp.CanShare && p.CanShare;
         presence.Policies[connectionId] = (muted, canShare);
@@ -219,12 +224,12 @@ public sealed class CallService(
             );
     }
 
-    public async Task Leave(string connectionId)
+    public async Task Leave(string connectionId, bool allowReconnect = false)
     {
         await presence.Gate.WaitAsync();
         try
         {
-            await LeaveLocked(connectionId);
+            await LeaveLocked(connectionId, allowReconnect);
         }
         finally
         {
@@ -232,7 +237,7 @@ public sealed class CallService(
         }
     }
 
-    private async Task LeaveLocked(string connectionId)
+    private async Task LeaveLocked(string connectionId, bool allowReconnect = false)
     {
         presence.Policies.TryRemove(connectionId, out _);
         if (!presence.Peers.TryRemove(connectionId, out var peer))
@@ -249,7 +254,13 @@ public sealed class CallService(
                 await messenger.NotifyChat(chat, "call-presence");
             return;
         }
-        await CloseEmptyCall(peer.CallId);
+        if (allowReconnect)
+        {
+            presence.ReconnectingUntil[peer.CallId] = DateTime.UtcNow.AddSeconds(75);
+            var chatId = await db.Calls.Where(call => call.Id == peer.CallId).Select(call => call.ChatId).SingleOrDefaultAsync();
+            if (chatId != Guid.Empty) await messenger.NotifyChat(chatId, "call-presence");
+        }
+        else await CloseEmptyCall(peer.CallId);
     }
 
     private async Task CloseEmptyCall(Guid callId)
@@ -269,14 +280,21 @@ public sealed class CallService(
         await presence.Gate.WaitAsync();
         try
         {
-            var active = presence.Peers.Values.Select(peer => peer.CallId).Distinct().ToArray();
-            var cutoff = DateTime.UtcNow.AddMinutes(-2);
+            var now = DateTime.UtcNow;
+            var active = presence.Peers.Values.Select(peer => peer.CallId)
+                .Concat(presence.ReconnectingUntil.Where(entry => entry.Value > now).Select(entry => entry.Key)).Distinct().ToArray();
+            var cutoff = now.AddMinutes(-2);
             var stale = await db.Calls.Where(call => call.Status == "live" &&
                 call.CreatedAtUtc < cutoff && !active.Contains(call.Id) &&
                 (call.StartsAtUtc == null || call.StartsAtUtc < cutoff))
                 .Select(call => call.Id).ToArrayAsync();
             foreach (var call in stale)
                 await CloseEmptyCall(call);
+            foreach (var entry in presence.ReconnectingUntil.Where(entry => entry.Value <= now).ToArray())
+            {
+                presence.ReconnectingUntil.TryRemove(entry.Key, out _);
+                if (!active.Contains(entry.Key)) await CloseEmptyCall(entry.Key);
+            }
         }
         finally
         {
@@ -356,7 +374,7 @@ public sealed class CallService(
             OrganizerId = c.OrganizerId,
             Title = c.Title,
             Status = c.Status,
-            StartsAtUtc = c.StartsAtUtc,
+            StartsAtUtc = c.StartsAtUtc is { } start ? DateTime.SpecifyKind(start, DateTimeKind.Utc) : null,
             DurationMinutes = c.DurationMinutes,
             Reminder = c.Reminder,
             ContactEmail = c.ContactEmail,

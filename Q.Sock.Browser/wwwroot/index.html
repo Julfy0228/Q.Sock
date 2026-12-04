@@ -2,7 +2,7 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Q.Sock</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <style>
@@ -11,8 +11,19 @@
         :root { --startup-background: #313338; --startup-text: #f2f3f5; --startup-error: #ffb4ab; }
       }
       html, body, #out { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--startup-background); }
-      #out { position: fixed; inset: 0; box-sizing: border-box; }
+      #out { position: fixed; top: var(--viewport-top, 0px); left: 0; right: 0;
+        height: var(--viewport-height, 100%); box-sizing: border-box; }
+      .mobile-ime {
+        position: absolute; z-index: -1; width: 1px; height: 18px; padding: 0; border: 0;
+        font-size: 16px; background: transparent; color: transparent; caret-color: transparent;
+        opacity: .01; pointer-events: none; resize: none;
+      }
       .loading { display: grid; place-items: center; height: 100%; color: var(--startup-text); font: 16px system-ui; }
+      .startup-progress { display: grid; gap: 12px; width: min(320px, 85vw); }
+      .startup-progress progress { width: 100%; height: 12px; accent-color: #268ddd; }
+      .file-drop-hint { position: fixed; z-index: 20; inset: 20% 12%; display: grid; place-items: center;
+        border: 2px dashed #fff8; border-radius: 16px; background: #141d2dea; color: white; pointer-events: none; }
+      .file-drop-hint[hidden] { display: none; }
       .startup-error { box-sizing: border-box; padding: 24px; text-align: center; overflow: auto; overflow-wrap: anywhere; color: var(--startup-error); }
       .call-media {
         display: grid;
@@ -46,6 +57,7 @@
       .call-media.single-participant .call-tile { min-height: 0; aspect-ratio: auto; }
       .call-media.has-expanded { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
       .call-media.has-expanded .call-tile:not(.expanded) { display: none; }
+      .call-tile.expanded { touch-action: none; }
       .call-tile.expanded {
         min-height: 0;
         aspect-ratio: auto;
@@ -60,6 +72,7 @@
         color: white;
         font: 600 24px Inter, system-ui;
       }
+      button.call-avatar { border: 0; padding: 0; cursor: pointer; }
       .call-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
       .call-tile video {
         position: absolute;
@@ -93,9 +106,15 @@
         font: 12px Inter, system-ui;
       }
       .call-tile-label { left: 10px; max-width: 47%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .call-expand { right: 10px; border: 1px solid #ffffff48; cursor: pointer; }
+      .call-expand { right: 10px; border: 1px solid #ffffff48; cursor: pointer; font-size: 19px; line-height: 1; }
       .call-expand:hover { background: #171a22; }
       .call-tile [hidden] { display: none; }
+      .call-tile.speaking::after { content: ''; position: absolute; inset: 0; border: 3px solid seagreen;
+        border-radius: inherit; pointer-events: none; z-index: 4; }
+      .call-audio-settings { position: absolute; z-index: 3; left: 8px; top: 8px; border-radius: 6px;
+        background: #171a22ed; color: white; padding: 4px 8px; font: 12px system-ui; }
+      .call-audio-settings summary { cursor: pointer; list-style: none; font-size: 19px; }
+      .call-audio-settings label { display: flex; align-items: center; gap: 5px; }
       .clipboard-dialog {
         background: #313338;
         color: #f2f3f5;
@@ -123,7 +142,7 @@
     </style>
   </head>
   <body>
-    <div id="out"><div class="loading">Загрузка Q.Sock…</div></div>
+    <div id="out"><div class="loading"><div class="startup-progress"><label for="startup-bar">Загрузка WebAssembly и ресурсов…</label><progress id="startup-bar"></progress></div></div></div>
     <script type="module">
       import('./launch.js').then(module => module.prepareLaunch()).catch(error => console.error(error));
       import('./main.js').catch(error => {

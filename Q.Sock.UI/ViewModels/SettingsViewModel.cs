@@ -31,7 +31,6 @@ public sealed class SettingsViewModel : ViewModel
     public ObservableCollection<AccountSettingsItem> Accounts { get; } = [];
     public AsyncCommand PluginsCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand AddAccountCommand { get; init; } = new(() => Task.CompletedTask);
-    public AsyncCommand EditThemeCommand { get; init; } = new(() => Task.CompletedTask);
     public AsyncCommand AdminCommand { get; init; } = new(() => Task.CompletedTask);
 }
 

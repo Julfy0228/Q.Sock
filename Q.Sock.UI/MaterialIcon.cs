@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 namespace Q.Sock.UI;
@@ -41,14 +40,17 @@ public sealed class MaterialIcon : Control
 
     static MaterialIcon() => AffectsRender<MaterialIcon>(ForegroundProperty);
 
-    public MaterialIcon(string name, double size = 20)
+    public MaterialIcon(string name, double size = 20) : this(name, size, null) { }
+
+    public MaterialIcon(string name, double size, IBrush? foreground)
     {
         IconName =
             ResolveName(name)
             ?? throw new ArgumentException("Неизвестная Material-иконка.", nameof(name));
         Width = size;
         Height = size;
-        this.Bind(ForegroundProperty, new DynamicResourceExtension("text"));
+        if (foreground is not null)
+            Foreground = foreground;
         if (!Drawings.TryGetValue(IconName, out drawing!))
         {
             drawing = Sources.Value[IconName].Select(CreateDrawing).ToArray();

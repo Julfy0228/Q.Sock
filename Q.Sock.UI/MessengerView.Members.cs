@@ -186,7 +186,7 @@ public sealed partial class MessengerView
         if (groups.Count > 0)
             subtitle += " · " + string.Join(", ", groups);
         var identity = PersonIdentity(name, id, avatarVersion, subtitle, color);
-        var row = Surface(identity, "panel", new Thickness(2, 5), 6);
+        var row = Surface(identity, "panel", new Thickness(8, 6), 9);
         if (actions.Items.Count > 0)
         {
             row.Focusable = true;
@@ -195,22 +195,8 @@ public sealed partial class MessengerView
         return row;
     }
 
-    private async Task WriteToMember(MessengerClient source, Guid userId)
-    {
-        var direct = await source.Post<JsonElement>(
-            "api/chats", new CreateChat { Type = "direct", UserIds = [userId] }
-        );
-        if (client != source)
-            return;
-        var id = direct.GetProperty("id").GetGuid();
-        var updated = await source.Get<ChatInfo[]>("api/chats");
-        if (client == source && updated.FirstOrDefault(chat => chat.Id == id) is { } chat)
-        {
-            chats = updated;
-            CloseDialog();
-            await SelectChat(chat);
-        }
-    }
+    private Task WriteToMember(MessengerClient source, Guid userId) =>
+        CreateAndOpenChat(source, new CreateChat { Type = "direct", UserIds = [userId] });
 
     private bool CanManageChat(ChatInfo chat) => chat.CanManage || profile?.IsAdmin == true;
 

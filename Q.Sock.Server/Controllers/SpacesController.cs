@@ -29,6 +29,7 @@ public sealed partial class SpacesController(
                     new GuildInfo
                     {
                         Id = g.Id,
+                        AvatarVersion = g.AvatarVersion,
                         Name = g.Name,
                         Managed = g.Managed,
                         CanManage =

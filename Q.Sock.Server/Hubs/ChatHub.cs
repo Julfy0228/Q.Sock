@@ -9,12 +9,14 @@ using Q.Sock.Shared.Models;
 namespace Q.Sock.Server.Hubs;
 
 [Authorize]
-public sealed class ChatHub(CallService calls, MessengerService messenger) : Hub
+public sealed class ChatHub(CallService calls, MessengerService messenger, UserPresence presence,
+    IDbContextFactory<ChatDbContext> factory) : Hub
 {
     public override async Task OnConnectedAsync()
     {
         if (Guid.TryParse(Context.User?.FindFirst("sid")?.Value, out var sid))
             await Groups.AddToGroupAsync(Context.ConnectionId, SessionGroup(sid));
+        presence.Connect(Context.ConnectionId, Context.User!.UserId());
         await base.OnConnectedAsync();
     }
 
@@ -36,7 +38,18 @@ public sealed class ChatHub(CallService calls, MessengerService messenger) : Hub
 
     public override async Task OnDisconnectedAsync(Exception? e)
     {
-        await calls.Leave(Context.ConnectionId);
+        presence.Disconnect(Context.ConnectionId);
+        try { await calls.Leave(Context.ConnectionId, allowReconnect: true); }
+        finally
+        {
+            if (Guid.TryParse(Context.User?.FindFirst("sid")?.Value, out var sid))
+            {
+                await using var db = await factory.CreateDbContextAsync();
+                var now = DateTime.UtcNow;
+                await db.DeviceSessions.Where(session => session.Id == sid && session.LastActivityAtUtc < now)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.LastActivityAtUtc, now));
+            }
+        }
         await base.OnDisconnectedAsync(e);
     }
 

@@ -19,16 +19,23 @@ public partial class MainWindow : Window
             var messenger = new MessengerView(new SessionFallbackAccountRepository(new AccountStore()),
                 openCallWindow: OpenCallWindow, notifications: notifications, hideToTray: notifications.HideToTray);
             notifications.OpenChat = messenger.OpenAccountNotification;
-            Content = messenger;
+            AttachMessenger(messenger);
             return;
         }
         profile = Path.GetFullPath(profile);
-        Content = new MessengerView(
+        AttachMessenger(new MessengerView(
             new SessionFallbackAccountRepository(new AccountStore(profile)),
             preferences: new FileClientPreferences(profile),
             pluginCache: new FilePluginCache(Path.Combine(profile, "plugins")),
             openCallWindow: OpenCallWindow
-        );
+        ));
+    }
+
+    private void AttachMessenger(MessengerView messenger)
+    {
+        if (OperatingSystem.IsWindows())
+            messenger.CreateHostedCallView = (address, close, fallback) => new WindowsCallView(address, close, fallback);
+        Content = messenger;
     }
 
     private async Task OpenCallWindow(Guid callId, Uri address)

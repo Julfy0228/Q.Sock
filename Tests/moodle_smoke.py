@@ -181,6 +181,18 @@ def main():
         "materials": ["https://example.test/material.pdf"],
     }, teacher_token)
     assert lesson["status"] == "planned"
+    recurring_dates = [start + timedelta(weeks=2), start + timedelta(weeks=4)]
+    recurring = {
+        "chatId": room_id, "title": "Серия занятий", "startsAtUtc": start.isoformat(),
+        "durationMinutes": 90, "reminder": True,
+        "additionalStartsAtUtc": [date.isoformat() for date in recurring_dates],
+    }
+    request("/api/modules/moodle/lessons", "POST", recurring, teacher_token)
+    actual = [call for call in request("/api/calls", token=student_token) if call["title"] == recurring["title"]]
+    assert len(actual) == 3
+    assert {datetime.fromisoformat(call["startsAtUtc"]) for call in actual} == {start, *recurring_dates}
+    request("/api/modules/moodle/lessons", "POST", dict(recurring,
+        additionalStartsAtUtc=[(start + timedelta(weeks=1)).isoformat()]), teacher_token, expected=400)
     request("/api/modules/moodle/lessons", "POST", {
         "chatId": room_id, "title": "Unauthorized", "startsAtUtc": start.isoformat(), "durationMinutes": 90,
     }, student_token, expected=403)

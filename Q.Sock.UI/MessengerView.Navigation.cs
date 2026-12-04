@@ -38,12 +38,15 @@ public sealed partial class MessengerView
         home.Padding = new Thickness(0);
         home.Margin = new Thickness(0, 0, 0, 4);
         home.Classes.Add("rail-entry");
+        ToolTip.SetTip(home, "Личные сообщения");
+        Avalonia.Automation.AutomationProperties.SetName(home, "Личные сообщения");
         railItems.Children.Add(home);
+        AddUnreadChatShortcuts();
         foreach (var guild in guilds)
         {
             var current = guild;
-            var button = Button(guild.Name, () => NavigateToGuild(current));
-            var avatar = Avatar(guild.Name, guild.Id, AvatarKind.Space, 36);
+            var button = Button(guild.Name, () => Run(() => NavigateToGuild(current)));
+            var avatar = SpaceAvatar(guild);
             avatar.HorizontalAlignment = HorizontalAlignment.Center;
             button.Content = avatar;
             button.Width = button.Height = 48;
@@ -69,15 +72,21 @@ public sealed partial class MessengerView
         sidebarToggle = IconButton(workspaceView.Panels.SidebarVisible ? "ArrowBack" : "ArrowForward",
             workspaceView.Panels.SidebarVisible ? "Скрыть левую панель" : "Показать левую панель",
             () => Run(ToggleSidebar), compact: true);
-        sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль";
+        sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль" && selectedGuild is null;
         railItems.Children.Add(sidebarToggle);
         foreach (var action in PluginActions(ClientUiLocation.Sidebar))
             railItems.Children.Add(
                 IconButton(action.Icon, action.Title, () => Run(action.Execute), compact: true)
             );
+        foreach (var entry in railItems.Children.OfType<Button>())
+        {
+            entry.Width = entry.Height = 48;
+            entry.Padding = new Thickness(0);
+            if (!entry.Classes.Contains("rail-entry")) entry.Classes.Add("rail-entry");
+        }
         BuildBottomNavigation();
         navigation.Children.Clear();
-        if (accountRepository is IAccountPersistenceStatus { SessionOnly: true })
+        if (!workspaceView.IsSidebarCompact && accountRepository is IAccountPersistenceStatus { SessionOnly: true })
             navigation.Children.Add(Text("Временный сеанс · вход не сохранён", 11, "muted"));
         var search = navigationSearch.Text?.Trim() ?? "";
         if (navigationSection == "Профиль")
@@ -101,7 +110,7 @@ public sealed partial class MessengerView
                 var current = guild;
                 var entry = NavigationCard(guild.Name,
                     guild.Managed ? "Управляется интеграцией" : "Пространство",
-                    () => NavigateToGuild(current), guild.Name, guild.Id, AvatarKind.Space);
+                    () => Run(() => NavigateToGuild(current)), guild.Name, guild.Id, AvatarKind.Space);
                 AddScopeMenu(entry, guildId: guild.Id);
                 navigation.Children.Add(entry);
             }
@@ -117,7 +126,7 @@ public sealed partial class MessengerView
         if (selectedGuild is not null)
         {
             var guild = guilds.FirstOrDefault(item => item.Id == selectedGuild);
-            if (guild?.Managed == true)
+            if (guild?.Managed == true && !workspaceView.IsSidebarCompact)
             {
                 navigation.Children.Add(Text(ManagedDescription(), 12, "muted"));
                 navigation.Children.Add(new Separator { Margin = new Thickness(0, 8) });
@@ -139,22 +148,22 @@ public sealed partial class MessengerView
             .ToArray();
         foreach (var chat in items)
             navigation.Children.Add(ChatRow(chat));
-        if (items.Length == 0)
+        if (items.Length == 0 && !workspaceView.IsSidebarCompact)
             navigation.Children.Add(
                 EmptyList(
                     search.Length > 0 ? "Ничего не найдено" : "Здесь пока тихо",
                     search.Length > 0
                         ? "Попробуйте другое название."
-                        : selectedGuild is null ? "Создайте чат кнопкой «+»." : "В пространстве пока нет каналов."
+                        : selectedGuild is null ? "Нажмите «Новый чат» в правом верхнем углу." : "В пространстве пока нет каналов."
                 )
             );
         if (selectedGuild is Guid currentGuildId)
         {
             if (guilds.Any(guild => guild.Id == currentGuildId && guild.CanManage && !guild.Managed))
-                navigation.Children.Add(IconButton("Add", "Новый канал или комната", () => Run(CreateChat)));
+                navigation.Children.Add(IconButton("Add", "Новый канал или комната", () => Run(CreateChat), compact: workspaceView.IsSidebarCompact));
             foreach (var action in PluginActions(ClientUiLocation.Workspace))
                 navigation.Children.Add(
-                    IconButton(action.Icon, action.Title, () => Run(action.Execute))
+                    IconButton(action.Icon, action.Title, () => Run(action.Execute), compact: workspaceView.IsSidebarCompact)
                 );
         }
     }
@@ -213,7 +222,7 @@ public sealed partial class MessengerView
                 .ThenBy(chat => chat.Name)
                 .FirstOrDefault();
             if (channel is not null)
-                await Run(() => SelectChat(channel));
+                await SelectChat(channel);
         }
     }
 
@@ -259,9 +268,7 @@ public sealed partial class MessengerView
             ColumnDefinitions = new ColumnDefinitions("42,*,Auto"),
             ColumnSpacing = 8,
         };
-        grid.Children.Add(chat.DirectUserId is { } user
-            ? UserAvatar(chat.Name, user, chat.AvatarVersion)
-            : Avatar(chat.Name, chat.Id, AvatarKind.Chat));
+        grid.Children.Add(ChatAvatar(chat, 42));
         var preview = chat.LastMessagePreview.Replace('\n', ' ').Replace('\r', ' ');
         if (preview.Length == 0)
             preview =
@@ -295,6 +302,58 @@ public sealed partial class MessengerView
         return button;
     }
 
+    private Control ChatAvatar(ChatInfo chat, double size, bool interactive = true)
+    {
+        if (chat.DirectUserId is { } user)
+            return UserAvatar(chat.Name, user, chat.AvatarVersion, size, interactive);
+        if (chat.AvatarMembers.Length == 0) return Avatar(chat.Name, chat.Id, AvatarKind.Chat, size);
+        var people = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
+        var diameter = chat.AvatarMembers.Length == 1 ? size : chat.AvatarMembers.Length == 2 ? size * .72 : size * .62;
+        for (var index = 0; index < chat.AvatarMembers.Length; index++)
+        {
+            var member = chat.AvatarMembers[index];
+            var avatar = UserAvatar(member.Name, member.UserId, member.AvatarVersion, diameter, interactive, showPresence: false);
+            avatar.HorizontalAlignment = index == 1 ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            avatar.VerticalAlignment = index == 0 ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+            if (index == 2) avatar.HorizontalAlignment = HorizontalAlignment.Center;
+            people.Children.Add(avatar);
+        }
+        var members = chat.AvatarMembers.Select(member => member.UserId).ToArray();
+        var presence = new Border
+        {
+            Tag = members, Width = 12, Height = 12, CornerRadius = new CornerRadius(6),
+            BorderBrush = Brushes.White, BorderThickness = new Thickness(2),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+        };
+        people.Children.Add(presence);
+        TrackPresence(presence, members);
+        return people;
+    }
+
+    private void AddUnreadChatShortcuts()
+    {
+        foreach (var chat in chats.Where(chat => chat.GuildId is null && chat.UnreadCount > 0 && chat.Id != selectedChat?.Id)
+            .OrderByDescending(chat => chat.LastMessageAt).Take(5))
+        {
+            var avatar = ChatAvatar(chat, 36, interactive: false);
+            avatar.HorizontalAlignment = HorizontalAlignment.Center;
+            avatar.VerticalAlignment = VerticalAlignment.Center;
+            var badge = UnreadBadge(chat.UnreadCount);
+            badge.VerticalAlignment = VerticalAlignment.Bottom;
+            badge.IsHitTestVisible = false;
+            var shortcut = Button(chat.Name, () => Run(async () =>
+            {
+                if (navigationSection != "Чаты" || selectedGuild is not null) await NavigateTo("Чаты");
+                await SelectChat(chat);
+            }));
+            shortcut.Classes.Add("icon");
+            shortcut.Content = new Grid { Width = 48, Height = 48, Children = { avatar, badge } };
+            ToolTip.SetTip(shortcut, $"{chat.Name} · непрочитанных: {chat.UnreadCount}");
+            railItems.Children.Add(shortcut);
+        }
+    }
+
     private static Border UnreadBadge(int count)
     {
         var label = Text(count > 99 ? "99+" : count.ToString(), 11);
@@ -310,6 +369,32 @@ public sealed partial class MessengerView
 
     private Control ChannelRow(ChatInfo chat)
     {
+        if (workspaceView.IsSidebarCompact)
+        {
+            var compact = Button(chat.Name, () => Run(() =>
+                chat.Type == "room" ? StartCallForChat(chat) : SelectChat(chat)));
+            compact.Classes.Add("quiet");
+            if (selectedChat?.Id == chat.Id) compact.Classes.Add("selected");
+            compact.Padding = new Thickness(3);
+            compact.HorizontalAlignment = HorizontalAlignment.Stretch;
+            compact.HorizontalContentAlignment = HorizontalAlignment.Center;
+            var initial = string.IsNullOrWhiteSpace(chat.Name) ? "?" :
+                System.Globalization.StringInfo.GetNextTextElement(chat.Name.Trim()).ToUpperInvariant();
+            var icon = new MaterialIcon(chat.Type == "room" ? "VolumeUpOutlined" : "Tag", 16);
+            var contents = Row(icon, Text(initial, 13, strong: true));
+            contents.Spacing = 3;
+            var surface = new Grid { Children = { contents } };
+            if (chat.UnreadCount > 0)
+            {
+                var badge = UnreadBadge(chat.UnreadCount);
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                badge.Margin = new Thickness(0, -9, -12, 0);
+                surface.Children.Add(badge);
+            }
+            compact.Content = surface;
+            AddScopeMenu(compact, chat: chat);
+            return compact;
+        }
         var grid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("24,*,Auto"),

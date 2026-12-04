@@ -97,7 +97,11 @@ function setExpanded(session, id) {
   for (const [tileId, tile] of session.tiles) {
     const expanded = tileId === id;
     tile.element.classList.toggle('expanded', expanded);
-    tile.expand.textContent = expanded ? 'Свернуть' : 'Развернуть';
+    tile.expand.textContent = expanded ? '↙' : '↗';
+    const action = expanded ? 'Свернуть видео' : 'Развернуть видео';
+    tile.expand.title = action;
+    tile.expand.setAttribute('aria-label', action);
+    if (!expanded) tile.setZoom(1);
     tile.expand.setAttribute('aria-expanded', String(expanded));
   }
 }
@@ -105,9 +109,17 @@ function setExpanded(session, id) {
 function createTile(session, item) {
   const element = document.createElement('section');
   element.className = 'call-tile';
-  const avatar = document.createElement('div');
+  const avatar = document.createElement(item.muted ? 'div' : 'button');
   avatar.className = 'call-avatar';
-  avatar.setAttribute('aria-hidden', 'true');
+  if (item.muted) avatar.setAttribute('aria-hidden', 'true');
+  else {
+    avatar.type = 'button';
+    avatar.title = 'Открыть профиль';
+    avatar.setAttribute('aria-label', 'Открыть профиль ' + item.name);
+    avatar.addEventListener('pointerdown', event => event.stopPropagation());
+    avatar.addEventListener('click', () => managed.OpenProfile(session.id, item.userId, item.name,
+      session.avatarVersions[item.userId] || ''));
+  }
   const camera = createVideo('call-camera');
   const screen = createVideo('call-screen');
   const swap = document.createElement('button');
@@ -135,11 +147,113 @@ function createTile(session, item) {
 
   const microphone = item.muted ? null : document.createElement('audio');
   const screenAudio = item.muted ? null : document.createElement('audio');
-  if (microphone && screenAudio) element.append(microphone, screenAudio);
+  if (microphone && screenAudio) {
+    const sound = document.createElement('details');
+    sound.className = 'call-audio-settings';
+    const summary = document.createElement('summary');
+    summary.setAttribute('aria-label', 'Громкость участника');
+    summary.textContent = '⋯';
+    sound.addEventListener('pointerdown', event => event.stopPropagation());
+    sound.addEventListener('keydown', event => event.stopPropagation());
+    summary.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      sound.open = !sound.open;
+    });
+    sound.append(summary, volumeControls(session, microphone, 'Голос', 'Заглушить участника'),
+      volumeControls(session, screenAudio, 'Стрим', 'Выключить звук стрима'));
+    element.append(microphone, screenAudio, sound);
+  }
   session.grid.append(element);
   const tile = { element, avatar, camera, screen, swap, label, expand, microphone, screenAudio };
+  configureScreenZoom(session, tile, item.id);
   session.tiles.set(item.id, tile);
   return tile;
+}
+
+function configureScreenZoom(session, tile, id) {
+  let zoom = 1;
+  let startDistance = 0;
+  let startZoom = 1;
+  const touches = new Map();
+  tile.setZoom = value => {
+    zoom = Math.min(4, Math.max(1, value));
+    tile.screen.style.transform = zoom === 1 ? '' : 'scale(' + zoom + ')';
+  };
+  tile.zoomBy = factor => tile.setZoom(zoom * factor);
+  tile.canZoom = () => session.expanded === id && !tile.screen.hidden;
+  tile.element.addEventListener('wheel', event => {
+    if (!tile.canZoom() || !event.ctrlKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    tile.zoomBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
+  }, { passive: false });
+  const distance = () => {
+    const [a, b] = touches.values();
+    return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+  tile.element.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch' || !tile.canZoom() || event.target.closest('button, details')) return;
+    event.stopPropagation();
+    tile.element.setPointerCapture(event.pointerId);
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.size === 2) {
+      startDistance = distance();
+      startZoom = zoom;
+    }
+  });
+  tile.element.addEventListener('pointermove', event => {
+    if (!touches.has(event.pointerId)) return;
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (startDistance > 0) tile.setZoom(startZoom * distance() / startDistance);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    tile.element.addEventListener(type, event => {
+      if (touches.delete(event.pointerId)) startDistance = 0;
+    });
+  }
+}
+
+function volumeControls(session, audio, caption, muteCaption) {
+  const controls = document.createElement('div');
+  const volumeLabel = document.createElement('label');
+  const volume = document.createElement('input');
+  volume.type = 'range';
+  volume.min = '0';
+  volume.max = '200';
+  volume.value = '100';
+  const value = document.createElement('span');
+  value.textContent = '100%';
+  volumeLabel.append(caption, volume, value);
+  const muteLabel = document.createElement('label');
+  const mute = document.createElement('input');
+  mute.type = 'checkbox';
+  muteLabel.append(mute, muteCaption);
+  controls.append(volumeLabel, muteLabel);
+  let graph;
+  audio.releaseGain = () => { graph?.source.disconnect(); graph?.gain.disconnect(); };
+  const update = () => {
+    const requested = Number(volume.value) / 100;
+    value.textContent = `${volume.value}%`;
+    const gain = mute.checked ? 0 : requested;
+    if (gain > 1 && !graph && window.AudioContext) {
+      try {
+        session.audioContext ??= new AudioContext();
+        const source = session.audioContext.createMediaElementSource(audio);
+        const adjustment = session.audioContext.createGain();
+        source.connect(adjustment).connect(session.audioContext.destination);
+        graph = { source, gain: adjustment };
+        audio.volume = 1;
+      } catch (error) { console.debug('Q.Sock audio gain', error); }
+    }
+    if (graph) {
+      graph.gain.gain.value = gain;
+      session.audioContext.resume().catch(() => {});
+    } else audio.volume = Math.min(1, gain);
+  };
+  volume.addEventListener('input', update);
+  mute.addEventListener('change', update);
+  return controls;
 }
 
 function placeVideo(tile) {
@@ -174,6 +288,7 @@ function render(session, state) {
       if (!medium) continue;
       session.blockedAudio.delete(medium);
       medium.srcObject = null;
+      medium.releaseGain?.();
     }
     tile.element.remove();
     session.tiles.delete(id);
@@ -210,11 +325,21 @@ function publishState(session, state) {
     camera: state.camera,
     sharing: state.sharing,
     expanded: session.expanded !== null,
+    speakerId: session.speakerId ?? null,
     participants: state.call ? state.peers.length + 1 : 0,
   }));
 }
 
 export const media = {
+  async microphones() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      return JSON.stringify(devices.filter(device => device.kind === 'audioinput' && device.deviceId &&
+        !['default', 'communications'].includes(device.deviceId)).map((device, index) => ({
+          id: device.deviceId, name: device.label || 'Микрофон ' + (index + 1),
+        })));
+    } catch { return '[]'; }
+  },
   createHost(id) {
     const host = document.createElement('div');
     const grid = document.createElement('div');
@@ -233,10 +358,51 @@ export const media = {
       for (const audio of session.blockedAudio) playAudio(session, audio);
       session.blockedAudio.clear();
     };
-    for (const event of ['click', 'keydown']) {
+    for (const event of ['click', 'pointerup', 'keydown']) {
       document.addEventListener(event, resumeAudio, { capture: true, signal: session.gestures.signal });
     }
     session.engine = new VoiceSession(hub, (state) => render(session, state), (message) => managed.Notice(id, message));
+    document.addEventListener('keydown', event => {
+      const tile = session.tiles.get(session.expanded);
+      if (!event.ctrlKey || !tile?.canZoom() || !session.grid.getClientRects().length ||
+          event.target.closest?.('input, textarea, [contenteditable=true]')) return;
+      if (event.key === '+' || event.key === '=') tile.zoomBy(1.15);
+      else if (event.key === '-') tile.zoomBy(1 / 1.15);
+      else if (event.key === '0') tile.setZoom(1);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, { capture: true, signal: session.gestures.signal });
+    let samplingVoice = false;
+    session.speechTimer = setInterval(async () => {
+      if (!session.state?.call || samplingVoice) return;
+      const state = session.state;
+      let speakerId = null;
+      let localSpeaking = false;
+      const sender = state.peers[0]?.pc.getTransceivers()[0]?.sender;
+      if (state.mic && sender?.getStats) {
+        samplingVoice = true;
+        try {
+          const stats = await sender.getStats();
+          if (session.state?.call !== state.call) return;
+          localSpeaking = Array.from(stats.values()).some(stat => stat.type === 'media-source' &&
+            stat.kind === 'audio' && (stat.audioLevel ?? 0) > 0.035);
+        } catch { } finally { samplingVoice = false; }
+      }
+      session.tiles.get('local')?.element.classList.toggle('speaking', localSpeaking);
+      for (const peer of session.state.peers) {
+        const receiver = peer.pc.getTransceivers()[0]?.receiver;
+        const speaking = (receiver?.getSynchronizationSources?.() ?? [])
+          .some(source => (source.audioLevel ?? 0) > 0.035 && performance.now() - source.timestamp < 650);
+        session.tiles.get(peer.id)?.element.classList.toggle('speaking', speaking);
+        if (speaking) speakerId ??= peer.userId;
+      }
+      if (localSpeaking) speakerId ??= session.localUserId;
+      if (speakerId !== session.speakerId) {
+        session.speakerId = speakerId;
+        publishState(session, session.state);
+      }
+    }, 250);
     sessions.set(id, session);
     return host;
   },
@@ -263,15 +429,21 @@ export const media = {
       session.localUserId = data.localUserId;
       session.localAvatarColor = data.localAvatarColor;
       await session.engine.join(data.call, data.ice);
+    } else if (command === 'rejoin') {
+      session.hub.connectionId = data;
+      await session.engine.rejoin();
     } else if (command === 'mic') await session.engine.mic();
     else if (command === 'camera') await session.engine.camera();
-    else if (command === 'share') await session.engine.share();
+    else if (command === 'share') await session.engine.share(data);
+    else if (command === 'mic-options') await session.engine.setMicrophoneOptions(data);
     else if (command === 'leave') await session.engine.leave();
     else if (command === 'dispose') {
       try {
         await session.engine.dispose();
       } finally {
         session.gestures.abort();
+        clearInterval(session.speechTimer);
+        if (session.audioContext) session.audioContext.close().catch(() => {});
         sessions.delete(id);
       }
     } else throw Error('Неизвестная команда медиамоста.');

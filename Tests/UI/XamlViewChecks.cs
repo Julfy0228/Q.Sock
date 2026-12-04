@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Headless;
@@ -76,12 +77,12 @@ internal static class XamlViewChecks
                 Check(password.PasswordChar == '*', "Пароль должен быть скрыт при открытии входа.");
                 visibility.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
                 Check(
-                    password.PasswordChar == '\0' && password.Text == "test-password" &&
+                    password.RevealPassword && password.PasswordChar == '*' && password.Text == "test-password" &&
                         password.IsFocused && AutomationProperties.GetName(visibility) == "Скрыть пароль",
                     "Показ пароля должен сохранять текст, фокус и подпись кнопки."
                 );
                 visibility.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
-                Check(password.PasswordChar == '*', "Повторное нажатие должно скрывать пароль.");
+                Check(!password.RevealPassword && password.PasswordChar == '*', "Повторное нажатие должно скрывать пароль.");
                 view.SetViewport(new(390, 740));
                 Check(Button(view, "Войти").HorizontalAlignment == Avalonia.Layout.HorizontalAlignment.Stretch,
                     "На узком экране кнопка входа должна занимать ширину формы.");
@@ -161,8 +162,8 @@ internal static class XamlViewChecks
                     "Переключатель поворота не обновляет модель."
                 );
                 Check(
-                    Button(view, "Оформление").IsVisible,
-                    "Из общих настроек должно открываться оформление."
+                    !view.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, "Оформление")),
+                    "В общих настройках появилась дублирующая кнопка оформления."
                 );
             }
         );
@@ -192,11 +193,17 @@ internal static class XamlViewChecks
             {
                 var title = view.GetVisualDescendants().OfType<TextBox>()
                     .Single(input => AutomationProperties.GetName(input) == "Название темы");
-                var colors = view.GetVisualDescendants().OfType<ColorPicker>().ToArray();
-                Check(colors.Length == 6 && colors.All(color => !color.IsAlphaEnabled),
-                    "Для шести цветов темы нужны палитры без прозрачности.");
+                var colors = view.GetVisualDescendants().OfType<ColorView>().ToArray();
+                Check(colors.Length == 6 && colors.All(color => !color.IsAlphaEnabled && !color.IsVisible),
+                    "Для шести цветов нужны сворачиваемые палитры без прозрачности.");
                 title.Text = "  Проверка привязки  ";
-                colors.Single(color => AutomationProperties.GetName(color) == "Фон").Color = Color.Parse("#123456");
+                var background = colors.Single(color => AutomationProperties.GetName(color) == "Фон");
+                view.GetVisualDescendants().OfType<ToggleButton>()
+                    .Single(toggle => AutomationProperties.GetName(toggle) == "Фон").IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                Check(background.IsVisible && background.IsHexInputVisible,
+                    "В выбранной палитре должны быть видны цвет и HEX.");
+                background.Color = Color.Parse("#123456");
                 Dispatcher.UIThread.RunJobs();
                 Button(view, "Сохранить копию").Command!.Execute(null);
                 Check(
@@ -215,6 +222,7 @@ internal static class XamlViewChecks
         var view = new WorkspaceView();
         var sidebar = view.FindControl<Border>("SidebarPanel")!;
         var members = view.FindControl<Border>("MembersPanel")!;
+        var conversationFrame = view.FindControl<Grid>("ConversationFrame")!;
         WithWindow(
             view,
             window =>
@@ -263,15 +271,15 @@ internal static class XamlViewChecks
                 Arrange(390, true, false);
                 Check(
                     !sidebar.IsVisible
-                        && view.Conversation.IsVisible
-                        && view.Conversation.Bounds.Width == view.Workspace.Bounds.Width,
+                        && view.Conversation.IsEffectivelyVisible
+                        && conversationFrame.Bounds.Width == view.Workspace.Bounds.Width,
                     "В узком окне переписка должна заменять список."
                 );
                 Arrange(1280, true, false);
                 Check(
                     members.IsVisible
-                        && sidebar.Bounds.Right == view.Conversation.Bounds.Left
-                        && view.Conversation.Bounds.Right == members.Bounds.Left
+                        && sidebar.Bounds.Right == conversationFrame.Bounds.Left
+                        && conversationFrame.Bounds.Right == members.Bounds.Left
                         && members.Bounds.Right == view.Workspace.Bounds.Width,
                     "В широком окне чат должен быть между каналами и участниками."
                 );
@@ -295,7 +303,7 @@ internal static class XamlViewChecks
                     && callDock.Bounds.Top == sidebar.Bounds.Bottom,
                     "Свёрнутый звонок должен занимать своё место под навигацией.");
                 Arrange(390, true, true);
-                Check(callDock.Bounds.Top == view.Conversation.Bounds.Bottom && callDock.Bounds.Width == view.Workspace.Bounds.Width,
+                Check(callDock.Bounds.Top == conversationFrame.Bounds.Bottom && callDock.Bounds.Width == view.Workspace.Bounds.Width,
                     "На телефоне панель звонка должна стоять под перепиской.");
                 view.SetCallDock(null);
                 Arrange(1280, true, false);
@@ -313,7 +321,7 @@ internal static class XamlViewChecks
                 view.SetLayout(1280, true, false, profilePage: true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                Check(sidebar.IsVisible && !view.Conversation.IsVisible && !members.IsVisible &&
+                Check(sidebar.IsVisible && !view.Conversation.IsEffectivelyVisible && !members.IsVisible &&
                     view.Activity.Bounds.Left >= sidebar.Bounds.Right && view.Activity.Bounds.Width >= 400,
                     "Страница профиля должна открываться в рабочей области рядом с навигацией.");
                 view.Activity.IsVisible = false;
@@ -321,7 +329,7 @@ internal static class XamlViewChecks
                 Arrange(1280, true, true);
                 Check(
                     !members.IsVisible
-                        && view.Conversation.Bounds.Right == view.Workspace.Bounds.Width,
+                        && conversationFrame.Bounds.Right == view.Workspace.Bounds.Width,
                     "В личном чате не должно оставаться места под панель участников."
                 );
                 Arrange(760, false, false);
@@ -331,13 +339,13 @@ internal static class XamlViewChecks
                 );
                 Arrange(390, true, false, true);
                 Check(
-                    members.IsEffectivelyVisible && !view.Conversation.IsVisible
+                    members.IsEffectivelyVisible && !view.Conversation.IsEffectivelyVisible
                         && members.Bounds.Width == view.Workspace.Bounds.Width,
                     "На телефоне список участников должен заменять переписку."
                 );
                 Arrange(1280, true, false, false);
                 Check(
-                    !members.IsVisible && view.Conversation.Bounds.Right == view.Workspace.Bounds.Width,
+                    !members.IsVisible && conversationFrame.Bounds.Right == view.Workspace.Bounds.Width,
                     "Закрытая панель не должна занимать место."
                 );
             }

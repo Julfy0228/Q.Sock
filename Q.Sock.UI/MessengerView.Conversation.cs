@@ -16,6 +16,7 @@ namespace Q.Sock.UI;
 public sealed partial class MessengerView
 {
     private TextBlock? conversationHeaderTitle;
+    private long memberRequest;
     private Button? conversationBack;
     private Button? sendMessageButton;
     private Button? attachFileButton;
@@ -96,6 +97,24 @@ public sealed partial class MessengerView
         }
         Grid.SetRow(messageScroll, 2);
         content.Children.Add(messageScroll);
+        var composer = BuildMessageComposer(messageInput, () => Run(UploadFile), () => Run(SendMessage),
+            out var attachmentButton, out var sendButton);
+        attachFileButton = attachmentButton;
+        sendMessageButton = sendButton;
+        var footer = Column(editingBanner, attachmentList, composerNotice, composer);
+        footer.Spacing = 8;
+        var composerSurface = Surface(footer, "chrome", new Thickness(8, 6));
+        Grid.SetRow(composerSurface, 3);
+        content.Children.Add(composerSurface);
+        conversation.Children.Add(content);
+        AttachmentInput.Attach(messageInput, content, (stream, name) => AddChatFile(chat.Id, stream, name),
+            Run, serverInfo?.Policy.MaxUploadMb ?? 25);
+        RefreshAttachments();
+    }
+
+    private static Grid BuildMessageComposer(TextBox text, Func<Task> attach, Func<Task> send,
+        out Button attachmentButton, out Button sendButton)
+    {
         var composer = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,40"),
@@ -106,35 +125,19 @@ public sealed partial class MessengerView
             ColumnDefinitions = new ColumnDefinitions("40,*"),
             ColumnSpacing = 4,
         };
-        attachFileButton = IconButton(
-            "AttachFile",
-            "Прикрепить файл",
-            () => Run(UploadFile),
-            compact: true
-        );
-        attachFileButton.VerticalAlignment = VerticalAlignment.Bottom;
-        input.Children.Add(attachFileButton);
-        messageInput.VerticalContentAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(messageInput, 1);
-        input.Children.Add(messageInput);
+        attachmentButton = IconButton("AttachFile", "Прикрепить файл", attach, compact: true);
+        attachmentButton.VerticalAlignment = VerticalAlignment.Bottom;
+        input.Children.Add(attachmentButton);
+        text.VerticalContentAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(text, 1);
+        input.Children.Add(text);
         composer.Children.Add(Surface(input, "surface", new Thickness(2, 0), 8));
-        sendMessageButton = IconButton(
-            "SendOutlined",
-            "Отправить сообщение",
-            () => Run(SendMessage),
-            compact: true
-        );
-        sendMessageButton.Classes.Add("primary");
-        sendMessageButton.VerticalAlignment = VerticalAlignment.Bottom;
-        Grid.SetColumn(sendMessageButton, 1);
-        composer.Children.Add(sendMessageButton);
-        var footer = Column(editingBanner, attachmentList, composerNotice, composer);
-        footer.Spacing = 8;
-        var composerSurface = Surface(footer, "chrome", new Thickness(8, 6));
-        Grid.SetRow(composerSurface, 3);
-        content.Children.Add(composerSurface);
-        conversation.Children.Add(content);
-        RefreshAttachments();
+        sendButton = IconButton("SendOutlined", "Отправить сообщение", send, compact: true);
+        sendButton.Classes.Add("primary");
+        sendButton.VerticalAlignment = VerticalAlignment.Bottom;
+        Grid.SetColumn(sendButton, 1);
+        composer.Children.Add(sendButton);
+        return composer;
     }
 
     private Button ConversationMenu(IReadOnlyList<ClientUiAction> actions, ChatInfo chat)
@@ -159,11 +162,12 @@ public sealed partial class MessengerView
     {
         if (client is not { } source || selectedChat is not { } chat)
             return;
+        var request = ++memberRequest;
         var members = await source.Get<MemberInfo[]>($"api/chats/{chat.Id}/members");
-        if (client != source || selectedChat?.Id != chat.Id)
+        if (client != source || selectedChat?.Id != chat.Id || request != memberRequest)
             return;
         await EnrichSpaceMembers(members);
-        if (client != source || selectedChat?.Id != chat.Id)
+        if (client != source || selectedChat?.Id != chat.Id || request != memberRequest)
             return;
         conversationMembers = members;
         if (chat.Type != "direct")
@@ -290,7 +294,13 @@ public sealed partial class MessengerView
         UpdateComposer();
     }
 
-    private Control CreateMessageRow(ChatMessage message, bool grouped = false)
+    private static bool CanGroupMessages(ChatMessage? previous, ChatMessage message) =>
+        previous is not null && previous.SenderId == message.SenderId &&
+        DateTime.SpecifyKind(previous.SentAtUtc, DateTimeKind.Utc).ToLocalTime().Date ==
+            DateTime.SpecifyKind(message.SentAtUtc, DateTimeKind.Utc).ToLocalTime().Date &&
+        message.SentAtUtc - previous.SentAtUtc <= TimeSpan.FromMinutes(5);
+
+    private Control CreateMessageRow(ChatMessage message, bool grouped = false, bool compact = false)
     {
         var own = message.SenderId == profile?.Id;
         var grid = new Grid
@@ -371,7 +381,12 @@ public sealed partial class MessengerView
         row.Tag = message;
         if (selectedMessages.Contains(message.Id))
             row.Classes.Add("message-selected");
-        AttachContextMenu(row, MessageMenu(message));
+        if (!compact) AttachContextMenu(row, MessageMenu(message));
+        if (compact)
+        {
+            Grid.SetColumnSpan(body, 2);
+            return row;
+        }
 
         var tools = new StackPanel
         {
@@ -415,6 +430,37 @@ public sealed partial class MessengerView
 
     private Control FileAttachment(FileInfoDto file)
     {
+        if (client is { } source && file.Size <= 12 * 1024 * 1024 &&
+            (AttachmentInput.IsPhoto(file.Name) || file.ContentType is "image/gif"))
+        {
+            var image = new Image { MaxWidth = 440, MaxHeight = 360, Stretch = Stretch.Uniform,
+                StretchDirection = StretchDirection.DownOnly };
+            var picture = Button(file.Name, () => Run(() => PreviewAttachment(file, image.Source)));
+            picture.Content = file.Name;
+            picture.Classes.Add("attachment-preview");
+            picture.HorizontalAlignment = HorizontalAlignment.Left;
+            picture.HorizontalContentAlignment = HorizontalAlignment.Left;
+            picture.Padding = new Thickness(0);
+            ToolTip.SetTip(picture, "Открыть изображение");
+            ClipAttachment(image, 10);
+            _ = LoadAttachmentImage();
+            return picture;
+
+            async Task LoadAttachmentImage()
+            {
+                try
+                {
+                    using var bytes = new MemoryStream(await source.DownloadLimited($"api/files/{file.Id}", 12 * 1024 * 1024));
+                    if (source != client) return;
+                    image.Source = new Avalonia.Media.Imaging.Bitmap(bytes);
+                    picture.Content = image;
+                }
+                catch (Exception error) when (error is HttpRequestException or IOException or ArgumentException or InvalidOperationException)
+                {
+                    ClientDiagnostics.Record("Attachment preview", error);
+                }
+            }
+        }
         var preview = file.Size <= 1024 * 1024
             && Path.GetExtension(file.Name).ToLowerInvariant() is ".cs" or ".js" or ".ts" or ".py" or ".php" or ".json" or ".txt";
         var badge = Surface(
@@ -428,11 +474,11 @@ public sealed partial class MessengerView
         var description = Column(Ellipsis(file.Name, 14, strong: true), Text(FileSize(file.Size), 12, "muted"));
         description.Spacing = 2;
         description.VerticalAlignment = VerticalAlignment.Center;
-        var main = Button(file.Name, () => Run(() => preview ? PreviewCode(file) : SaveFile(file)));
+        var main = Button(file.Name, () => Run(() => preview ? PreviewCode(file) : PreviewAttachment(file)));
         main.Classes.Add("quiet");
         main.Padding = new Thickness(8, 6);
         main.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        ToolTip.SetTip(main, preview ? "Открыть предпросмотр" : "Скачать файл");
+        ToolTip.SetTip(main, "Открыть предпросмотр");
 
         var content = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*"), ColumnSpacing = 10 };
         content.Children.Add(badge);
@@ -453,6 +499,44 @@ public sealed partial class MessengerView
         var surface = Surface(card, "panel", radius: 10);
         surface.HorizontalAlignment = HorizontalAlignment.Left;
         return surface;
+    }
+
+    private static void ClipAttachment(Image image, double radius)
+    {
+        void UpdateClip()
+        {
+            if (image.Source is not { Size: { Width: > 0, Height: > 0 } source } ||
+                image.Bounds.Width <= 0 || image.Bounds.Height <= 0)
+                return;
+            var scale = Math.Min(1, Math.Min(image.Bounds.Width / source.Width, image.Bounds.Height / source.Height));
+            var width = source.Width * scale;
+            var height = source.Height * scale;
+            var picture = new Rect((image.Bounds.Width - width) / 2, (image.Bounds.Height - height) / 2, width, height);
+            var corner = Math.Min(radius, Math.Min(width, height) / 2);
+            image.Clip = new RectangleGeometry(picture, corner, corner);
+        }
+
+        image.SizeChanged += (_, _) => UpdateClip();
+        image.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == Image.SourceProperty)
+                UpdateClip();
+        };
+    }
+
+    private Task PreviewAttachment(FileInfoDto file, IImage? source = null)
+    {
+        var preview = Column();
+        if (source is not null)
+        {
+            var image = new Image { Source = source, MaxHeight = Math.Max(160, ContentViewport.Height - 220),
+                Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
+            ClipAttachment(image, 12);
+            preview.Children.Add(image);
+        }
+        preview.Children.Add(Text(FileSize(file.Size), 12, "muted"));
+        preview.Children.Add(IconButton("FileDownloadOutlined", "Скачать", () => Run(() => SaveFile(file))));
+        return ShowDialog(file.Name, preview, 960);
     }
 
     private static string FileSize(long bytes) => bytes switch

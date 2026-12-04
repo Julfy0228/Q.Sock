@@ -243,7 +243,17 @@ public sealed partial class MoodleModule : ServerModule
                         )
                     )
                         throw new ApiException(400, "Материалы должны быть ссылками HTTP/HTTPS.");
-                    var call = new CallEntity
+                    var starts = r.AdditionalStartsAtUtc ?? [];
+                    if (starts.Length > 26)
+                        throw new ApiException(400, "В серии может быть не более 27 занятий.");
+                    var dates = starts.Prepend(r.StartsAtUtc).Select(value => value.ToUniversalTime()).ToArray();
+                    for (var index = 1; index < dates.Length; index++)
+                    {
+                        var interval = dates[index] - dates[index - 1];
+                        if (interval < TimeSpan.FromDays(13) || interval > TimeSpan.FromDays(15))
+                            throw new ApiException(400, "Занятия серии должны повторяться раз в две недели.");
+                    }
+                    var calls = dates.Select(date => new CallEntity
                     {
                         Id = Guid.NewGuid(),
                         ChatId = r.ChatId,
@@ -251,17 +261,19 @@ public sealed partial class MoodleModule : ServerModule
                         Title = r.Title.Trim(),
                         Status = "planned",
                         CreatedAtUtc = DateTime.UtcNow,
-                        StartsAtUtc = r.StartsAtUtc.ToUniversalTime(),
+                        StartsAtUtc = date,
                         DurationMinutes = r.DurationMinutes,
                         Reminder = r.Reminder,
                         ContactEmail = r.ContactEmail,
                         MaterialsJson = JsonSerializer.Serialize(r.Materials),
-                    };
-                    db.Calls.Add(call);
-                    access.Audit(user, "lesson.plan", call.Id);
+                    }).ToArray();
+                    db.Calls.AddRange(calls);
+                    foreach (var call in calls)
+                        access.Audit(user, "lesson.plan", call.Id);
                     await db.SaveChangesAsync();
-                    await messenger.NotifyChat(r.ChatId, "lesson", CallService.Dto(call));
-                    return Results.Ok(CallService.Dto(call));
+                    foreach (var call in calls)
+                        await messenger.NotifyChat(r.ChatId, "lesson", CallService.Dto(call));
+                    return Results.Ok(CallService.Dto(calls[0]));
                 }
             )
             .RequireAuthorization();

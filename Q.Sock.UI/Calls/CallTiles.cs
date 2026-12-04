@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -34,10 +35,11 @@ public sealed class CallTiles : Grid
         SizeChanged += (_, _) => Resize();
     }
 
-    public void Add(string key, string name, string label, Guid id, Guid? version, MessengerClient client)
+    public void Add(string key, string name, string label, Guid id, Guid? version, MessengerClient client,
+        Action<double, double>? volume = null, Action? openProfile = null)
     {
         if (tiles.ContainsKey(key)) return;
-        var tile = new Tile(name, label, id, () => Expand(key));
+        var tile = new Tile(name, label, id, () => Expand(key), volume, openProfile);
         tiles.Add(key, tile);
         list.Children.Add(tile.View);
         Resize();
@@ -68,6 +70,12 @@ public sealed class CallTiles : Grid
     public void Clear()
     {
         foreach (var key in tiles.Keys.ToArray()) Remove(key);
+    }
+
+    public void SetSpeaking(string key, bool speaking)
+    {
+        if (tiles.TryGetValue(key, out var tile))
+            tile.Speaking.IsVisible = speaking;
     }
 
     // Null means there is no new frame. An empty packet means the stream stopped.
@@ -111,14 +119,15 @@ public sealed class CallTiles : Grid
     {
         var width = Bounds.Width;
         if (width <= 0) return;
-        list.Columns = Math.Max(1, Math.Min(tiles.Count, (int)(width / 300)));
-        var height = Math.Clamp((width / list.Columns - 10) * 0.625, 160, 360);
+        list.Columns = Math.Max(1, Math.Min(tiles.Count, (int)((width + 16) / 296)));
+        var height = tiles.Count == 1 ? Math.Max(160, Bounds.Height)
+            : Math.Max(160, (width / list.Columns - 16) * 0.625);
         foreach (var tile in tiles.Values)
         {
             if (ReferenceEquals(tile, expanded)) continue;
             tile.View.Height = height;
-            tile.View.Margin = new Thickness(list.Columns > 1 ? 5 : 0, 0,
-                list.Columns > 1 ? 5 : 0, 10);
+            tile.View.Margin = new Thickness(list.Columns > 1 ? 8 : 0, 0,
+                list.Columns > 1 ? 8 : 0, tiles.Count > 1 ? 16 : 0);
         }
     }
 
@@ -135,12 +144,32 @@ public sealed class CallTiles : Grid
         private Bitmap? portrait;
         private bool cameraFirst;
         private bool expanded;
+        private bool displayingScreen;
+        private double zoom = 1;
+        private double pinchStart = 1;
+        public Border Speaking { get; } = new()
+        {
+            BorderBrush = Brushes.SeaGreen, BorderThickness = new Thickness(3),
+            CornerRadius = new CornerRadius(12), IsHitTestVisible = false, IsVisible = false,
+        };
 
-        public Tile(string name, string label, Guid id, Action toggleExpanded)
+        public Tile(string name, string label, Guid id, Action toggleExpanded, Action<double, double>? volume,
+            Action? openProfile)
         {
             avatar = UiFactory.Avatar(name, id, AvatarKind.User, 62);
+            avatar.Background = new SolidColorBrush(Color.FromArgb(85, 0, 0, 0));
             avatar.HorizontalAlignment = HorizontalAlignment.Center;
             avatar.VerticalAlignment = VerticalAlignment.Center;
+            if (openProfile is not null)
+            {
+                avatar.Cursor = new Cursor(StandardCursorType.Hand);
+                ToolTip.SetTip(avatar, name);
+                avatar.Tapped += (_, args) =>
+                {
+                    args.Handled = true;
+                    openProfile();
+                };
+            }
             backdrop = new Border { Background = new SolidColorBrush(Color.Parse(AvatarColors.For(id, AvatarKind.User))) };
             main.IsHitTestVisible = false;
             swap = UiFactory.Button("Переключить видео", () =>
@@ -157,11 +186,11 @@ public sealed class CallTiles : Grid
             swap.HorizontalAlignment = HorizontalAlignment.Right;
             swap.VerticalAlignment = VerticalAlignment.Top;
             ToolTip.SetTip(swap, "Переключить камеру и демонстрацию");
-            expand = UiFactory.Button("Развернуть", () =>
+            expand = UiFactory.IconButton("OpenInFull", "Развернуть", () =>
             {
                 toggleExpanded();
                 return Task.CompletedTask;
-            });
+            }, compact: true);
             expand.Margin = new Thickness(8);
             expand.HorizontalAlignment = HorizontalAlignment.Right;
             expand.VerticalAlignment = VerticalAlignment.Bottom;
@@ -181,8 +210,52 @@ public sealed class CallTiles : Grid
             {
                 CornerRadius = new CornerRadius(12),
                 ClipToBounds = true,
-                Child = new Grid { Children = { backdrop, avatar, main, swap, caption, expand } },
+                Background = Brushes.Transparent,
+                Child = new Grid { Children = { backdrop, avatar, main, swap, caption, expand, Speaking } },
             };
+            View.GestureRecognizers.Add(new PinchGestureRecognizer());
+            View.Pinch += (_, gesture) =>
+            {
+                if (!expanded || !displayingScreen) return;
+                SetZoom(pinchStart * gesture.Scale);
+                gesture.Handled = true;
+            };
+            View.PinchEnded += (_, _) => pinchStart = zoom;
+            View.PointerWheelChanged += (_, wheel) =>
+            {
+                if (!expanded || !displayingScreen || !wheel.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+                SetZoom(zoom * Math.Pow(1.15, wheel.Delta.Y));
+                wheel.Handled = true;
+            };
+            View.KeyDown += (_, key) =>
+            {
+                if (!expanded || !displayingScreen || !key.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+                if (key.Key is Key.OemPlus or Key.Add) SetZoom(zoom * 1.15);
+                else if (key.Key is Key.OemMinus or Key.Subtract) SetZoom(zoom / 1.15);
+                else if (key.Key is Key.D0 or Key.NumPad0) SetZoom(1);
+                else return;
+                key.Handled = true;
+            };
+            if (volume is not null)
+            {
+                var voice = new Slider { Minimum = 0, Maximum = 200, Value = 100, Width = 165 };
+                var stream = new Slider { Minimum = 0, Maximum = 200, Value = 100, Width = 165 };
+                var mute = new CheckBox { Content = "Заглушить участника" };
+                var muteStream = new CheckBox { Content = "Выключить звук стрима" };
+                void ChangeVolume() => volume(mute.IsChecked == true ? 0 : voice.Value / 100,
+                    muteStream.IsChecked == true ? 0 : stream.Value / 100);
+                voice.ValueChanged += (_, _) => ChangeVolume();
+                stream.ValueChanged += (_, _) => ChangeVolume();
+                mute.IsCheckedChanged += (_, _) => ChangeVolume();
+                muteStream.IsCheckedChanged += (_, _) => ChangeVolume();
+                var sound = UiFactory.IconButton("MoreHoriz", "Громкость участника", () => Task.CompletedTask, compact: true);
+                sound.Flyout = new Flyout { Content = UiFactory.Column(UiFactory.Field("Голос, %", voice), mute,
+                    UiFactory.Field("Стрим, %", stream), muteStream) };
+                sound.HorizontalAlignment = HorizontalAlignment.Left;
+                sound.VerticalAlignment = VerticalAlignment.Top;
+                sound.Margin = new Thickness(6);
+                ((Grid)View.Child!).Children.Add(sound);
+            }
             Refresh();
         }
 
@@ -194,12 +267,37 @@ public sealed class CallTiles : Grid
             portrait = image;
             avatar.Background = new ImageBrush { Source = image, Stretch = Stretch.UniformToFill };
             avatar.Child = null;
+            avatar.ClipToBounds = true;
+            using var sample = image.CreateScaledBitmap(new PixelSize(8, 8), BitmapInterpolationMode.HighQuality);
+            using var target = new WriteableBitmap(new PixelSize(8, 8), new Vector(96, 96), PixelFormats.Bgra8888,
+                AlphaFormat.Unpremul);
+            using var pixels = target.Lock();
+            sample.CopyPixels(pixels);
+            var data = new byte[pixels.RowBytes * 8];
+            Marshal.Copy(pixels.Address, data, 0, data.Length);
+            int red = 0, green = 0, blue = 0, total = 0;
+            for (var y = 0; y < 8; y++)
+                for (var x = 0; x < 8; x++)
+                {
+                    var i = y * pixels.RowBytes + x * 4;
+                    var alpha = data[i + 3];
+                    blue += data[i] * alpha;
+                    green += data[i + 1] * alpha;
+                    red += data[i + 2] * alpha;
+                    total += alpha;
+                }
+            if (total > 0) backdrop.Background = new SolidColorBrush(Color.FromRgb(
+                (byte)(red / total), (byte)(green / total), (byte)(blue / total)));
         }
 
         public void Expand(bool value)
         {
             expanded = value;
-            expand.Content = value ? "Свернуть" : "Развернуть";
+            expand.Content = new MaterialIcon(value ? "CloseFullscreen" : "OpenInFull", 20);
+            var label = value ? "Свернуть видео" : "Развернуть видео";
+            ToolTip.SetTip(expand, label);
+            Avalonia.Automation.AutomationProperties.SetName(expand, label);
+            if (!value) SetZoom(1);
             Refresh();
         }
 
@@ -210,11 +308,21 @@ public sealed class CallTiles : Grid
             Refresh();
         }
 
+        private void SetZoom(double value)
+        {
+            zoom = Math.Clamp(value, 1, 4);
+            main.RenderTransform = zoom == 1 ? null : new ScaleTransform(zoom, zoom);
+            main.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
+            pinchStart = zoom == 1 ? 1 : pinchStart;
+        }
+
         private void Refresh()
         {
             var both = camera.Bitmap is not null && screen.Bitmap is not null;
             if (!both) cameraFirst = false;
             var showScreen = screen.Bitmap is not null && !cameraFirst;
+            displayingScreen = showScreen;
+            if (!showScreen && zoom > 1) SetZoom(1);
             main.Source = showScreen ? screen.Bitmap : camera.Bitmap;
             main.Stretch = expanded || showScreen ? Stretch.Uniform : Stretch.UniformToFill;
             main.IsVisible = HasVideo;

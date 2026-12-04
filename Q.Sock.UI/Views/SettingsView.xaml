@@ -58,7 +58,6 @@
             IsVisible="{Binding ShowRotation}"
             IsChecked="{Binding AllowRotation, Mode=TwoWay}"
         />
-        <Button Content="Оформление" Command="{Binding EditThemeCommand}" />
         <Button
             Content="Управление сервером и резервные копии"
             Command="{Binding AdminCommand}"

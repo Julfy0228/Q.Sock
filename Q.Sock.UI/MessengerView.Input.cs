@@ -27,7 +27,7 @@ public sealed partial class MessengerView
             openContextMenu.Close();
         else if (dialog is not null)
             CloseDialog();
-        else if (callOverlay?.IsVisible == true)
+        else if (callOverlay?.IsVisible == true && !EmbeddedCall)
             _ = MinimizeCall();
         else if (searchingMessages && closeMessageSearch is { } closeSearch)
             _ = Run(closeSearch);
@@ -94,13 +94,27 @@ public sealed partial class MessengerView
         var top = TopLevel.GetTopLevel(this);
         var origin = top is null ? null : this.TranslatePoint(default, top);
         var androidResizesWindow = OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(35);
-        keyboardOverlap = !androidResizesWindow && keyboardBounds.Height > 0 && origin is { } point
+        keyboardOverlap = browserOrigin is null && !androidResizesWindow && keyboardBounds.Height > 0 && origin is { } point
             ? Math.Clamp(point.Y + Bounds.Height - keyboardBounds.Top, 0, Bounds.Height)
             : 0;
         root.Margin = new Thickness(0, 0, 0, keyboardOverlap);
         UpdateLayoutMode();
         if (androidResizesWindow && keyboardBounds.Height > 0)
             RevealFocusedInput();
+    }
+
+    private bool MessageScrollAtEnd() =>
+        messageScroll.Extent.Height - messageScroll.Viewport.Height - messageScroll.Offset.Y <= 32;
+
+    private void MaintainMessageScrollOnBrowserResize(object? sender, ScrollChangedEventArgs args)
+    {
+        if (browserOrigin is null || args.ViewportDelta.Y == 0 || !messageInput.IsKeyboardFocusWithin)
+            return;
+        var previousDistance = messageScroll.Extent.Height - args.ExtentDelta.Y
+            - (messageScroll.Viewport.Height - args.ViewportDelta.Y)
+            - (messageScroll.Offset.Y - args.OffsetDelta.Y);
+        if (previousDistance <= 32)
+            messageScroll.ScrollToEnd();
     }
 
     private void InputFocused(object? sender, RoutedEventArgs args)

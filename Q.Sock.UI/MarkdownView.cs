@@ -48,22 +48,32 @@ public sealed class MarkdownView : StackPanel
                     "string" => "#C3E88D",
                     "number" => "#F78C6C",
                     "comment" => "#A2A8BD",
+                    "type" => "#51AFC6",
+                    "function" => "#87AFFF",
+                    "property" => "#51AFC6",
+                    "operator" => "#9D99C0",
                     _ => null,
                 };
                 if (color is not null)
                     run.Foreground = Brush.Parse(color);
                 text.Inlines!.Add(run);
             }
-            var copy = UiFactory.Button(
+            var copy = UiFactory.IconButton(
+                "ContentCopyOutlined",
                 "Копировать код",
                 async () =>
                 {
                     if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
                         await clipboard.SetTextAsync(content);
-                }
+                },
+                compact: true
             );
+            var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            heading.Children.Add(UiFactory.Text(code.Info ?? "Код", 11));
+            Grid.SetColumn(copy, 1);
+            heading.Children.Add(copy);
             Children.Add(
-                UiFactory.Card(UiFactory.Column(UiFactory.Text(code.Info ?? "Код", 11), text, copy))
+                UiFactory.Card(UiFactory.Column(heading, text))
             );
             return;
         }

@@ -23,5 +23,5 @@ if ($courseid) {
 $url = \local_qsock\client::launch($USER, $courseid, $callid ?: null);
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
-header('Location: ' . $url);
+header('Location: ' . \local_qsock\client::launch_location($url, $_SERVER['HTTP_USER_AGENT'] ?? ''));
 exit;

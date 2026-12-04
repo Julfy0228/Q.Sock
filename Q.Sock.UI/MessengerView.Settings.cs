@@ -31,7 +31,6 @@ public sealed partial class MessengerView
                 ShowLogin();
                 return Task.CompletedTask;
             }),
-            EditThemeCommand = new(() => Run(ShowThemeEditor)),
             AdminCommand = new(() => Run(ShowAdmin)),
         };
         model.RotationChanged += async (_, _) =>
@@ -39,11 +38,11 @@ public sealed partial class MessengerView
             if (displaySettings is not null)
                 await Run(() => displaySettings.SetAllowRotation(model.AllowRotation));
         };
-        foreach (var saved in accounts.ToArray())
+        foreach (var saved in VisibleAccounts())
         {
             model.Accounts.Add(
                 new(
-                    saved.ToString(),
+                    browserOrigin is null ? saved.ToString() : saved.Portrait?.Name ?? saved.UserName,
                     new(() =>
                         Run(async () =>
                         {

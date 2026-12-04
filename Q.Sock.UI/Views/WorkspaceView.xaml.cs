@@ -8,6 +8,7 @@ public partial class WorkspaceView : UserControl
     public WorkspaceView()
     {
         InitializeComponent();
+        InlineCallSplitter.DragCompleted += (_, _) => inlineCallHeight = ConversationFrame.RowDefinitions[0].Height.Value;
         SidebarSplitter.DragCompleted += (_, _) => SaveWidth(left: true);
         DetailsSplitter.DragCompleted += (_, _) => SaveWidth(left: false);
         SidebarSplitter.KeyUp += (_, args) =>
@@ -41,19 +42,28 @@ public partial class WorkspaceView : UserControl
     private const double RailWidth = 72;
     private const double SplitterWidth = 6;
     private const double MinimumPanelWidth = 200;
+    private const double CompactSidebarWidth = 78;
+    private const double CompactSidebarThreshold = 155;
     private const double MinimumConversationWidth = 400;
     private const double MaximumPanelWidth = 640;
 
     internal PanelPreferences Panels { get; set; } = new();
     public event Action? PanelPreferencesChanged;
     public event Action<bool>? SearchToggleRequested;
+    internal bool IsSidebarCompact { get; private set; }
+    private bool canCompactSidebar;
+    private double inlineCallHeight = 340;
 
     private void SaveWidth(bool left)
     {
         if (!(left ? SidebarSplitter : DetailsSplitter).IsVisible)
             return;
         var width = WorkspaceGrid.ColumnDefinitions[left ? 1 : 5].Width.Value;
-        Panels = left ? Panels with { SidebarWidth = width } : Panels with { DetailsWidth = width };
+        if (left)
+            Panels = Panels with { SidebarVisible = true, SidebarWidth = canCompactSidebar && width < CompactSidebarThreshold
+                ? CompactSidebarWidth : Math.Max(MinimumPanelWidth, width) };
+        else
+            Panels = Panels with { DetailsWidth = width };
         PanelPreferencesChanged?.Invoke();
     }
 
@@ -93,12 +103,37 @@ public partial class WorkspaceView : UserControl
         CallDockHost.IsVisible = dock is not null;
     }
 
+    internal bool HasInlineCall(Control control) => ReferenceEquals(InlineCallHost.Content, control);
+
+    internal void SetInlineCall(Control? call)
+    {
+        if (ReferenceEquals(InlineCallHost.Content, call)) return;
+        InlineCallHost.Content = call;
+        SetInlineCallPresentation(call is not null, false);
+    }
+
+    internal void SetInlineCallPresentation(bool visible, bool expanded)
+    {
+        if (InlineCallHost.IsVisible == visible && ConversationPanel.IsVisible == !expanded &&
+            InlineCallSplitter.IsVisible == (visible && !expanded)) return;
+        InlineCallHost.IsVisible = visible;
+        InlineCallSplitter.IsVisible = visible && !expanded;
+        ConversationPanel.IsVisible = !expanded;
+        var rows = ConversationFrame.RowDefinitions;
+        rows[0].MinHeight = visible && !expanded ? 260 : 0;
+        rows[0].MaxHeight = visible && !expanded ? Math.Max(260, Bounds.Height - 200) : double.PositiveInfinity;
+        rows[0].Height = expanded ? GridLength.Star :
+            new GridLength(visible ? Math.Clamp(inlineCallHeight, 260, rows[0].MaxHeight) : 0);
+        rows[1].Height = new GridLength(InlineCallSplitter.IsVisible ? 6 : 0);
+        rows[2].Height = expanded ? new GridLength(0) : GridLength.Star;
+    }
+
     public static bool ShowsMembers(double width, bool? requested) => requested ?? width >= 1200;
 
     public void SetLayout(
         double width, bool showingConversation, bool directChat, bool? membersOpen = null,
         bool profilePage = false, bool searching = false, bool searchResultsVisible = true,
-        bool navigationCanSearch = false, bool navigationSearchOpen = false
+        bool navigationCanSearch = false, bool navigationSearchOpen = false, bool compactChannelsAllowed = false
     )
     {
         var narrow = width < 760;
@@ -109,10 +144,15 @@ public partial class WorkspaceView : UserControl
             : !directChat && ShowsMembers(width, wide ? Panels.MembersVisible ?? membersOpen : membersOpen));
         var dockDetails = wide && showDetails && !profilePage;
         var profileOnly = profilePage && !dockActivity;
-        var showSidebar = profilePage || (narrow ? !showingConversation : !wide || Panels.SidebarVisible);
+        canCompactSidebar = wide && compactChannelsAllowed && !profilePage;
+        var showSidebar = profilePage || (narrow ? !showingConversation : !wide || canCompactSidebar || Panels.SidebarVisible);
+        IsSidebarCompact = canCompactSidebar && (!Panels.SidebarVisible || Panels.SidebarWidth is < CompactSidebarThreshold);
+        SidebarHeader.IsVisible = !IsSidebarCompact;
+        StatusText.IsVisible = !IsSidebarCompact && !string.IsNullOrWhiteSpace(StatusText.Text);
+        NavigationPanel.Margin = IsSidebarCompact ? new Thickness(5, 8) : new Thickness(12, 8);
         RailPanel.IsVisible = !narrow;
         SidebarPanel.IsVisible = showSidebar;
-        ConversationPanel.IsVisible = !dockActivity && !profilePage && (!narrow || showingConversation) && (!showDetails || dockDetails);
+        ConversationFrame.IsVisible = !dockActivity && !profilePage && (!narrow || showingConversation) && (!showDetails || dockDetails);
         MembersPanel.IsVisible = showDetails && !profilePage;
         MemberListPanel.IsVisible = !(wide && searching);
         SearchResultsPanel.IsVisible = wide && searching;
@@ -122,9 +162,10 @@ public partial class WorkspaceView : UserControl
         DetailsSplitter.IsVisible = dockDetails;
         var sidebarWidth = !narrow && showSidebar && !profileOnly
             ? wide && Panels.SidebarWidth is double saved
-                ? Math.Clamp(saved, MinimumPanelWidth, MaximumPanelWidth)
+                ? IsSidebarCompact ? CompactSidebarWidth : Math.Clamp(saved, MinimumPanelWidth, MaximumPanelWidth)
                 : Math.Clamp(width * .26, 280, 360)
             : 0;
+        if (IsSidebarCompact) sidebarWidth = CompactSidebarWidth;
         var detailsWidth = dockDetails
             ? Math.Clamp(Panels.DetailsWidth ?? 300, MinimumPanelWidth, MaximumPanelWidth)
             : 0;
@@ -132,7 +173,7 @@ public partial class WorkspaceView : UserControl
             - (SidebarSplitter.IsVisible ? SplitterWidth : 0) - (DetailsSplitter.IsVisible ? SplitterWidth : 0);
         if (wide && sidebarWidth + detailsWidth > spaceForPanels)
         {
-            if (sidebarWidth > 0)
+            if (sidebarWidth > 0 && !IsSidebarCompact)
                 sidebarWidth = Math.Clamp(spaceForPanels - detailsWidth, MinimumPanelWidth, sidebarWidth);
             if (detailsWidth > 0)
                 detailsWidth = Math.Clamp(spaceForPanels - sidebarWidth, MinimumPanelWidth, detailsWidth);
@@ -140,7 +181,7 @@ public partial class WorkspaceView : UserControl
 
         var columns = WorkspaceGrid.ColumnDefinitions;
         columns[0].Width = narrow ? GridLength.Star : new GridLength(RailWidth);
-        columns[1].MinWidth = SidebarSplitter.IsVisible ? MinimumPanelWidth : 0;
+        columns[1].MinWidth = SidebarSplitter.IsVisible ? canCompactSidebar ? CompactSidebarWidth : MinimumPanelWidth : 0;
         columns[1].MaxWidth = MaximumPanelWidth;
         columns[1].Width = new GridLength(sidebarWidth);
         columns[2].Width = new GridLength(SidebarSplitter.IsVisible ? SplitterWidth : 0);
@@ -165,14 +206,15 @@ public partial class WorkspaceView : UserControl
         SidebarActionsHost.IsVisible = !searchInHeader;
         SearchSurface.IsVisible = searchInHeader;
         // Paint the conversation beneath the transparent drag targets.
-        Grid.SetColumn(ConversationPanel, narrow ? 0 : wide ? 2 : 3);
-        Grid.SetColumnSpan(ConversationPanel, wide ? 3 : 1);
-        var callAboveConversation = CallDockHost.IsVisible && (narrow || !showSidebar);
-        Grid.SetRowSpan(ConversationPanel, callAboveConversation ? 1 : 2);
+        Grid.SetColumn(ConversationFrame, narrow ? 0 : wide ? 2 : 3);
+        Grid.SetColumnSpan(ConversationFrame, wide ? 3 : 1);
+        var dockInSidebar = showSidebar && !IsSidebarCompact;
+        var callAboveConversation = CallDockHost.IsVisible && (narrow || !dockInSidebar);
+        Grid.SetRowSpan(ConversationFrame, callAboveConversation ? 1 : 2);
         Grid.SetRowSpan(ActivityPanel, callAboveConversation ? 1 : 2);
         Grid.SetRowSpan(MembersPanel, narrow ? 1 : 2);
-        Grid.SetColumn(CallDockHost, narrow ? 0 : showSidebar ? 1 : wide ? 2 : 3);
-        Grid.SetColumnSpan(CallDockHost, !showSidebar && wide ? 3 : 1);
+        Grid.SetColumn(CallDockHost, narrow ? 0 : dockInSidebar ? 1 : wide ? 2 : 3);
+        Grid.SetColumnSpan(CallDockHost, !dockInSidebar && wide ? 3 : 1);
         Grid.SetColumn(ActivityPanel, wide ? 2 : 3);
         Grid.SetColumnSpan(ActivityPanel, wide ? 4 : 3);
         Grid.SetColumn(MembersPanel, dockDetails ? 5 : narrow ? 0 : 3);

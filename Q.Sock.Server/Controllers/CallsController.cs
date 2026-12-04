@@ -33,7 +33,16 @@ public sealed class CallsController(
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<CallInfo> Get(Guid id) => CallService.Dto(await calls.Get(id, User.UserId()));
+    public async Task<CallInfo> Get(Guid id)
+    {
+        var call = CallService.Dto(await calls.Get(id, User.UserId()));
+        var organizer = await db.Users.Where(user => user.Id == call.OrganizerId && !user.IsSuspended)
+            .Select(user => new { Name = user.DisplayName == "" ? user.UserName : user.DisplayName, user.AvatarVersion })
+            .SingleOrDefaultAsync();
+        call.OrganizerName = organizer?.Name;
+        call.OrganizerAvatarVersion = organizer?.AvatarVersion;
+        return call;
+    }
 
     [HttpPost]
     public Task<CallInfo> Start(CallRequest r) => calls.Start(User.UserId(), r);

@@ -38,11 +38,24 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ThemeColorItem">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                        <ColorPicker Grid.Column="1" AutomationProperties.Name="{Binding Label}"
-                                     Color="{Binding SelectedColor, Mode=TwoWay}" IsAlphaEnabled="False" />
-                    </Grid>
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                            <ToggleButton Grid.Column="1" IsChecked="{Binding Expanded, Mode=TwoWay}"
+                                          AutomationProperties.Name="{Binding Label}" ToolTip.Tip="Изменить цвет">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Background="{Binding Swatch}" BorderBrush="{DynamicResource muted}"
+                                            BorderThickness="1" CornerRadius="4" Width="20" Height="20" />
+                                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ToggleButton>
+                        </Grid>
+                        <ColorView IsVisible="{Binding Expanded}" MaxWidth="350"
+                                   AutomationProperties.Name="{Binding Label}"
+                                   Color="{Binding SelectedColor, Mode=TwoWay}" IsAlphaEnabled="False"
+                                   IsColorPaletteVisible="False" IsColorModelVisible="False"
+                                   IsHexInputVisible="True" />
+                    </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

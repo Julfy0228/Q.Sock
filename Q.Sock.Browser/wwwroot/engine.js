@@ -63,6 +63,8 @@ export class VoiceSession {
     this.peers = new Map();
     this.local = new MediaStream();
     this.screen = null;
+    this.screenOptions = { maxSide: 720, framesPerSecond: 30, includeAudio: false };
+    this.microphoneOptions = { noiseSuppression: true };
     this.call = null;
     this.mutedByModerator = false;
     this.canShare = true;
@@ -87,16 +89,24 @@ export class VoiceSession {
     this.call = call;
     try {
       this.ice = ice;
-      const info = await this.hub.invoke('JoinCall', call.id);
-      this.mutedByModerator = info.muted;
-      this.canShare = info.canShare;
-      for (const t of this.local.getAudioTracks()) t.enabled = !info.muted;
-      for (const p of info.peers) this.peer(p.connectionId, p.userId, true);
-      this.update();
+      await this.rejoin();
     } catch (e) {
       await this.leave();
       throw e;
     }
+  }
+  async rejoin() {
+    const call = this.call;
+    if (!call) return;
+    for (const id of [...this.peers.keys()]) this.drop(id);
+    const info = await this.hub.invoke('JoinCall', call.id);
+    if (this.call !== call) return;
+    this.mutedByModerator = info.muted;
+    this.canShare = info.canShare;
+    if (info.muted) await this.stopMicrophone();
+    if (!info.canShare) await this.stopShare();
+    for (const p of info.peers) this.peer(p.connectionId, p.userId, true);
+    this.update();
   }
   peer(id, userId, initiate = false) {
     if (this.peers.has(id)) return this.peers.get(id);
@@ -254,6 +264,22 @@ export class VoiceSession {
       this.replaceTrack(peer, 2, this.screen?.getVideoTracks()[0] || null),
       this.replaceTrack(peer, 3, this.screen?.getAudioTracks()[0] || null),
     ]);
+    if (this.screen) await this.applyScreenBitrate(peer);
+  }
+
+  async applyScreenBitrate(peer) {
+    const sender = peer.pc.getTransceivers()[2]?.sender;
+    const parameters = sender?.getParameters();
+    if (!parameters?.encodings?.length) return;
+    const { maxSide, framesPerSecond } = this.screenOptions;
+    const baseline = maxSide === 1080 ? 2500000 : maxSide === 720 ? 1300000 : 650000;
+    const bitrate = Math.round(baseline * Math.sqrt(framesPerSecond / 30));
+    for (const encoding of parameters.encodings) {
+      encoding.maxBitrate = bitrate;
+      encoding.maxFramerate = framesPerSecond;
+    }
+    try { await sender.setParameters(parameters); }
+    catch (error) { if (peer.pc.signalingState !== 'closed') console.debug('Q.Sock screen bitrate', error); }
   }
   async capture(kind, request) {
     if (this.pendingCapture.has(kind)) return null;
@@ -276,21 +302,82 @@ export class VoiceSession {
       this.pendingCapture.delete(kind);
     }
   }
+  async requestDevice(feature, constraints) {
+    const policy = document.permissionsPolicy ?? document.featurePolicy;
+    if (!window.isSecureContext || !this.devices?.getUserMedia) {
+      this.notice('Камера и микрофон доступны на странице Q.Sock, открытой по HTTPS.');
+      return null;
+    }
+    if (policy?.allowsFeature(feature) === false) {
+      this.notice('Откройте страницу Q.Sock отдельно и разрешите доступ к камере или микрофону.');
+      return null;
+    }
+    try {
+      return await this.devices.getUserMedia(constraints);
+    } catch (error) {
+      console.warn('Q.Sock media capture:', feature, error.name);
+      const microphone = feature === 'microphone';
+      switch (error.name) {
+        case 'NotAllowedError':
+        case 'PermissionDeniedError':
+        case 'SecurityError':
+          this.notice(microphone
+            ? 'Разрешите микрофон в настройках сайта и телефона, затем нажмите кнопку ещё раз.'
+            : 'Разрешите камеру в настройках сайта и телефона, затем нажмите кнопку ещё раз.');
+          break;
+        case 'NotFoundError':
+        case 'OverconstrainedError':
+          this.notice(microphone ? 'Микрофон не найден. Проверьте выбранное устройство.' : 'Камера не найдена.');
+          break;
+        case 'NotReadableError':
+        case 'AbortError':
+          this.notice(microphone ? 'Микрофон занят или недоступен.' : 'Камера занята или недоступна.');
+          break;
+        default:
+          this.notice(microphone ? 'Не удалось включить микрофон.' : 'Не удалось включить камеру.');
+      }
+      return null;
+    }
+  }
+  microphoneConstraints(options = this.microphoneOptions) {
+    return { noiseSuppression: options.noiseSuppression, echoCancellation: true,
+      ...(options.deviceId ? { deviceId: { exact: options.deviceId } } : {}) };
+  }
+  async setMicrophoneOptions(options) {
+    if ((options.deviceId || '') !== (this.microphoneOptions.deviceId || '') &&
+        this.local.getAudioTracks().length) {
+      this.notice('Чтобы сменить устройство, выключите и снова включите микрофон.');
+    }
+    const current = this.local.getAudioTracks()[0];
+    if (current?.applyConstraints) {
+      await current.applyConstraints({ noiseSuppression: options.noiseSuppression, echoCancellation: true });
+    }
+    this.microphoneOptions = options;
+  }
   async mic() {
     if (!this.call) throw Error('Сначала подключитесь к звонку.');
     if (this.mutedByModerator) {
       this.notice('Микрофон ограничен модератором.');
       return;
     }
-    let t = this.local.getAudioTracks()[0];
-    if (!t) {
-      const stream = await this.capture('mic', () => this.devices.getUserMedia({ audio: true }));
+    const current = this.local.getAudioTracks()[0];
+    if (current) {
+      await this.stopMicrophone();
+    } else {
+      const stream = await this.capture('mic', () => this.requestDevice('microphone', { audio: this.microphoneConstraints() }));
       if (!stream) return;
-      t = stream.getAudioTracks()[0];
-      this.local.addTrack(t);
-      for (const p of this.peers.values()) await this.replaceTrack(p, 0, t);
-    } else t.enabled = !t.enabled;
+      const track = stream.getAudioTracks()[0];
+      this.local.addTrack(track);
+      for (const peer of this.peers.values()) await this.replaceTrack(peer, 0, track);
+    }
     this.update();
+  }
+  async stopMicrophone() {
+    const current = this.local.getAudioTracks()[0];
+    if (!current) return;
+    current.stop();
+    this.local.removeTrack(current);
+    for (const peer of this.peers.values()) await this.replaceTrack(peer, 0, null);
   }
   async camera() {
     if (!this.call) throw Error('Сначала подключитесь к звонку.');
@@ -300,7 +387,7 @@ export class VoiceSession {
       this.local.removeTrack(old);
       for (const p of this.peers.values()) await this.replaceTrack(p, 1, null);
     } else {
-      const stream = await this.capture('camera', () => this.devices.getUserMedia({ video: true }));
+      const stream = await this.capture('camera', () => this.requestDevice('camera', { video: { facingMode: { ideal: 'user' } } }));
       if (!stream) return;
       const track = stream.getVideoTracks()[0];
       this.local.addTrack(track);
@@ -309,7 +396,7 @@ export class VoiceSession {
     this.update();
     await this.sendMediaToPeers();
   }
-  async share() {
+  async share(options) {
     if (!this.call) throw Error('Сначала подключитесь к звонку.');
     if (!this.canShare) throw Error('Демонстрация экрана ограничена модератором.');
     if (this.screen) {
@@ -319,20 +406,26 @@ export class VoiceSession {
     if (!window.qsockAndroidCall && !this.devices?.getDisplayMedia)
       throw Error('Этот браузер не поддерживает захват экрана.');
     if (this.pendingCapture.has('screen')) return;
+    if (options) this.screenOptions = options;
+    const { maxSide, framesPerSecond, includeAudio } = this.screenOptions;
     const capture = new AbortController();
     this.screenCapture = capture;
     const stream = await this.capture('screen', () => window.qsockAndroidCall ? captureAndroidScreen(capture.signal) : this.devices.getDisplayMedia({
       video: {
-        width: { ideal: 1920, max: 1920 },
-        height: { ideal: 1080, max: 1080 },
-        frameRate: { ideal: 15, max: 30 },
+        width: { max: maxSide },
+        height: { max: maxSide },
+        frameRate: { ideal: framesPerSecond, max: framesPerSecond },
       },
-      audio: true,
+      audio: includeAudio ? { suppressLocalAudioPlayback: false } : false,
+      systemAudio: includeAudio ? 'include' : 'exclude',
+      windowAudio: includeAudio ? 'window' : 'exclude',
     })).finally(() => {
       if (this.screenCapture === capture) this.screenCapture = null;
     });
     if (!stream) return;
     this.screen = stream;
+    if (includeAudio && stream.getAudioTracks().length === 0)
+      this.notice('Выбранный источник не передаёт звук.');
     const track = this.screen.getVideoTracks()[0];
     track.onended = () => this.stopShare().catch((error) => this.reportMediaError(error));
     try {
@@ -365,7 +458,7 @@ export class VoiceSession {
     }
     if (action === 'mute') {
       this.mutedByModerator = true;
-      for (const t of this.local.getAudioTracks()) t.enabled = false;
+      await this.stopMicrophone();
     }
     if (action === 'allow-mic') this.mutedByModerator = false;
     if (action === 'deny-share') {

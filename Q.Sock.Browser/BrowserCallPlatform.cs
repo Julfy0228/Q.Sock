@@ -29,6 +29,9 @@ internal sealed class BrowserCallSession : ICallSession
 
     public Control View { get; }
     public event Action<CallMediaState>? Changed;
+    public event Action<Guid, string, Guid?>? AvatarSelected;
+
+    public void OpenProfile(Guid userId, string name, Guid? version) => AvatarSelected?.Invoke(userId, name, version);
 
     public BrowserCallSession(MessengerClient client, Action<string> notice)
     {
@@ -55,14 +58,35 @@ internal sealed class BrowserCallSession : ICallSession
             );
         }
         client.Connection!.Reconnecting += Reconnecting;
+        client.Connection!.Reconnected += Reconnected;
+        client.Connection!.Closed += Closed;
     }
 
-    private async Task Reconnecting(Exception? exception)
+    private Task Reconnecting(Exception? exception)
     {
-        notice("Соединение потеряно. Подключитесь к звонку повторно после восстановления сети.");
-        if (!disposed)
-            await BrowserMedia.Command(id, "leave", "{}");
+        if (!disposed) notice("Восстанавливаем соединение…");
+        return Task.CompletedTask;
     }
+
+    private async Task Reconnected(string? connectionId)
+    {
+        if (disposed || !ready.Task.IsCompletedSuccessfully) return;
+        try
+        {
+            await BrowserMedia.Command(id, "rejoin", JsonSerializer.Serialize(connectionId ?? "",
+                BrowserJsonContext.Default.String));
+            if (!disposed) notice("");
+        }
+        catch (Exception)
+        {
+            if (disposed || client.Connection!.State == HubConnectionState.Reconnecting) return;
+            notice("Соединение с этим звонком не восстановилось.");
+            await BrowserMedia.Command(id, "leave", "{}");
+        }
+    }
+
+    private Task Closed(Exception? exception) => disposed || !ready.Task.IsCompletedSuccessfully
+        ? Task.CompletedTask : BrowserMedia.Command(id, "leave", "{}");
 
     public async Task Join(CallInfo call)
     {
@@ -104,7 +128,15 @@ internal sealed class BrowserCallSession : ICallSession
 
     public Task ToggleCamera() => BrowserMedia.Command(id, "camera", "{}");
 
-    public Task ToggleScreen() => BrowserMedia.Command(id, "share", "{}");
+    public Task ToggleScreen(ScreenShareOptions? options = null) =>
+        BrowserMedia.Command(id, "share", options is null ? "null" :
+            JsonSerializer.Serialize(options, BrowserJsonContext.Default.ScreenShareOptions));
+
+    public Task SetMicrophoneOptions(MicrophoneOptions options) =>
+        BrowserMedia.Command(id, "mic-options", JsonSerializer.Serialize(options, BrowserJsonContext.Default.MicrophoneOptions));
+
+    public async Task<MicrophoneDevice[]> GetMicrophones() =>
+        JsonSerializer.Deserialize(await BrowserMedia.Microphones(), BrowserJsonContext.Default.MicrophoneDeviceArray) ?? [];
 
     public void ApplyTheme(MessengerTheme theme)
     {
@@ -188,6 +220,8 @@ internal sealed class BrowserCallSession : ICallSession
             foreach (var subscription in subscriptions)
                 subscription.Dispose();
             client.Connection!.Reconnecting -= Reconnecting;
+            client.Connection!.Reconnected -= Reconnected;
+            client.Connection!.Closed -= Closed;
             BrowserMediaExports.Sessions.Remove(id);
         }
     }
@@ -210,6 +244,9 @@ internal static partial class BrowserMedia
 
     [JSImport("media.command", "qsock")]
     public static partial Task Command(string id, string command, string data);
+
+    [JSImport("media.microphones", "qsock")]
+    public static partial Task<string> Microphones();
 
     [JSImport("media.setTheme", "qsock")]
     public static partial void SetTheme(string id, string background, string panel, string muted, string text);
@@ -235,6 +272,13 @@ public static partial class BrowserMediaExports
     {
         if (Sessions.TryGetValue(id, out var session))
             session.Update(state);
+    }
+
+    [JSExport]
+    public static void OpenProfile(string sessionId, string userId, string name, string version)
+    {
+        if (Sessions.TryGetValue(sessionId, out var session) && Guid.TryParse(userId, out var person))
+            session.OpenProfile(person, name, Guid.TryParse(version, out var photo) ? photo : null);
     }
 
     [JSExport]

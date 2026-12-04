@@ -7,6 +7,7 @@ using Android.OS;
 using Android.Views;
 using Avalonia;
 using Avalonia.Android;
+using LaunchMode = Android.Content.PM.LaunchMode;
 
 namespace Q.Sock.Android;
 
@@ -14,12 +15,15 @@ namespace Q.Sock.Android;
     Label = "Q.Sock",
     MainLauncher = true,
     Exported = true,
+    LaunchMode = LaunchMode.SingleTop,
     Theme = "@style/Theme.AppCompat.DayNight.NoActionBar",
     WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.Orientation
         | ConfigChanges.ScreenSize
         | ConfigChanges.UiMode
 )]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable],
+    DataScheme = "qsock", DataHost = "launch")]
 public sealed class MainActivity : AvaloniaMainActivity
 {
     private const int NotificationsPermissionRequest = 71;
@@ -36,12 +40,31 @@ public sealed class MainActivity : AvaloniaMainActivity
         base.OnCreate(savedInstanceState);
         ApplyOrientation(new AndroidDisplaySettings().AllowRotation);
         DispatchNotification(Intent);
+        DispatchMoodleLink(Intent);
     }
 
     protected override void OnNewIntent(global::Android.Content.Intent? intent)
     {
         base.OnNewIntent(intent);
         DispatchNotification(intent);
+        DispatchMoodleLink(intent);
+    }
+
+    private static void DispatchMoodleLink(global::Android.Content.Intent? intent)
+    {
+        if (intent?.Data is not { Scheme: "qsock", Host: "launch" } link ||
+            link.GetQueryParameter("code") is not { Length: 64 } code || !code.All(Uri.IsHexDigit) ||
+            !Uri.TryCreate(link.GetQueryParameter("server"), UriKind.Absolute, out var server) ||
+            (server.Scheme != "https" && !(server.Scheme == "http" && (server.IsLoopback || server.Host == "10.0.2.2"))) ||
+            server.UserInfo.Length != 0 || server.AbsolutePath != "/" || server.Query.Length != 0 || server.Fragment.Length != 0)
+            return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+        {
+            if (Avalonia.Application.Current?.ApplicationLifetime is
+                Avalonia.Controls.ApplicationLifetimes.ISingleViewApplicationLifetime
+                { MainView: Q.Sock.UI.MessengerView view })
+                await view.OpenMoodleLink(server.AbsoluteUri, code);
+        });
     }
 
     private static void DispatchNotification(global::Android.Content.Intent? intent)
@@ -109,13 +132,18 @@ public sealed class MainActivity : AvaloniaMainActivity
         return pending.Task;
     }
 
-    internal Task<Intent?> RequestCallProjection()
+    internal Task<Intent?> RequestCallProjection(bool entireDisplay)
     {
         if (callProjection is not null || GetSystemService(MediaProjectionService) is not MediaProjectionManager manager)
             return Task.FromResult<Intent?>(null);
         var pending = new TaskCompletionSource<Intent?>(TaskCreationOptions.RunContinuationsAsynchronously);
         callProjection = pending;
-        StartActivityForResult(manager.CreateScreenCaptureIntent(), CallProjectionRequest);
+        if (entireDisplay && OperatingSystem.IsAndroidVersionAtLeast(34))
+        {
+            using var config = MediaProjectionConfig.CreateConfigForDefaultDisplay();
+            StartActivityForResult(manager.CreateScreenCaptureIntent(config), CallProjectionRequest);
+        }
+        else StartActivityForResult(manager.CreateScreenCaptureIntent(), CallProjectionRequest);
         return pending.Task;
     }
 
