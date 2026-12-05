@@ -61,14 +61,6 @@ public sealed partial class MessengerView
     private Task SavePanelPreferences() =>
         preferences.Write("workspace-panels", JsonSerializer.Serialize(workspaceView.Panels));
 
-    private async Task ToggleSidebar()
-    {
-        workspaceView.Panels = workspaceView.Panels with { SidebarVisible = !workspaceView.Panels.SidebarVisible };
-        RebuildNavigation();
-        UpdateLayoutMode();
-        await SavePanelPreferences();
-    }
-
     private void BuildWorkspace()
     {
         showingLogin = false;
@@ -121,8 +113,6 @@ public sealed partial class MessengerView
             }
             if (spaceBack is not null)
                 spaceBack.IsVisible = narrow;
-            if (sidebarToggle is not null)
-                sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль" && selectedGuild is null;
             UpdateInlineCallPresentation();
             var beforeCompact = workspaceView.IsSidebarCompact;
             workspaceView.SetLayout(

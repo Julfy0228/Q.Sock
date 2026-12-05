@@ -36,6 +36,7 @@ public sealed partial class MessengerView
     private ScreenShareOptions screenOptions = new();
     private MicrophoneOptions microphoneOptions = new();
     public bool EmbeddedCall { get; init; }
+    public Action<bool>? HostedCallExpansionChanged { private get; init; }
 
     private async Task LoadCallPreferences()
     {
@@ -83,7 +84,7 @@ public sealed partial class MessengerView
 
     private static void SetMediaAction(Button button, string label)
     {
-        ToolTip.SetTip(button, label);
+        if (!OperatingSystem.IsAndroid()) ToolTip.SetTip(button, label);
         AutomationProperties.SetName(button, label);
     }
 
@@ -137,7 +138,7 @@ public sealed partial class MessengerView
         activeCallId = callId;
         var state = Text("Подключение…", 12, "muted");
         var sharing = false;
-        Task RequestShare() => sharing ? Run(() => session.ToggleScreen()) : ShowScreenShareOptions();
+        Task RequestShare() => ShowScreenShareOptions();
         var microphone = IconButton(
             "MicOff",
             "Включить микрофон",
@@ -167,7 +168,8 @@ public sealed partial class MessengerView
                 IsVisible = !OperatingSystem.IsAndroid() };
             var display = new ToggleSwitch { Content = "Только весь экран", IsChecked = screenOptions.EntireDisplay,
                 IsVisible = OperatingSystem.IsAndroidVersionAtLeast(34) };
-            var start = Primary("Начать демонстрацию", () =>
+            audio.IsEnabled = display.IsEnabled = !sharing;
+            var start = Primary(sharing ? "Применить" : "Начать демонстрацию", () =>
             {
                 screenOptions = new((int)(resolution.SelectedItem ?? 720), (int)(fps.SelectedItem ?? 30),
                     audio.IsVisible && audio.IsChecked == true, display.IsVisible && display.IsChecked == true);
@@ -192,11 +194,14 @@ public sealed partial class MessengerView
             var options = new[] { new MicrophoneDevice("", "Системный микрофон") }.Concat(microphones).ToArray();
             var devices = new ComboBox { ItemsSource = options.Select(device => device.Name).ToArray(),
                 SelectedIndex = Math.Max(0, Array.FindIndex(options, device => device.Id == microphoneOptions.DeviceId)) };
-            var body = Column(noise);
+            var echo = new ToggleSwitch { Content = "Подавление эха", IsChecked = microphoneOptions.EchoCancellation,
+                IsVisible = !OperatingSystem.IsAndroid() };
+            var body = Column(noise, echo);
             if (microphones.Length > 0) body.Children.Add(Field("Микрофон", devices));
             body.Children.Add(Primary("Применить", () => Run(async () =>
             {
-                microphoneOptions = new(noise.IsChecked == true, options[Math.Max(0, devices.SelectedIndex)].Id);
+                microphoneOptions = new(noise.IsChecked == true, options[Math.Max(0, devices.SelectedIndex)].Id,
+                    echo.IsChecked == true);
                 await session.SetMicrophoneOptions(microphoneOptions);
                 await preferences.Write("call-microphone", JsonSerializer.Serialize(microphoneOptions));
                 CloseDialog();
@@ -208,6 +213,8 @@ public sealed partial class MessengerView
         var dockState = Text("Подключение…", 13, "accentText", true);
         var dockSpeaker = new ContentControl();
         Guid? previousSpeaker = null;
+        var hangUp = HangUpButton(() => sharing);
+        var dockHangUp = HangUpButton(() => sharing);
         var joined = false;
         session.Changed += media =>
             Dispatcher.UIThread.Post(() =>
@@ -223,24 +230,23 @@ public sealed partial class MessengerView
                 if (callVideoExpanded != media.Expanded)
                 {
                     callVideoExpanded = media.Expanded;
+                    HostedCallExpansionChanged?.Invoke(media.Expanded);
                     UpdateLayoutMode();
                 }
                 state.Text = media.Connected
                     ? $"В эфире · Участников: {media.Participants}"
                     : "Звонок завершён";
                 sharing = media.Sharing;
+                SetHangUpAction(hangUp, sharing);
+                SetHangUpAction(dockHangUp, sharing);
                 SetMicIcon(microphone, media.Microphone, 22);
                 camera.Content = new MaterialIcon(
                     media.Camera ? "VideocamOutlined" : "VideocamOffOutlined",
                     22
                 );
-                screen.Content = new MaterialIcon(
-                    media.Sharing ? "StopScreenShareOutlined" : "ScreenShareOutlined",
-                    22
-                );
                 SetMediaAction(microphone, media.Microphone ? "Выключить микрофон" : "Включить микрофон");
                 SetMediaAction(camera, media.Camera ? "Выключить камеру" : "Включить камеру");
-                SetMediaAction(screen, media.Sharing ? "Остановить показ" : "Показать экран");
+                SetMediaAction(screen, media.Sharing ? "Настройки демонстрации" : "Показать экран");
                 dockState.Text = media.Connected ? "Связь подключена" : "Подключение…";
                 if (previousSpeaker != media.SpeakerId)
                 {
@@ -254,13 +260,12 @@ public sealed partial class MessengerView
                 }
                 SetMicIcon(dockMic, media.Microphone, 20);
                 dockCamera.Content = new MaterialIcon(media.Camera ? "VideocamOutlined" : "VideocamOffOutlined", 20);
-                dockScreen.Content = new MaterialIcon(media.Sharing ? "StopScreenShareOutlined" : "ScreenShareOutlined", 20);
                 SetMediaAction(dockMic, media.Microphone ? "Выключить микрофон" : "Включить микрофон");
                 SetMediaAction(dockCamera, media.Camera ? "Выключить камеру" : "Включить камеру");
-                SetMediaAction(dockScreen, media.Sharing ? "Остановить показ" : "Показать экран");
+                SetMediaAction(dockScreen, media.Sharing ? "Настройки демонстрации" : "Показать экран");
             });
         var displayTitle = callChat?.Type == "direct" ? callChat.Name : call.Title;
-        var title = Column(Text(displayTitle, 18, strong: true), state);
+        var title = EmbeddedCall ? Column(state) : Column(Text(displayTitle, 18, strong: true), state);
         title.Spacing = 2;
         var heading = new Grid
         {
@@ -270,7 +275,12 @@ public sealed partial class MessengerView
         };
         Grid.SetColumn(title, 1);
         heading.Children.Add(title);
-        if (!EmbeddedCall) heading.Children.Add(IconButton("CloseFullscreen", "Свернуть звонок", MinimizeCall, compact: true));
+        if (!EmbeddedCall)
+        {
+            var minimize = IconButton("CloseFullscreen", "Свернуть звонок", MinimizeCall, compact: true);
+            ConfigureCallButton(minimize);
+            heading.Children.Add(minimize);
+        }
         else Grid.SetColumnSpan(title, 2);
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         callHeader = Surface(heading, "panel");
@@ -282,6 +292,7 @@ public sealed partial class MessengerView
         };
         callVideoPanel = Surface(session.View, "background");
         callContent.Children.Add(callVideoPanel);
+        callContent.SizeChanged += (_, _) => UpdateCallLayout();
         callMembersPanel = Surface(new ScrollViewer(), "panel", radius: 12);
         callContent.Children.Add(callMembersPanel);
         callDiscussionChat = callChat?.Type == "room" ? callChat.DiscussionChannelId : call.ChatId;
@@ -294,6 +305,8 @@ public sealed partial class MessengerView
         var discussionFiles = new List<FileInfoDto>();
         var discussionDrafts = new StackPanel { Spacing = 4 };
         var sendingDiscussion = false;
+        SendMessageRequest? retryDiscussion = null;
+        Guid? retryDiscussionChat = null;
         Button? discussionSend = null;
         void UpdateDiscussionSend()
         {
@@ -303,21 +316,58 @@ public sealed partial class MessengerView
         }
         async Task SendDiscussion()
         {
-            var value = discussionInput.Text?.Trim();
-            if (sendingDiscussion || (string.IsNullOrEmpty(value) && discussionFiles.Count == 0) || callDiscussionChat is not { } chatId)
+            var draft = discussionInput.Text;
+            var value = draft?.Trim() ?? "";
+            if (sendingDiscussion || (value.Length == 0 && discussionFiles.Count == 0) ||
+                callDiscussionChat is not { } chatId || profile is not { } author || callDiscussion is not { } panel)
                 return;
             sendingDiscussion = true;
             UpdateDiscussionSend();
+            var files = discussionFiles.ToArray();
+            var ids = files.Select(file => file.Id).ToArray();
+            var request = retryDiscussionChat == chatId && retryDiscussion is { } retry &&
+                retry.Text == value && retry.AttachmentIds.SequenceEqual(ids)
+                ? retry
+                : new SendMessageRequest { Text = value, AttachmentIds = ids, ClientOperationId = Guid.NewGuid() };
+            retryDiscussion = request;
+            retryDiscussionChat = chatId;
+            var operation = request.ClientOperationId;
+            var optimistic = new ChatMessage
+            {
+                Id = operation,
+                ClientOperationId = operation,
+                ChatId = chatId,
+                SenderId = author.Id,
+                SenderName = DisplayName,
+                AvatarVersion = author.AvatarVersion,
+                Text = value,
+                SentAtUtc = DateTime.UtcNow,
+                Attachments = files,
+            };
+            outgoingMessages[operation] = optimistic;
+            panel.Children.Add(CreateMessageRow(optimistic, compact: true, pending: true));
             try
             {
-                await source.Post<ChatMessage>(
-                    $"api/chats/{chatId}/messages",
-                    new SendMessageRequest { Text = value ?? "", AttachmentIds = discussionFiles.Select(file => file.Id).ToArray(),
-                        ClientOperationId = Guid.NewGuid() }
-                );
+                try
+                {
+                    var response = await source.Post<JsonElement>($"api/chats/{chatId}/messages", request);
+                    optimistic.Id = response.GetProperty("id").GetGuid();
+                }
+                catch
+                {
+                    if (outgoingMessages.Remove(operation))
+                    {
+                        var pending = panel.Children.OfType<Border>().FirstOrDefault(row => ReferenceEquals(row.Tag, optimistic));
+                        if (pending is not null) panel.Children.Remove(pending);
+                        throw;
+                    }
+                }
+                retryDiscussion = null;
+                retryDiscussionChat = null;
+                if (callDiscussion != panel || callDiscussionChat != chatId) return;
                 discussionFiles.Clear();
                 discussionDrafts.Children.Clear();
-                discussionInput.Text = "";
+                if (discussionInput.Text == draft) discussionInput.Text = "";
                 await RefreshCallDiscussion();
             }
             finally
@@ -386,7 +436,8 @@ public sealed partial class MessengerView
         var discussionComposer = Column(discussionDrafts, editor);
         Grid.SetRow(discussionComposer, 2);
         discussionPanel.Children.Add(discussionComposer);
-        AttachmentInput.Attach(discussionInput, discussionPanel, AddDiscussionFile, Run, serverInfo?.Policy.MaxUploadMb ?? 25);
+        AttachmentInput.Attach(discussionInput, discussionPanel, AddDiscussionFile, Run, serverInfo?.Policy.MaxUploadMb ?? 25,
+            () => dialog is null && callDiscussionChat is not null && ReferenceEquals(activeCall, session));
         callChatPanel = Surface(discussionPanel, "panel", radius: 12);
         Grid.SetColumn(callChatPanel, 1);
         callContent.Children.Add(callChatPanel);
@@ -411,19 +462,27 @@ public sealed partial class MessengerView
                 )
             );
         callDiscussionButton = IconButton("ChatBubbleOutlineOutlined", "Обсуждение", ToggleCallDiscussion, compact: true);
-        callDiscussionButton.IsVisible = !EmbeddedCall && inlineCallChat is null && callDiscussionChat is not null;
         controls.Children.Add(callDiscussionButton);
-        controls.Children.Add(
-            CallEndControl(callId, source, callChat is not null && (CanManageChat(callChat) || callChat.Type == "direct"))
-        );
+        controls.Children.Add(hangUp);
         foreach (var button in controls.Children.OfType<Button>()
             .Concat(controls.Children.OfType<Panel>().SelectMany(panel => panel.Children.OfType<Button>())))
-            button.Classes.Add("call-control");
+            ConfigureCallButton(button);
         var footer = Column(controls, notice);
         footer.Spacing = 4;
         callFooter = Surface(footer, "chrome", EmbeddedCall ? new Thickness(4) : new Thickness(16));
         Grid.SetRow(callFooter, 2);
         layout.Children.Add(callFooter);
+        if (inlineCallChat is not null && !OperatingSystem.IsBrowser())
+        {
+            var footerSurface = callFooter;
+            layout.SizeChanged += (_, args) =>
+            {
+                var overlayControls = args.NewSize.Height < 320;
+                layout.RowDefinitions[2].Height = overlayControls ? new GridLength(0) : GridLength.Auto;
+                Grid.SetRow(footerSurface, overlayControls ? 1 : 2);
+                footerSurface.VerticalAlignment = overlayControls ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
+            };
+        }
         callOverlay = Surface(layout, "background");
         callOverlay.ZIndex = 10;
         CloseDialog();
@@ -436,21 +495,33 @@ public sealed partial class MessengerView
         resume.Classes.Add("quiet");
         resume.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         resume.Padding = new Thickness(4, 3);
-        var hangUp = HangUpButton();
         var dockHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
         dockHeader.Children.Add(resume);
-        Grid.SetColumn(hangUp, 2);
-        dockHeader.Children.Add(hangUp);
-        foreach (var button in new[] { dockMic, dockCamera, dockScreen, hangUp }) button.Classes.Add("call-control");
+        Grid.SetColumn(dockHangUp, 2);
+        dockHeader.Children.Add(dockHangUp);
+        foreach (var button in new[] { dockMic, dockCamera, dockScreen, dockHangUp, resume }) ConfigureCallButton(button);
         var dockControls = Row(dockMic, dockCamera, dockScreen);
         dockControls.Spacing = 4;
         var dockMenu = IconButton("MoreHoriz", "Управление звонком", () => Task.CompletedTask, compact: true);
+        ConfigureCallButton(dockMenu);
         dockMenu.Flyout = new Flyout { Content = dockControls };
         Grid.SetColumn(dockMenu, 1);
         dockHeader.Children.Add(dockMenu);
         var dock = Column(dockHeader);
         dock.Spacing = 4;
         minimizedCallBar = Surface(dock, "chrome", new Thickness(10, 6));
+        minimizedCallBar.SizeChanged += (_, args) =>
+        {
+            var compactDock = args.NewSize.Width < 180;
+            caption.IsVisible = !compactDock;
+            dockSpeaker.IsVisible = !compactDock;
+            dockHeader.ColumnDefinitions = new ColumnDefinitions(compactDock ? "*" : "*,Auto,Auto");
+            dockHeader.RowDefinitions = new RowDefinitions(compactDock ? "Auto,Auto,Auto" : "Auto");
+            Grid.SetColumn(dockMenu, compactDock ? 0 : 1);
+            Grid.SetColumn(dockHangUp, compactDock ? 0 : 2);
+            Grid.SetRow(dockMenu, compactDock ? 1 : 0);
+            Grid.SetRow(dockHangUp, compactDock ? 2 : 0);
+        };
         UpdateCallLayout();
         try
         {
@@ -466,33 +537,25 @@ public sealed partial class MessengerView
         }
     }
 
-    private Control CallEndControl(Guid callId, Q.Sock.Core.MessengerClient source, bool canEnd)
+    private static void ConfigureCallButton(Button button)
     {
-        var leave = HangUpButton();
-        if (!canEnd)
-            return leave;
-
-        var menu = new ContextMenu();
-        AddMemberAction(menu, "Завершить для всех", async () =>
-        {
-            await source.Mutate($"api/calls/{callId}/end", HttpMethod.Post);
-            if (activeCallId == callId)
-                await ExitCall();
-        }, destructive: true, icon: "CallEnd");
-        var more = IconButton("MoreHoriz", "Варианты завершения звонка", () => Task.CompletedTask, compact: true);
-        more.Click += (_, _) => menu.Open(more);
-        AttachContextMenu(more, menu);
-        var split = Row(leave, more);
-        split.Spacing = 4;
-        return split;
+        button.Classes.Add("call-control");
+        if (OperatingSystem.IsAndroid()) ToolTip.SetTip(button, null);
     }
 
-    private Button HangUpButton()
+    private Button HangUpButton(Func<bool> isSharing)
     {
-        var button = IconButton("CallEnd", "Выйти из звонка", () => Run(ExitCall), compact: true);
-        button.Content = new MaterialIcon("CallEnd", 20, Brushes.White);
+        var button = IconButton("CallEnd", "Выйти из звонка", () => Run(() =>
+            activeCall is { } session && isSharing() ? session.ToggleScreen() : ExitCall()), compact: true);
+        SetHangUpAction(button, false);
         button.Classes.Add("danger");
         return button;
+    }
+
+    private static void SetHangUpAction(Button button, bool sharing)
+    {
+        button.Content = new MaterialIcon(sharing ? "StopScreenShareOutlined" : "CallEnd", 20, Brushes.White);
+        SetMediaAction(button, sharing ? "Остановить показ" : "Выйти из звонка");
     }
 
     private void UpdateCallLayout()
@@ -501,18 +564,14 @@ public sealed partial class MessengerView
             callHeader is null || callFooter is null)
             return;
         var inline = inlineCallChat is not null;
-        callHeader.IsVisible = callFooter.IsVisible = !callVideoExpanded;
-        if (callVideoExpanded)
-        {
-            callContent.ColumnDefinitions[1].Width = new GridLength(0);
-            callContent.ColumnSpacing = 0;
-            callChatPanel.IsVisible = callMembersPanel.IsVisible = false;
-            callVideoPanel.IsVisible = dialog is null;
-            callContent.Margin = new Thickness(0);
-            return;
-        }
-        var wide = Bounds.Width >= 1100;
-        var showDiscussion = !EmbeddedCall && !inline && callDiscussionChat is not null && !callMembersOpen && (callDiscussionOpen ?? wide);
+        var wide = inline || EmbeddedCall ? callContent.Bounds.Width >= 660 : Bounds.Width >= 900;
+        var hasDiscussion = callDiscussionChat is not null &&
+            (!inline || callVideoExpanded || wide && workspaceView.InlineCallUsesSideChat);
+        if (callDiscussionButton is not null) callDiscussionButton.IsVisible = hasDiscussion;
+        callHeader.IsVisible = !callVideoExpanded;
+        callFooter.IsVisible = true;
+        var defaultDiscussion = wide && (!EmbeddedCall || callVideoExpanded || callContent.Bounds.Height >= 380);
+        var showDiscussion = hasDiscussion && !callMembersOpen && (callDiscussionOpen ?? defaultDiscussion);
         callContent.ColumnDefinitions[1].Width = new GridLength(wide && (showDiscussion || callMembersOpen) ? 320 : 0);
         callContent.ColumnSpacing = wide && (showDiscussion || callMembersOpen) ? 20 : 0;
         callChatPanel.IsVisible = showDiscussion;
@@ -520,7 +579,8 @@ public sealed partial class MessengerView
         callVideoPanel.IsVisible = dialog is null && (wide || !callMembersOpen && !showDiscussion);
         callMembersPanel.IsVisible = callMembersOpen;
         Grid.SetColumn(callMembersPanel, wide ? 1 : 0);
-        callContent.Margin = EmbeddedCall ? new Thickness(4) : new Thickness(Bounds.Width < 760 ? 8 : 20, 16);
+        callContent.Margin = callVideoExpanded ? default :
+            EmbeddedCall ? new Thickness(4) : new Thickness(Bounds.Width < 760 ? 8 : 16, 8);
     }
 
     private void UpdateInlineCallPresentation()
@@ -533,6 +593,7 @@ public sealed partial class MessengerView
         if (activeCall is not null) activeCall.View.IsVisible = visible;
         workspaceView.SetCallDock(visible ? null : minimizedCallBar);
         workspaceView.SetInlineCallPresentation(visible, visible && callVideoExpanded);
+        RefreshLessonBanner();
     }
 
     private Task ToggleCallDiscussion()
@@ -543,7 +604,7 @@ public sealed partial class MessengerView
             callDiscussionOpen = true;
         }
         else
-            callDiscussionOpen = !(callDiscussionOpen ?? Bounds.Width >= 1100);
+            callDiscussionOpen = callChatPanel?.IsVisible != true;
         UpdateCallLayout();
         return Task.CompletedTask;
     }
@@ -583,20 +644,23 @@ public sealed partial class MessengerView
         var panel = callDiscussion;
         try
         {
-            var messages = await client.Get<ChatMessage[]>($"api/chats/{chatId}/messages");
+            var history = await client.Get<ChatMessage[]>($"api/chats/{chatId}/messages");
             if (callDiscussion != panel || callDiscussionChat != chatId)
                 return;
+            ReconcileOutgoingMessages(history);
+            var messages = history.ToList();
+            AppendOutgoingMessages(messages, chatId);
             panel.Children.Clear();
             ChatMessage? previous = null;
             foreach (var message in messages.OrderBy(message => message.SentAtUtc).TakeLast(20))
             {
                 var grouped = CanGroupMessages(previous, message);
-                var entry = CreateMessageRow(message, grouped, compact: true);
+                var entry = CreateMessageRow(message, grouped, compact: true, pending: message.Id == message.ClientOperationId);
                 if (!grouped && previous is not null) entry.Margin = new Thickness(0, 10, 0, 0);
                 panel.Children.Add(entry);
                 previous = message;
             }
-            if (messages.Length == 0)
+            if (messages.Count == 0)
                 panel.Children.Add(
                     Text("Сообщения участникам звонка появятся здесь.", 13, "muted")
                 );

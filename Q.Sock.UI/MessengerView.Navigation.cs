@@ -12,7 +12,6 @@ namespace Q.Sock.UI;
 
 public sealed partial class MessengerView
 {
-    private Button? sidebarToggle;
     private Button? spaceBack;
     private readonly Dictionary<Guid, Guid> lastSpaceChannels = [];
 
@@ -69,11 +68,6 @@ public sealed partial class MessengerView
         if (profile is not null)
             profileButton.Content = UserAvatar(DisplayName, profile.Id, profile.AvatarVersion, 34);
         railItems.Children.Add(profileButton);
-        sidebarToggle = IconButton(workspaceView.Panels.SidebarVisible ? "ArrowBack" : "ArrowForward",
-            workspaceView.Panels.SidebarVisible ? "Скрыть левую панель" : "Показать левую панель",
-            () => Run(ToggleSidebar), compact: true);
-        sidebarToggle.IsVisible = Bounds.Width >= WorkspaceView.WideLayoutWidth && navigationSection != "Профиль" && selectedGuild is null;
-        railItems.Children.Add(sidebarToggle);
         foreach (var action in PluginActions(ClientUiLocation.Sidebar))
             railItems.Children.Add(
                 IconButton(action.Icon, action.Title, () => Run(action.Execute), compact: true)
@@ -322,7 +316,6 @@ public sealed partial class MessengerView
         var presence = new Border
         {
             Tag = members, Width = 12, Height = 12, CornerRadius = new CornerRadius(6),
-            BorderBrush = Brushes.White, BorderThickness = new Thickness(2),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             IsHitTestVisible = false,
         };

@@ -18,6 +18,7 @@ public sealed partial class MessengerView
     private readonly Dictionary<Guid, UserPresenceInfo> knownPresence = [];
     private readonly Avalonia.Threading.DispatcherTimer presenceTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private bool readingPresence;
+    private bool presenceQueued;
 
     private async Task RefreshUserPresence()
     {
@@ -56,7 +57,27 @@ public sealed partial class MessengerView
         {
             // Presence is optional for clients connecting to an older server.
         }
-        finally { readingPresence = false; }
+        finally
+        {
+            readingPresence = false;
+            if (presenceQueued)
+            {
+                presenceQueued = false;
+                QueuePresenceRefresh();
+            }
+        }
+    }
+
+    private void QueuePresenceRefresh()
+    {
+        if (presenceQueued || client is null || showingLogin) return;
+        presenceQueued = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (readingPresence) return;
+            presenceQueued = false;
+            _ = RefreshUserPresence();
+        }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private static string PresenceLabel(UserPresenceInfo? state) =>
@@ -91,7 +112,10 @@ public sealed partial class MessengerView
             foreach (var id in users)
             {
                 if (!presenceBadges.TryGetValue(id, out var badges))
+                {
                     presenceBadges[id] = badges = [];
+                    if (!knownPresence.ContainsKey(id)) QueuePresenceRefresh();
+                }
                 if (!badges.Any(reference => reference.TryGetTarget(out var existing) && existing == badge))
                     badges.Add(new(badge));
             }
@@ -179,7 +203,6 @@ public sealed partial class MessengerView
         var badge = new Border
         {
             Width = badgeSize, Height = badgeSize, CornerRadius = new CornerRadius(badgeSize / 2),
-            BorderBrush = Brushes.White, BorderThickness = new Thickness(2),
             VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right,
             IsHitTestVisible = false,
         };

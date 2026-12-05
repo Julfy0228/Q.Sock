@@ -79,6 +79,9 @@ setModuleImports('qsock', {
   origin: () => location.origin + '/',
   isEmbeddedCall,
   receiveLaunch,
+  setHostedCallExpanded: expanded => {
+    if (isEmbeddedCall()) window.chrome.webview.postMessage(expanded ? 'qsock-call-expanded' : 'qsock-call-restored');
+  },
   closeHostedCall: () => {
     if (window.qsockAndroidCallHostCanClose) window.prompt('qsock-call-ended');
     window.chrome?.webview?.postMessage('qsock-call-ended');

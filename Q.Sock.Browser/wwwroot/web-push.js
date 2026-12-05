@@ -1,9 +1,10 @@
-import { playMessageSound } from './notifications.js';
+import { playMessageSound, setNotificationAccount } from './notifications.js';
 
 let userId = '';
 
 export function setBrowserPushUser(id) {
   userId = id;
+  setNotificationAccount(id);
 }
 
 export async function browserPushSubscription(publicKey, subscribe) {

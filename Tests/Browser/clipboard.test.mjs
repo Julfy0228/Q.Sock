@@ -23,9 +23,9 @@ test('file paste and drag-and-drop use the active composer and show a drop targe
 
   const file = new File([new Uint8Array([19, 26])], 'material.png');
   const transfer = { types: ['Files'], files: [file], dropEffect: 'none' };
-  function dispatch(target, name, property) {
+  function dispatch(target, name, property, data = transfer) {
     const event = new Event(name, { cancelable: true });
-    Object.defineProperty(event, property, { value: transfer });
+    Object.defineProperty(event, property, { value: data });
     target.dispatchEvent(event);
     return event;
   }
@@ -35,6 +35,11 @@ test('file paste and drag-and-drop use the active composer and show a drop targe
   assert.deepEqual(await paste, ['conversation', 'material.png', new Uint8Array([19, 26])]);
 
   composer = 'call-discussion';
+  const screenshot = new File([new Uint8Array([5, 6])], '', { type: 'image/png' });
+  const screenshotPaste = new Promise(resolve => { onAttachment = resolve; });
+  const items = [{ kind: 'file', getAsFile: () => screenshot }];
+  assert.equal(dispatch(document, 'paste', 'clipboardData', { files: [], items }).defaultPrevented, true);
+  assert.deepEqual(await screenshotPaste, ['call-discussion', 'Скриншот.png', new Uint8Array([5, 6])]);
   assert.equal(dispatch(window, 'dragover', 'dataTransfer').defaultPrevented, true);
   assert.equal(hint.hidden, false);
   assert.equal(transfer.dropEffect, 'copy');

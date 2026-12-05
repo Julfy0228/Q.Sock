@@ -39,7 +39,7 @@ self.addEventListener('push', event => {
     const window = candidates[users.indexOf(payload.userId)];
     const silent = window && await requestFromWindow(window, {
       type: 'qsock-push-sound', userId: payload.userId,
-    }, 500) === true;
+    }, 750) === true;
 
     await self.registration.showNotification('Q.Sock', {
       body: 'Новое сообщение',
@@ -54,7 +54,7 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
-    const { chatId, userId } = event.notification.data ?? {};
+    const { chatId, userId, callId, fromPage } = event.notification.data ?? {};
     if (!guid.test(chatId) || !guid.test(userId)) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const candidates = windows.filter(client => client.url.startsWith(self.registration.scope));
@@ -62,8 +62,10 @@ self.addEventListener('notificationclick', event => {
     const window = candidates[users.indexOf(userId)];
     if (window) {
       await window.focus();
-      window.postMessage({ type: 'qsock-push-navigation', chatId, userId });
-    } else {
+      window.postMessage(fromPage
+        ? { type: 'qsock-page-navigation', chatId, callId, userId }
+        : { type: 'qsock-push-navigation', chatId, userId });
+    } else if (!fromPage) {
       const url = new URL('index.html', self.registration.scope);
       url.hash = new URLSearchParams({ 'push-chat': chatId, 'push-user': userId }).toString();
       await self.clients.openWindow(url);

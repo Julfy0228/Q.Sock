@@ -42,6 +42,10 @@ public final class NativeRtc {
     private int screenGeneration;
     private int screenBitrate = 1_300_000;
     private int screenFps = 30;
+    private int screenMaxSide = 720;
+    private int capturedWidth;
+    private int capturedHeight;
+    private boolean capturedSizeKnown;
     private boolean closed;
 
     public NativeRtc(Context context, String iceJson) throws Exception {
@@ -97,7 +101,7 @@ public final class NativeRtc {
         Peer peer = peers.get(id);
         if (peer == null) return false;
         peer.sampleSpeaking();
-        return peer.speaking;
+        return peer.lastSpokeAt != 0 && System.nanoTime() - peer.lastSpokeAt < 700_000_000L;
     }
     public boolean localSpeaking() {
         if (mic == null || peers.isEmpty()) return false;
@@ -110,7 +114,7 @@ public final class NativeRtc {
                 for (RTCStats stats : report.getStatsMap().values()) {
                     if ("media-source".equals(stats.getType()) &&
                         stats.getMembers().get("audioLevel") instanceof Number &&
-                        ((Number) stats.getMembers().get("audioLevel")).doubleValue() > 0.035) {
+                        ((Number) stats.getMembers().get("audioLevel")).doubleValue() > 0.02) {
                         localSpokeAt = System.nanoTime();
                         break;
                     }
@@ -249,8 +253,11 @@ public final class NativeRtc {
     public void startScreen(Intent permission, int width, int height, int fps) throws Exception {
         stopScreen();
         screenFps = fps;
-        final int maxSide = Math.max(width, height);
-        screenBitrate = screenBitrate(maxSide, fps);
+        capturedWidth = width;
+        capturedHeight = height;
+        capturedSizeKnown = false;
+        screenMaxSide = Math.max(width, height);
+        screenBitrate = screenBitrate(screenMaxSide, fps);
         int generation = screenGeneration;
         ScreenCapturerAndroid capturer = new ScreenCapturerAndroid(permission, new MediaProjection.Callback() {
             @Override public void onStop() {
@@ -264,9 +271,10 @@ public final class NativeRtc {
                 ui.post(() -> {
                     if (closed || screen == null || screenGeneration != generation ||
                         captureWidth <= 0 || captureHeight <= 0) return;
-                    double scale = Math.min(1.0, (double) maxSide / Math.max(captureWidth, captureHeight));
-                    screen.capturer.changeCaptureFormat(Math.max(2, (int) (captureWidth * scale) & ~1),
-                        Math.max(2, (int) (captureHeight * scale) & ~1), screenFps);
+                    capturedSizeKnown = true;
+                    capturedWidth = captureWidth;
+                    capturedHeight = captureHeight;
+                    resizeScreen();
                 });
             }
         });
@@ -274,6 +282,25 @@ public final class NativeRtc {
         local.screen.attach(screen.track);
         attachAll();
     }
+    public void resizeScreen(int width, int height, int maxSide, int fps) {
+        if (screen == null) return;
+        if (!capturedSizeKnown) {
+            capturedWidth = width;
+            capturedHeight = height;
+        }
+        screenMaxSide = maxSide;
+        screenFps = fps;
+        screenBitrate = screenBitrate(maxSide, fps);
+        resizeScreen();
+        attachAll();
+    }
+
+    private void resizeScreen() {
+        double scale = Math.min(1.0, (double) screenMaxSide / Math.max(capturedWidth, capturedHeight));
+        screen.capturer.changeCaptureFormat(Math.max(2, (int) (capturedWidth * scale) & ~1),
+            Math.max(2, (int) (capturedHeight * scale) & ~1), screenFps);
+    }
+
     public void stopScreen() {
         screenGeneration++;
         if (screen == null) return;
@@ -476,7 +503,7 @@ public final class NativeRtc {
         Runnable iceRetry;
         double voiceVolume = 1, screenVolume = 1;
         long lastSample;
-        volatile boolean speaking;
+        volatile long lastSpokeAt;
         Peer(String id, boolean initiator) { this.id = id; this.initiator = initiator; }
         boolean active() { return !closed && peers.get(id) == this; }
         List<RtpTransceiver> mediaSlots() {
@@ -499,16 +526,14 @@ public final class NativeRtc {
             List<RtpTransceiver> media = mediaSlots();
             if (media.isEmpty()) return;
             pc.getStats(media.get(0).getReceiver(), report -> {
-                boolean activeSound = false;
                 for (RTCStats stats : report.getStatsMap().values()) {
                     if ("inbound-rtp".equals(stats.getType()) &&
                         stats.getMembers().get("audioLevel") instanceof Number &&
-                        ((Number) stats.getMembers().get("audioLevel")).doubleValue() > 0.035) {
-                        activeSound = true;
+                        ((Number) stats.getMembers().get("audioLevel")).doubleValue() > 0.02) {
+                        lastSpokeAt = System.nanoTime();
                         break;
                     }
                 }
-                speaking = activeSound;
             });
         }
         void offer(boolean restart) {
@@ -541,6 +566,7 @@ public final class NativeRtc {
                     ui.post(() -> {
                         if (!active()) return;
                         remoteSet = true;
+                        attachIncomingVideo();
                         applyVolume();
                         applying = false;
                         while (!candidates.isEmpty()) pc.addIceCandidate(candidates.removeFirst());
@@ -568,24 +594,12 @@ public final class NativeRtc {
                 catch (Exception error) { error(error.toString()); }
             });
         }
-        @Override public void onTrack(RtpTransceiver transceiver) {
-            if (transceiver.getMediaType() != MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) {
-                ui.post(() -> { if (active() && remoteSet) applyVolume(); });
-                return;
-            }
-            String mid = transceiver.getMid();
-            ui.post(() -> {
-                if (!active()) return;
-                // Q.Sock negotiates microphone, camera, screen video and screen audio in this order.
-                List<RtpTransceiver> media = mediaSlots();
-                for (int i = 1; i < Math.min(media.size(), 3); i++) {
-                    RtpTransceiver slot = media.get(i);
-                    if (mid != null && mid.equals(slot.getMid()) && slot.getReceiver().track() instanceof VideoTrack) {
-                        (i == 2 ? videos.screen : videos.camera).attach((VideoTrack) slot.getReceiver().track());
-                        return;
-                    }
-                }
-            });
+        private void attachIncomingVideo() {
+            List<RtpTransceiver> media = mediaSlots();
+            if (media.size() > 1 && media.get(1).getReceiver().track() instanceof VideoTrack)
+                videos.camera.attach((VideoTrack) media.get(1).getReceiver().track());
+            if (media.size() > 2 && media.get(2).getReceiver().track() instanceof VideoTrack)
+                videos.screen.attach((VideoTrack) media.get(2).getReceiver().track());
         }
         void cancelIceRetry() {
             if (iceRetry == null) return;

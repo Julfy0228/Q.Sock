@@ -15,6 +15,7 @@ public partial class LoginView : UserControl
     public LoginView()
     {
         InitializeComponent();
+        if (OperatingSystem.IsAndroid()) PasswordVisibility.Focusable = false;
         HelpIcon.Content = new MaterialIcon("HelpOutlined", 18);
         SettingsIcon.Content = new MaterialIcon("SettingsOutlined", 18);
         UpdatePasswordVisibilityButton();
@@ -55,7 +56,7 @@ public partial class LoginView : UserControl
     private void TogglePasswordVisibility(object? sender, RoutedEventArgs args)
     {
         PasswordInput.RevealPassword = !PasswordInput.RevealPassword;
-        PasswordInput.Focus();
+        if (!PasswordInput.IsFocused) PasswordInput.Focus();
         UpdatePasswordVisibilityButton();
     }
 

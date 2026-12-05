@@ -44,7 +44,7 @@ public sealed class LaunchController(ChatDbContext db, AccessService access, Jwt
             await access.Chat(p.ChatId.Value, p.UserId);
         return new
         {
-            auth = await tokens.CreateSessionAsync(user, r.DeviceId, r.DeviceName),
+            auth = await tokens.CreateSessionAsync(user, r.DeviceId, r.DeviceName, replaceDeviceSession: p.CallId is null),
             p.ChatId,
             p.CallId,
         };

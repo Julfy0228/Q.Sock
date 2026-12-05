@@ -340,7 +340,7 @@ export class VoiceSession {
     }
   }
   microphoneConstraints(options = this.microphoneOptions) {
-    return { noiseSuppression: options.noiseSuppression, echoCancellation: true,
+    return { noiseSuppression: options.noiseSuppression, echoCancellation: options.echoCancellation ?? true,
       ...(options.deviceId ? { deviceId: { exact: options.deviceId } } : {}) };
   }
   async setMicrophoneOptions(options) {
@@ -350,7 +350,7 @@ export class VoiceSession {
     }
     const current = this.local.getAudioTracks()[0];
     if (current?.applyConstraints) {
-      await current.applyConstraints({ noiseSuppression: options.noiseSuppression, echoCancellation: true });
+      await current.applyConstraints({ noiseSuppression: options.noiseSuppression, echoCancellation: options.echoCancellation ?? true });
     }
     this.microphoneOptions = options;
   }
@@ -400,7 +400,18 @@ export class VoiceSession {
     if (!this.call) throw Error('Сначала подключитесь к звонку.');
     if (!this.canShare) throw Error('Демонстрация экрана ограничена модератором.');
     if (this.screen) {
-      await this.stopShare();
+      if (!options) {
+        await this.stopShare();
+        return;
+      }
+      const track = this.screen.getVideoTracks()[0];
+      await track.applyConstraints({
+        width: { max: options.maxSide },
+        height: { max: options.maxSide },
+        frameRate: { ideal: options.framesPerSecond, max: options.framesPerSecond },
+      });
+      this.screenOptions = options;
+      for (const peer of this.peers.values()) await this.applyScreenBitrate(peer);
       return;
     }
     if (!window.qsockAndroidCall && !this.devices?.getDisplayMedia)

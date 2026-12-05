@@ -155,6 +155,13 @@ internal static class Program
             "Старый токен нельзя использовать повторно.");
         Require(await tokens.RefreshSessionAsync(new() { SessionId = second.SessionId, RefreshToken = rotated!.RefreshToken }) is null,
             "Новый токен нельзя использовать для другой сессии.");
+        var signedInAgain = await tokens.CreateSessionAsync(user, "device-1", "Desktop");
+        var active = await db.DeviceSessions.AsNoTracking().Where(session => session.RevokedAtUtc == null)
+            .Select(session => session.Id).ToArrayAsync();
+        Require(active.ToHashSet().SetEquals([second.SessionId, signedInAgain.SessionId]),
+            "Повторный вход должен оставить только новый сеанс устройства.");
+        Require(await tokens.RefreshSessionAsync(new() { SessionId = first.SessionId, RefreshToken = rotated!.RefreshToken }) is null,
+            "Заменённый при повторном входе сеанс нельзя обновить.");
     }
 
     private static async Task Launch(ServerFixture fixture)

@@ -3,11 +3,13 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
+using Q.Sock.Server.Hubs;
 using Q.Sock.Shared.Models.Auth;
 
 namespace Q.Sock.Server.Services;
@@ -15,13 +17,15 @@ namespace Q.Sock.Server.Services;
 public sealed class JwtTokenService(
     IConfiguration configuration,
     UserManager<UserEntity> userManager,
-    ChatDbContext dbContext
+    ChatDbContext dbContext,
+    IHubContext<ChatHub> hub
 )
 {
     public async Task<AuthResponse> CreateSessionAsync(
         UserEntity user,
         string deviceId,
-        string deviceName
+        string deviceName,
+        bool replaceDeviceSession = true
     )
     {
         var now = DateTime.UtcNow;
@@ -38,8 +42,26 @@ public sealed class JwtTokenService(
             ExpiresAtUtc = now.AddDays(configuration.GetValue("Jwt:RefreshTokenDays", 14)),
         };
 
-        dbContext.DeviceSessions.Add(session);
-        await dbContext.SaveChangesAsync();
+        Guid[] replaced = [];
+        await using (var transaction = await dbContext.Database.BeginTransactionAsync())
+        {
+            if (replaceDeviceSession)
+            {
+                var oldSessions = dbContext.DeviceSessions.Where(item =>
+                    item.UserId == user.Id && item.DeviceId == deviceId &&
+                    item.RevokedAtUtc == null && item.ExpiresAtUtc > now);
+                replaced = await oldSessions.Select(item => item.Id).ToArrayAsync();
+                if (replaced.Length > 0)
+                    await oldSessions.ExecuteUpdateAsync(update => update.SetProperty(item => item.RevokedAtUtc, now));
+            }
+
+            dbContext.DeviceSessions.Add(session);
+            await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        if (replaced.Length > 0)
+            await hub.Clients.Groups(replaced.Select(ChatHub.SessionGroup).ToArray()).SendAsync("SessionRevoked");
         return await CreateAuthResponseAsync(user, session, refreshToken);
     }
 

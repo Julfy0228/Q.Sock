@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Q.Sock.Shared.Models;
 
 namespace Q.Sock.UI;
@@ -26,6 +27,12 @@ public sealed partial class MessengerView
                 UpdateMessageSelection();
             }
             selectionAnchor = row;
+            if (row?.Tag is ChatMessage message && args.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                _ = SelectMessage(message);
+                selectionAnchor = null;
+                args.Handled = true;
+            }
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         messageList.AddHandler(PointerMovedEvent, (_, args) =>
         {
@@ -39,10 +46,11 @@ public sealed partial class MessengerView
                 return;
             selectedMessages.Clear();
             for (var i = Math.Min(first, last); i <= Math.Max(first, last); i++)
-                if (messageList.Children[i] is Border { Tag: ChatMessage message })
+                if (messageList.Children[i] is Border { Tag: ChatMessage message } && message.Id != message.ClientOperationId)
                     selectedMessages.Add(message.Id);
             messageList.Focus();
             UpdateMessageSelection();
+            args.Handled = true;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         messageList.AddHandler(PointerReleasedEvent, (_, _) => selectionAnchor = null,
             RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -65,7 +73,8 @@ public sealed partial class MessengerView
     }
 
     private Border? MessageAt(Point position) =>
-        messageList.Children.OfType<Border>().FirstOrDefault(row => row.Tag is ChatMessage &&
+        messageList.Children.OfType<Border>().FirstOrDefault(row => row.Tag is ChatMessage message &&
+            message.Id != message.ClientOperationId &&
             position.Y >= row.Bounds.Top && position.Y <= row.Bounds.Bottom);
 
     private Task SelectMessage(ChatMessage message)
@@ -94,7 +103,13 @@ public sealed partial class MessengerView
     private void UpdateMessageSelection()
     {
         foreach (var row in messageList.Children.OfType<Border>())
-            if (row.Tag is ChatMessage message)
-                row.Classes.Set("message-selected", selectedMessages.Contains(message.Id));
+        {
+            if (row.Tag is not ChatMessage message) continue;
+            row.Classes.Set("message-selected", selectedMessages.Contains(message.Id));
+            if (selectedMessages.Count == 0) continue;
+            foreach (var text in row.GetVisualDescendants().OfType<SelectableTextBlock>())
+                if (text.SelectionStart != text.SelectionEnd)
+                    text.SelectionEnd = text.SelectionStart;
+        }
     }
 }

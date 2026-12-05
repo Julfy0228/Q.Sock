@@ -320,7 +320,13 @@ internal sealed class AndroidCallSession : ICallSession
         if (!joined || requestingScreen || MainActivity.Active is not { } activity) return;
         if (sharing)
         {
-            StopScreen();
+            if (options is null)
+                StopScreen();
+            else if (activity.Resources?.DisplayMetrics is { } display)
+            {
+                rtc?.ResizeScreen(display.WidthPixels, display.HeightPixels, options.MaxSide, options.FramesPerSecond);
+                screenOptions = options;
+            }
             return;
         }
         if (!canShare)

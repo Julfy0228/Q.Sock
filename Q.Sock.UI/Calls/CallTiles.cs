@@ -105,7 +105,8 @@ public sealed class CallTiles : Grid
         {
             list.Children.Remove(tile.View);
             tile.Expand(true);
-            tile.View.Height = double.NaN;
+            tile.View.Height = tile.View.Width = double.NaN;
+            tile.View.HorizontalAlignment = HorizontalAlignment.Stretch;
             tile.View.Margin = new Thickness(0);
             focus.Content = tile.View;
         }
@@ -119,13 +120,18 @@ public sealed class CallTiles : Grid
     {
         var width = Bounds.Width;
         if (width <= 0) return;
-        list.Columns = Math.Max(1, Math.Min(tiles.Count, (int)((width + 16) / 296)));
-        var height = tiles.Count == 1 ? Math.Max(160, Bounds.Height)
-            : Math.Max(160, (width / list.Columns - 16) * 0.625);
+        list.Columns = Math.Max(1, Math.Min(tiles.Count, (int)((width + 16) / 236)));
+        var cellWidth = width / list.Columns - (list.Columns > 1 ? 16 : 0);
+        var verticalMargin = tiles.Count > 1 ? 16 : 0;
+        var fittingRows = tiles.Count == 2 && list.Columns == 1 ? 2 : 1;
+        var availableHeight = Bounds.Height / fittingRows - verticalMargin;
+        var cardWidth = Math.Min(cellWidth, Math.Max(150, availableHeight * 1.6));
         foreach (var tile in tiles.Values)
         {
             if (ReferenceEquals(tile, expanded)) continue;
-            tile.View.Height = height;
+            tile.View.Width = cardWidth;
+            tile.View.Height = Math.Max(0, cardWidth) / 1.6;
+            tile.View.HorizontalAlignment = HorizontalAlignment.Center;
             tile.View.Margin = new Thickness(list.Columns > 1 ? 8 : 0, 0,
                 list.Columns > 1 ? 8 : 0, tiles.Count > 1 ? 16 : 0);
         }
@@ -187,7 +193,7 @@ public sealed class CallTiles : Grid
             swap.HorizontalAlignment = HorizontalAlignment.Right;
             swap.VerticalAlignment = VerticalAlignment.Top;
             ToolTip.SetTip(swap, "Переключить камеру и демонстрацию");
-            expand = UiFactory.IconButton("OpenInFull", "Развернуть", () =>
+            expand = UiFactory.IconButton("ZoomOutMap", "Развернуть", () =>
             {
                 toggleExpanded();
                 return Task.CompletedTask;
@@ -196,6 +202,7 @@ public sealed class CallTiles : Grid
             expand.Margin = new Thickness(8);
             expand.HorizontalAlignment = HorizontalAlignment.Right;
             expand.VerticalAlignment = VerticalAlignment.Bottom;
+            if (OperatingSystem.IsAndroid()) ToolTip.SetTip(expand, null);
             var caption = new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(219, 23, 26, 34)),
@@ -212,9 +219,9 @@ public sealed class CallTiles : Grid
             {
                 CornerRadius = new CornerRadius(12),
                 ClipToBounds = true,
-                Background = Brushes.Transparent,
                 Child = new Grid { Children = { backdrop, avatar, main, swap, caption, expand, Speaking } },
             };
+            View.Bind(Border.BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("panel"));
             View.GestureRecognizers.Add(new PinchGestureRecognizer());
             View.Pinch += (_, gesture) =>
             {
@@ -251,6 +258,8 @@ public sealed class CallTiles : Grid
                 mute.IsCheckedChanged += (_, _) => ChangeVolume();
                 muteStream.IsCheckedChanged += (_, _) => ChangeVolume();
                 var sound = UiFactory.IconButton("MoreHoriz", "Громкость участника", () => Task.CompletedTask, compact: true);
+                sound.Classes.Add("call-control");
+                if (OperatingSystem.IsAndroid()) ToolTip.SetTip(sound, null);
                 sound.Flyout = new Flyout { Content = UiFactory.Column(UiFactory.Field("Голос, %", voice), mute,
                     UiFactory.Field("Стрим, %", stream), muteStream) };
                 sound.HorizontalAlignment = HorizontalAlignment.Left;
@@ -295,9 +304,9 @@ public sealed class CallTiles : Grid
         public void Expand(bool value)
         {
             expanded = value;
-            expand.Content = new MaterialIcon(value ? "CloseFullscreen" : "OpenInFull", 20);
+            expand.Content = new MaterialIcon(value ? "ZoomInMap" : "ZoomOutMap", 20);
             var label = value ? "Свернуть видео" : "Развернуть видео";
-            ToolTip.SetTip(expand, label);
+            if (!OperatingSystem.IsAndroid()) ToolTip.SetTip(expand, label);
             Avalonia.Automation.AutomationProperties.SetName(expand, label);
             if (!value) SetZoom(1);
             Refresh();

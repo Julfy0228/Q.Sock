@@ -32,7 +32,11 @@ public sealed class BrowserApplication : Application
                 new BrowserQrScanner(),
                 notifications: new BrowserMessageNotifications(),
                 closeHostedCall: BrowserStorage.CloseHostedCall
-            ) { EmbeddedCall = BrowserStorage.IsEmbeddedCall() };
+            )
+            {
+                EmbeddedCall = BrowserStorage.IsEmbeddedCall(),
+                HostedCallExpansionChanged = BrowserStorage.SetHostedCallExpanded,
+            };
             BrowserMessageNotifications.OpenChat = view.OpenNotificationChat;
             BrowserMessageNotifications.OpenCall = view.OpenNotificationCall;
             BrowserMessageNotifications.OpenPush = view.OpenBrowserPush;

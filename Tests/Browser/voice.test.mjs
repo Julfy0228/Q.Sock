@@ -64,6 +64,29 @@ async function join(devices, changed = () => {}, notice = message => assert.fail
   return { session, calls, handlers };
 }
 
+test('changing active screen quality keeps the same video and audio tracks', async () => {
+  const screen = new Track('video');
+  const audio = new Track('audio');
+  let constraints;
+  let captures = 0;
+  screen.applyConstraints = async update => { constraints = update; };
+  const { session } = await join({
+    async getDisplayMedia() {
+      captures++;
+      return new Stream([screen, audio]);
+    },
+  });
+  await session.share({ maxSide: 1080, framesPerSecond: 60, includeAudio: true });
+  await session.share({ maxSide: 480, framesPerSecond: 15, includeAudio: true });
+  assert.equal(captures, 1);
+  assert.deepEqual(constraints, { width: { max: 480 }, height: { max: 480 }, frameRate: { ideal: 15, max: 15 } });
+  assert.deepEqual(session.screen.getTracks(), [screen, audio]);
+  await session.share();
+  assert.equal(screen.readyState, 'ended');
+  assert.equal(audio.readyState, 'ended');
+  await session.leave();
+});
+
 test('microphone has an independent permission request and camera stops on leave', async () => {
   const audio = new Track('audio');
   const video = new Track('video');

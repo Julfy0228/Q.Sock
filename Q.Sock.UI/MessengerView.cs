@@ -66,7 +66,8 @@ public sealed partial class MessengerView : UserControl
     private bool showConversation;
     private bool refreshing;
     private bool sending;
-    private Guid? operationId;
+    private SendMessageRequest? retrySend;
+    private readonly Dictionary<Guid, ChatMessage> outgoingMessages = [];
     private UiManifest? manifest;
     private ServerInfo? serverInfo;
     private bool refreshAgain;
@@ -173,6 +174,7 @@ public sealed partial class MessengerView : UserControl
             await Run(SavePanelPreferences);
         };
         workspaceView.SearchToggleRequested += SetNavigationSearch;
+        workspaceView.InlineCallHeightChanged += UpdateCallLayout;
         presenceTimer.Tick += async (_, _) => await RefreshUserPresence();
         AddHandler(GotFocusEvent, InputFocused);
         KeyDown += (_, args) =>
@@ -367,9 +369,12 @@ public sealed partial class MessengerView : UserControl
         browserPushKey = null;
         (notifications as IBrowserPushNotifications)?.SetActiveAccount(null);
         var connectedClient = client;
+        var connectedSessionId = saved.SessionId;
         avatarImages.Clear();
         knownPresence.Clear();
         presenceBadges.Clear();
+        outgoingMessages.Clear();
+        retrySend = null;
         recentNotifications.Clear();
         roomPresence = [];
         account = saved;
@@ -402,9 +407,11 @@ public sealed partial class MessengerView : UserControl
         client.SessionRevoked += () =>
             Dispatcher.UIThread.Post(async () =>
             {
-                if (client != connectedClient)
+                if (client != connectedClient || saved.SessionId != connectedSessionId)
                     return;
                 await LeaveCall();
+                if (client != connectedClient || saved.SessionId != connectedSessionId)
+                    return;
                 accounts.Remove(saved);
                 (notifications as IAndroidPushNotifications)?.Forget(saved.SessionId);
                 (notifications as IAndroidPushNotifications)?.SetActiveSession(null);
@@ -660,12 +667,14 @@ public sealed partial class MessengerView : UserControl
         historyOffset = 0;
         attachments.Clear();
         messageInput.Text = "";
-        operationId = null;
+        retrySend = null;
         BuildConversation(chat);
         showConversation = true;
         RebuildNavigation();
         UpdateLayoutMode();
         RefreshLessonBanner();
+        if (Bounds.Width >= 760 && !OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS())
+            FocusChatComposer(chat.Id);
         await Task.WhenAll(LoadConversationMembers(), LoadMessages());
     }
 
@@ -718,6 +727,10 @@ public sealed partial class MessengerView : UserControl
                         })
                 )
             );
+        ReconcileOutgoingMessages(messages);
+        if (search.Length == 0 && offset == 0)
+            AppendOutgoingMessages(messages, currentChat);
+
         DateTime? previousDate = null;
         ChatMessage? previousMessage = null;
         foreach (
@@ -749,7 +762,7 @@ public sealed partial class MessengerView : UserControl
                 previousMessage = null;
             }
             var grouped = search.Length == 0 && CanGroupMessages(previousMessage, message);
-            var row = CreateMessageRow(message, grouped);
+            var row = CreateMessageRow(message, grouped, pending: message.Id == message.ClientOperationId);
             if (!grouped && previousMessage is not null)
                 row.Margin = new Thickness(0, 12, 0, 0);
             messageList.Children.Add(row);
@@ -791,9 +804,23 @@ public sealed partial class MessengerView : UserControl
         }
     }
 
+    private void ReconcileOutgoingMessages(IEnumerable<ChatMessage> messages)
+    {
+        foreach (var delivered in messages)
+            if (delivered.ClientOperationId is Guid operation)
+                outgoingMessages.Remove(operation);
+    }
+
+    private void AppendOutgoingMessages(List<ChatMessage> messages, Guid chatId)
+    {
+        foreach (var outgoing in outgoingMessages.Values)
+            if (outgoing.ChatId == chatId && messages.All(delivered => delivered.Id != outgoing.Id))
+                messages.Add(outgoing);
+    }
+
     private async Task SendMessage()
     {
-        if (client is null || selectedChat is null || sending)
+        if (client is not { } source || selectedChat is not { } chat || profile is not { } author || sending)
             return;
         var text = messageInput.Text ?? "";
         var editing = editedMessage;
@@ -811,21 +838,66 @@ public sealed partial class MessengerView : UserControl
                 await LoadMessages();
                 return;
             }
-            operationId ??= Guid.NewGuid();
-            await client.Post<JsonElement>(
-                $"api/chats/{selectedChat.Id}/messages",
-                new SendMessageRequest
+            var files = attachments.ToArray();
+            var ids = files.Select(file => file.Id).ToArray();
+            var request = retrySend is { } retry && retry.Text == text && retry.AttachmentIds.SequenceEqual(ids)
+                ? retry
+                : new SendMessageRequest { Text = text, ClientOperationId = Guid.NewGuid(), AttachmentIds = ids };
+            retrySend = request;
+            var operation = request.ClientOperationId;
+            var optimistic = new ChatMessage
+            {
+                Id = operation,
+                ClientOperationId = operation,
+                ChatId = chat.Id,
+                SenderId = author.Id,
+                SenderName = DisplayName,
+                AvatarVersion = author.AvatarVersion,
+                Text = text.Trim(),
+                SentAtUtc = DateTime.UtcNow,
+                Attachments = files,
+            };
+            outgoingMessages[operation] = optimistic;
+            if (messageSearch.Length == 0 && historyOffset == 0)
+            {
+                var previous = messageList.Children.OfType<Border>().LastOrDefault(row => row.Tag is ChatMessage)?.Tag as ChatMessage;
+                messageList.Children.Add(CreateMessageRow(optimistic, CanGroupMessages(previous, optimistic), pending: true));
+                Dispatcher.UIThread.Post(() =>
                 {
-                    Text = text,
-                    ClientOperationId = operationId.Value,
-                    AttachmentIds = attachments.Select(file => file.Id).ToArray(),
+                    if (client == source && selectedChat?.Id == chat.Id) messageScroll.ScrollToEnd();
+                }, DispatcherPriority.Loaded);
+            }
+
+            try
+            {
+                var response = await source.Post<JsonElement>($"api/chats/{chat.Id}/messages", request);
+                optimistic.Id = response.GetProperty("id").GetGuid();
+            }
+            catch
+            {
+                if (outgoingMessages.Remove(operation))
+                {
+                    var pending = messageList.Children.OfType<Border>().FirstOrDefault(row => ReferenceEquals(row.Tag, optimistic));
+                    if (pending is not null) messageList.Children.Remove(pending);
+                    throw;
                 }
-            );
-            operationId = null;
-            attachments.Clear();
-            messageInput.Text = "";
-            RefreshAttachments();
-            await LoadMessages();
+            }
+
+            if (client == source && selectedChat?.Id == chat.Id)
+            {
+                retrySend = null;
+                attachments.RemoveAll(file => ids.Contains(file.Id));
+                if (messageInput.Text == text) messageInput.Text = "";
+                RefreshAttachments();
+                var pending = messageList.Children.OfType<Border>().FirstOrDefault(row => ReferenceEquals(row.Tag, optimistic));
+                if (pending is not null)
+                {
+                    var index = messageList.Children.IndexOf(pending);
+                    var previous = index > 0 && messageList.Children[index - 1] is Border prior ? prior.Tag as ChatMessage : null;
+                    messageList.Children[index] = CreateMessageRow(optimistic, CanGroupMessages(previous, optimistic));
+                }
+                await LoadMessages();
+            }
         }
         finally
         {
@@ -852,7 +924,7 @@ public sealed partial class MessengerView : UserControl
 
     private Task AddChatFile(Guid chatId, Stream stream, string name)
     {
-        if (client is not { } source || selectedChat?.Id != chatId || editedMessage is not null)
+        if (client is not { } source || selectedChat?.Id != chatId || editedMessage is not null || sending)
             return Task.CompletedTask;
         return AttachmentInput.UploadPhoto(stream, name, async (input, fileName) =>
         {

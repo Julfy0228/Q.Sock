@@ -96,6 +96,7 @@ public sealed class MessengerService(
                     new ChatMessage
                     {
                         Id = x.Id,
+                        ClientOperationId = x.SenderId == userId ? x.ClientOperationId : null,
                         ChatId = chatId,
                         SenderId = x.SenderId,
                         SenderName = u.DisplayName == "" ? u.UserName! : u.DisplayName,

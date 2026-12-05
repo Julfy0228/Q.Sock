@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform;
+using Avalonia.VisualTree;
 using Microsoft.Web.WebView2.Core;
 using Q.Sock.UI;
 
@@ -14,15 +16,30 @@ internal sealed class WindowsCallView : NativeControlHost
     private readonly Uri address;
     private readonly Action close;
     private readonly Action openWindow;
+    private readonly Action<bool> expand;
     private CoreWebView2Controller? controller;
     private nint host;
 
-    public WindowsCallView(Uri address, Action close, Action openWindow)
+    public WindowsCallView(Uri address, Action close, Action openWindow, Action<bool> expand)
     {
         this.address = address;
         this.close = close;
         this.openWindow = openWindow;
+        this.expand = expand;
         LayoutUpdated += (_, _) => ResizeBrowser();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
+    {
+        try
+        {
+            base.OnAttachedToVisualTree(args);
+        }
+        catch (InvalidOperationException error)
+        {
+            ClientDiagnostics.Record("Windows call attachment", error);
+            Avalonia.Threading.Dispatcher.UIThread.Post(openWindow);
+        }
     }
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
@@ -51,7 +68,10 @@ internal sealed class WindowsCallView : NativeControlHost
     {
         try
         {
-            controller = await WindowsCallBrowser.Create(address, handle, () => host == handle, close);
+            System.Drawing.Color? background = null;
+            if (this.TryFindResource("background", out var resource) && resource is Avalonia.Media.ISolidColorBrush brush)
+                background = System.Drawing.Color.FromArgb(brush.Color.R, brush.Color.G, brush.Color.B);
+            controller = await WindowsCallBrowser.Create(address, handle, () => host == handle, close, expand, background);
             ResizeBrowser();
         }
         catch (Exception error)
@@ -87,7 +107,8 @@ internal sealed class WindowsCallView : NativeControlHost
 [SupportedOSPlatform("windows")]
 internal static class WindowsCallBrowser
 {
-    public static async Task<CoreWebView2Controller?> Create(Uri address, nint parent, Func<bool> isOpen, Action close)
+    public static async Task<CoreWebView2Controller?> Create(Uri address, nint parent, Func<bool> isOpen, Action close,
+        Action<bool>? expand = null, System.Drawing.Color? background = null)
     {
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Q.Sock", "CallWebView");
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
@@ -106,9 +127,21 @@ internal static class WindowsCallBrowser
         browser.CoreWebView2.NewWindowRequested += (_, request) => request.Handled = true;
         browser.CoreWebView2.WebMessageReceived += (_, message) =>
         {
-            if (IsSameOrigin(message.Source) && message.WebMessageAsJson == "\"qsock-call-ended\"")
-                Avalonia.Threading.Dispatcher.UIThread.Post(close);
+            if (!IsSameOrigin(message.Source) || !isOpen()) return;
+            switch (message.WebMessageAsJson)
+            {
+                case "\"qsock-call-ended\"":
+                    Avalonia.Threading.Dispatcher.UIThread.Post(close);
+                    break;
+                case "\"qsock-call-expanded\"" when expand is not null:
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => expand(true));
+                    break;
+                case "\"qsock-call-restored\"" when expand is not null:
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => expand(false));
+                    break;
+            }
         };
+        if (background is { } color) browser.DefaultBackgroundColor = color;
         browser.IsVisible = true;
         browser.CoreWebView2.Navigate(address.AbsoluteUri);
         return browser;

@@ -28,7 +28,7 @@
       .call-media {
         display: grid;
         container-type: size;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
         grid-auto-rows: max-content;
         gap: 16px;
         align-content: start;
@@ -44,7 +44,7 @@
       .call-tile {
         position: relative;
         display: flex;
-        min-height: 160px;
+        min-height: 0;
         aspect-ratio: 16 / 10;
         align-items: center;
         justify-content: center;
@@ -53,8 +53,15 @@
         background: var(--call-panel, #2b2d31);
       }
       .call-tile:not(.has-video) { background: var(--participant-color, #405873); }
-      .call-media.single-participant { grid-auto-rows: minmax(0, 1fr); }
-      .call-media.single-participant .call-tile { min-height: 0; aspect-ratio: auto; }
+      .call-media:not(.has-expanded) .call-tile {
+        width: min(100%, max(150px, calc(160cqh - 26px)));
+        justify-self: center;
+      }
+      @container (max-width: 455px) {
+        .call-media.two-participants:not(.has-expanded) .call-tile {
+          width: min(100%, max(150px, calc(80cqh - 22px)));
+        }
+      }
       .call-media.has-expanded { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
       .call-media.has-expanded .call-tile:not(.expanded) { display: none; }
       .call-tile.expanded { touch-action: none; }

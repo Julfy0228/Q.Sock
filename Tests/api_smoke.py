@@ -137,7 +137,9 @@ def main():
 
     sessions = request("/api/sessions", token=alice_token)
     assert len(sessions) == 2
-    request("/api/sessions/" + launched["auth"]["sessionId"], "DELETE", token=alice_token, expected=204)
+    request("/api/sessions/others", "DELETE", token=alice_token, expected=204)
+    assert [session["id"] for session in request("/api/sessions", token=alice_token)] == [alice_auth["sessionId"]]
+    request("/api/me", token=bob_token)
     request("/api/me", token=launched["auth"]["accessToken"], expected=401)
     refreshed = request("/api/auth/refresh", "POST", {"sessionId": alice_auth["sessionId"], "refreshToken": alice_auth["refreshToken"]})
     request("/api/auth/refresh", "POST", {"sessionId": alice_auth["sessionId"], "refreshToken": alice_auth["refreshToken"]}, expected=401)

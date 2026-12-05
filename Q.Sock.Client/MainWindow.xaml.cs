@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Avalonia.Controls;
 using Q.Sock.Client.Services;
 using Q.Sock.Core;
@@ -34,9 +35,14 @@ public partial class MainWindow : Window
     private void AttachMessenger(MessengerView messenger)
     {
         if (OperatingSystem.IsWindows())
-            messenger.CreateHostedCallView = (address, close, fallback) => new WindowsCallView(address, close, fallback);
+            ConfigureWindowsCallHost(messenger);
         Content = messenger;
     }
+
+    [SupportedOSPlatform("windows")]
+    private static void ConfigureWindowsCallHost(MessengerView messenger) =>
+        messenger.CreateHostedCallView = (address, close, fallback, expand) =>
+            new WindowsCallView(address, close, fallback, expand);
 
     private async Task OpenCallWindow(Guid callId, Uri address)
     {

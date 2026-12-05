@@ -101,8 +101,20 @@ public sealed partial class MessengerView
             stack.Children.Add(row);
         }
         empty.IsVisible = others.Children.Count == 0;
-        var body = Column(Text("Это устройство", 14, "accentText", true), current,
+        var revokeOthers = Danger("Завершить все другие сеансы", () => ShowDialog(
+            "Завершить другие сеансы?",
+            Column(Text("Это устройство останется в аккаунте."),
+                Button("Отмена", ShowDeviceSessions),
+                Danger("Завершить другие сеансы", () => Run(async () =>
+                {
+                    if (client != source) return;
+                    await source.Mutate("api/sessions/others", HttpMethod.Delete);
+                    await ShowDeviceSessions();
+                })))));
+        revokeOthers.IsVisible = others.Children.Count > 0;
+        var body = Column(Text("Это устройство", 14, "accentText", true), current, revokeOthers,
             Text("Другие сеансы", 14, "accentText", true), others, empty);
+        others.Children.CollectionChanged += (_, _) => revokeOthers.IsVisible = others.Children.Count > 0;
         await ShowDialog("Активные устройства", body, activity: true);
     }
 

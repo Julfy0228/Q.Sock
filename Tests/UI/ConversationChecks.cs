@@ -47,6 +47,25 @@ internal static class ConversationChecks
             PumpUntilCompleted(slowSelection);
             if (!history.Children.SequenceEqual(currentHistory))
                 throw new InvalidOperationException("Запоздалый ответ подменил историю выбранного чата.");
+
+            var author = new Profile { Id = Guid.NewGuid(), UserName = "author" };
+            traffic.Author = author.Id;
+            viewType.GetField("profile", privateInstance)!.SetValue(view, author);
+            var input = (TextBox)viewType.GetField("messageInput", privateInstance)!.GetValue(view)!;
+            input.Text = "Отправляю сразу";
+            var send = (Task)viewType.GetMethod("SendMessage", privateInstance)!.Invoke(view, null)!;
+            var pending = Outgoing().Single();
+            if (pending.Opacity >= 1 || send.IsCompleted)
+                throw new InvalidOperationException("До ответа должно быть видно одно полупрозрачное сообщение.");
+
+            traffic.ConfirmSend();
+            PumpUntilCompleted(send);
+            var delivered = Outgoing().Single();
+            if (delivered.Opacity != 1 || ((ChatMessage)delivered.Tag!).Id != traffic.SentId)
+                throw new InvalidOperationException("После ответа должна остаться одна доставленная запись.");
+
+            IEnumerable<Border> Outgoing() => history.Children.OfType<Border>()
+                .Where(row => row.Tag is ChatMessage message && message.SenderId == author.Id);
         }
         finally
         {
@@ -70,16 +89,31 @@ internal static class ConversationChecks
     private sealed class ChatResponses(Guid delayedChat) : HttpMessageHandler
     {
         private readonly TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource allowSend = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private ChatMessage? sent;
+        public Guid Author { get; set; }
+        public Guid SentId { get; } = Guid.NewGuid();
 
         public void Release() => release.SetResult();
+        public void ConfirmSend() => allowSend.SetResult();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var parts = request.RequestUri!.AbsolutePath.Split('/');
             if (parts.Length == 5 && parts[4] == "messages" && Guid.TryParse(parts[3], out var chat))
             {
+                if (request.Method == HttpMethod.Post)
+                {
+                    var submission = (await request.Content!.ReadFromJsonAsync<SendMessageRequest>(token))!;
+                    await allowSend.Task.WaitAsync(token);
+                    sent = new ChatMessage { Id = SentId, ClientOperationId = submission.ClientOperationId, ChatId = chat,
+                        SenderId = Author, SenderName = "author", Text = submission.Text, SentAtUtc = DateTime.UtcNow };
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = SentId }) };
+                }
                 if (chat == delayedChat)
                     await release.Task.WaitAsync(token);
+                if (sent?.ChatId == chat)
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { sent }) };
                 return new(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new[] { new ChatMessage

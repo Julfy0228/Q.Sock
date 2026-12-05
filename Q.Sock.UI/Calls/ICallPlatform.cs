@@ -25,7 +25,7 @@ public interface ICallSession : IAsyncDisposable
 
 public sealed record ScreenShareOptions(int MaxSide = 720, int FramesPerSecond = 30,
     bool IncludeAudio = false, bool EntireDisplay = false);
-public sealed record MicrophoneOptions(bool NoiseSuppression = true, string? DeviceId = null);
+public sealed record MicrophoneOptions(bool NoiseSuppression = true, string? DeviceId = null, bool EchoCancellation = true);
 public sealed record MicrophoneDevice(string Id, string Name);
 
 public sealed class CallMediaState

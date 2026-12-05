@@ -32,6 +32,13 @@ public sealed partial class MessengerView
     private string? draftBeforeEdit;
     private readonly TextBlock composerNotice = Text("", 12, "muted");
 
+    private void FocusChatComposer(Guid chatId)
+    {
+        if (selectedChat?.Id == chatId && dialog is null && messageInput.IsEffectivelyVisible &&
+            (callOverlay?.IsVisible != true || inlineCallChat == chatId && !callVideoExpanded))
+            messageInput.Focus();
+    }
+
     private void BuildConversation(ChatInfo chat)
     {
         ResetMessageSearch();
@@ -95,8 +102,17 @@ public sealed partial class MessengerView
             conversation.Children.Add(content);
             return;
         }
-        Grid.SetRow(messageScroll, 2);
-        content.Children.Add(messageScroll);
+        var history = new Border { Background = Brushes.Transparent, Child = messageScroll };
+        history.PointerPressed += (_, args) =>
+        {
+            if (args.Pointer.Type == PointerType.Mouse && args.GetCurrentPoint(history).Properties.IsLeftButtonPressed &&
+                args.KeyModifiers == KeyModifiers.None &&
+                args.Source is Control source && !messageList.Children.Any(row => row.IsPointerOver) &&
+                source is not Avalonia.Controls.Primitives.Thumb)
+                FocusChatComposer(chat.Id);
+        };
+        Grid.SetRow(history, 2);
+        content.Children.Add(history);
         var composer = BuildMessageComposer(messageInput, () => Run(UploadFile), () => Run(SendMessage),
             out var attachmentButton, out var sendButton);
         attachFileButton = attachmentButton;
@@ -108,7 +124,8 @@ public sealed partial class MessengerView
         content.Children.Add(composerSurface);
         conversation.Children.Add(content);
         AttachmentInput.Attach(messageInput, content, (stream, name) => AddChatFile(chat.Id, stream, name),
-            Run, serverInfo?.Policy.MaxUploadMb ?? 25);
+            Run, serverInfo?.Policy.MaxUploadMb ?? 25,
+            () => dialog is null && (callOverlay?.IsVisible != true || inlineCallChat == chat.Id));
         RefreshAttachments();
     }
 
@@ -235,7 +252,8 @@ public sealed partial class MessengerView
             return;
         var chat = selectedChat;
         var call = availableCalls.FirstOrDefault(call =>
-            call.Status == "live" && call.ChatId == chat.Id && chat.GuildId is null
+            call.Status == "live" && call.ChatId == chat.Id && chat.GuildId is null &&
+            (call.Id != activeCallId || callOverlay?.IsVisible != true && minimizedCallBar is null)
         );
         conversationLesson.IsVisible = call is not null;
         conversationLesson.Child = call is null ? null : LessonCard(call);
@@ -300,7 +318,7 @@ public sealed partial class MessengerView
             DateTime.SpecifyKind(message.SentAtUtc, DateTimeKind.Utc).ToLocalTime().Date &&
         message.SentAtUtc - previous.SentAtUtc <= TimeSpan.FromMinutes(5);
 
-    private Control CreateMessageRow(ChatMessage message, bool grouped = false, bool compact = false)
+    private Control CreateMessageRow(ChatMessage message, bool grouped = false, bool compact = false, bool pending = false)
     {
         var own = message.SenderId == profile?.Id;
         var grid = new Grid
@@ -352,7 +370,7 @@ public sealed partial class MessengerView
             else
                 labels.Children.Add(edited);
         }
-        if (own && !grouped)
+        if (own && !grouped && !pending)
         {
             var receipt = new MaterialIcon(message.ReadCount > 0 ? "DoneAll" : "Check", 14);
             ToolTip.SetTip(receipt, message.ReadCount > 0 ? "Прочитано" : "Доставлено на сервер");
@@ -361,7 +379,20 @@ public sealed partial class MessengerView
 
         body.VerticalAlignment = VerticalAlignment.Top;
         if (!string.IsNullOrWhiteSpace(message.Text))
-            body.Children.Add(new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id)), inlineEdit));
+        {
+            var markdown = new MarkdownView(message.Text, id => Run(() => OpenLessonReminder(id)));
+            if (inlineEdit is null)
+                body.Children.Add(markdown);
+            else
+            {
+                var content = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };
+                DockPanel.SetDock(inlineEdit, Dock.Right);
+                inlineEdit.VerticalAlignment = VerticalAlignment.Center;
+                content.Children.Add(inlineEdit);
+                content.Children.Add(markdown);
+                body.Children.Add(content);
+            }
+        }
         foreach (var file in message.Attachments)
             body.Children.Add(FileAttachment(file));
         if (inlineEdit is not null && string.IsNullOrWhiteSpace(message.Text))
@@ -379,6 +410,11 @@ public sealed partial class MessengerView
             Avalonia.Automation.AutomationProperties.SetHelpText(row, $"Отправлено в {time.Text}");
         row.Classes.Add("message-row");
         row.Tag = message;
+        if (pending)
+        {
+            row.Opacity = 0.6;
+            return row;
+        }
         if (selectedMessages.Contains(message.Id))
             row.Classes.Add("message-selected");
         if (!compact) AttachContextMenu(row, MessageMenu(message));

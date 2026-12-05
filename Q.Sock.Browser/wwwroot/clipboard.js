@@ -11,10 +11,18 @@ export function configureClipboard(managed) {
 
   document.addEventListener('paste', event => {
     if (event.target.closest?.('.clipboard-dialog') || !event.clipboardData) return;
-    if (event.clipboardData.files.length && managed.CanPasteAttachment()) {
+    const files = Array.from(event.clipboardData.files ?? []);
+    if (!files.length) {
+      for (const item of event.clipboardData.items ?? []) {
+        if (item.kind !== 'file') continue;
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+    if (files.length && managed.CanPasteAttachment()) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      attach(event.clipboardData.files);
+      attach(files);
       return;
     }
     if (event.target.closest?.('.mobile-ime')) return;
@@ -58,7 +66,8 @@ export function configureClipboard(managed) {
           }, 2000);
           continue;
         }
-        await managed.AttachFile(context, file.name, new Uint8Array(await file.arrayBuffer()));
+        const name = file.name || (file.type.startsWith('image/') ? 'Скриншот.' + file.type.slice(6) : 'Вложение');
+        await managed.AttachFile(context, name, new Uint8Array(await file.arrayBuffer()));
       }
     } catch (error) {
       console.error('Q.Sock attachment failed', error);

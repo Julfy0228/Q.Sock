@@ -33,6 +33,9 @@ internal static partial class BrowserStorage
 
     [JSImport("closeHostedCall", "qsock")]
     public static partial void CloseHostedCall();
+
+    [JSImport("setHostedCallExpanded", "qsock")]
+    public static partial void SetHostedCallExpanded(bool expanded);
 }
 
 public sealed class BrowserAccountRepository : IAccountRepository, IAccountSessionRefresh

@@ -18,6 +18,7 @@ public static class AttachmentInput
     {
         public Func<Stream, string, Task> Upload { get; set; } = (_, _) => Task.CompletedTask;
         public int MaximumBytes { get; set; }
+        public Func<bool> CanAttach { get; set; } = () => true;
         public string Context { get; set; } = "";
     }
 
@@ -41,7 +42,7 @@ public static class AttachmentInput
         {
             if (!reference.TryGetTarget(out var input) || !input.IsEffectivelyVisible ||
                 !input.IsEffectivelyEnabled || TopLevel.GetTopLevel(input) is null ||
-                !targets.TryGetValue(input, out var target)) continue;
+                !targets.TryGetValue(input, out var target) || !target.CanAttach()) continue;
             if (input.IsFocused) return target;
             visible = target;
         }
@@ -49,11 +50,12 @@ public static class AttachmentInput
     }
 
     internal static void Attach(TextBox input, Grid dropArea, Func<Stream, string, Task> upload,
-        Func<Func<Task>, Task> run, int maximumMb)
+        Func<Func<Task>, Task> run, int maximumMb, Func<bool>? canAttach = null)
     {
         var firstAttachment = !targets.TryGetValue(input, out var target);
         target ??= targets.GetOrCreateValue(input);
         target.Context = Guid.NewGuid().ToString("N");
+        target.CanAttach = canAttach ?? (() => true);
         target.MaximumBytes = Math.Clamp(maximumMb, 1, 100) * 1024 * 1024;
         target.Upload = (stream, name) => run(() =>
         {
@@ -95,6 +97,17 @@ public static class AttachmentInput
                     input.RaiseEvent(new TextInputEventArgs { Text = text, RoutedEvent = InputElement.TextInputEvent });
             });
         };
+
+        dropArea.AddHandler(InputElement.KeyDownEvent, (_, args) =>
+        {
+            if (input.IsFocused || input.IsReadOnly || !target.CanAttach() ||
+                args.Source is TextBox || args.Key != Key.V ||
+                args.KeyModifiers is not (KeyModifiers.Control or KeyModifiers.Meta))
+                return;
+            args.Handled = true;
+            input.Focus();
+            input.Paste();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         var dropHint = UiFactory.Surface(UiFactory.Text("Перетащите файл сюда", 16, strong: true), "accent",
             new Thickness(18), 12);

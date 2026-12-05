@@ -75,3 +75,36 @@ test('requests permission explicitly and opens the chat from a background notifi
     assert.equal(shown.silent, undefined);
     assert.equal(shown.body, 'Ещё сообщение');
 });
+
+test('worker-only notifications keep navigation scoped to the signed-in account', async () => {
+    const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    let shown, onMessage, opened;
+    const userId = 'c0d84f2d-3833-4230-b08f-535373c95eea';
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+        serviceWorker: {
+            addEventListener(name, callback) { if (name === 'message') onMessage = callback; },
+            async getRegistration() {
+                return { active: true, showNotification(title, options) { shown = { title, ...options }; } };
+            },
+        },
+    } });
+    globalThis.Notification = class {
+        static permission = 'granted';
+        constructor() { throw new TypeError('Service worker required'); }
+    };
+    globalThis.document = { visibilityState: 'hidden', hasFocus: () => false };
+    try {
+        notifications.setNotificationAccount(userId);
+        notifications.configureNotifications(target => { opened = target; });
+        await notifications.showIncomingMessage('Чат', 'Новое сообщение', 'chat-id');
+        assert.equal(shown.title, 'Чат');
+        assert.equal(shown.data.userId, userId);
+        onMessage({ data: { type: 'qsock-page-navigation', chatId: 'other-chat', userId: 'other-user' } });
+        assert.equal(opened, undefined);
+        onMessage({ data: { type: 'qsock-page-navigation', chatId: 'chat-id', userId } });
+        assert.equal(opened, 'chat-id');
+    } finally {
+        if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+        else delete globalThis.navigator;
+    }
+});

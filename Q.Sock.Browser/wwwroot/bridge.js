@@ -97,13 +97,28 @@ function setExpanded(session, id) {
   for (const [tileId, tile] of session.tiles) {
     const expanded = tileId === id;
     tile.element.classList.toggle('expanded', expanded);
-    tile.expand.textContent = expanded ? '↙' : '↗';
+    if (tile.expand.getAttribute('aria-expanded') !== String(expanded)) setExpandIcon(tile.expand, expanded);
     const action = expanded ? 'Свернуть видео' : 'Развернуть видео';
     tile.expand.title = action;
     tile.expand.setAttribute('aria-label', action);
     if (!expanded) tile.setZoom(1);
     tile.expand.setAttribute('aria-expanded', String(expanded));
   }
+}
+
+function setExpandIcon(button, expanded) {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('width', '18');
+    icon.setAttribute('height', '18');
+    icon.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(icon.namespaceURI, 'path');
+    path.setAttribute('fill', 'currentColor');
+    path.setAttribute('d', expanded
+      ? 'M9 9V3H7v2.59L3.91 2.5 2.5 3.91 5.59 7H3v2zm12 0V7h-2.59l3.09-3.09-1.41-1.41L17 5.59V3h-2v6zM3 15v2h2.59L2.5 20.09l1.41 1.41L7 18.41V21h2v-6zm12 0v6h2v-2.59l3.09 3.09 1.41-1.41L18.41 17H21v-2z'
+      : 'm15 3 2.3 2.3-2.89 2.87 1.42 1.42L18.7 6.7 21 9V3zM3 9l2.3-2.3 2.87 2.89 1.42-1.42L6.7 5.3 9 3H3zm6 12-2.3-2.3 2.89-2.87-1.42-1.42L5.3 17.3 3 15v6zm12-6-2.3 2.3-2.87-2.89-1.42 1.42 2.89 2.87L15 21h6z');
+    icon.append(path);
+    button.replaceChildren(icon);
 }
 
 function createTile(session, item) {
@@ -280,7 +295,7 @@ function render(session, state) {
       });
     }
   }
-  session.grid.classList.toggle('single-participant', participants.length === 1);
+  session.grid.classList.toggle('two-participants', participants.length === 2);
   const active = new Set(participants.map(item => item.id));
   for (const [id, tile] of session.tiles) {
     if (active.has(id)) continue;
@@ -310,7 +325,7 @@ function render(session, state) {
     updateVideo(tile.screen, screenFeed);
     placeVideo(tile);
     updateAudio(session, tile.microphone, item.stream);
-    updateAudio(session, tile.screenAudio, hasScreen ? item.screen : null);
+    updateAudio(session, tile.screenAudio, screenFeed);
   }
 
   const expanded = session.tiles.get(session.expanded);
@@ -345,6 +360,9 @@ export const media = {
     const grid = document.createElement('div');
     grid.className = 'call-media';
     host.append(grid);
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click']) {
+      grid.addEventListener(type, event => event.stopPropagation());
+    }
     const events = new Map();
     const hub = {
       connectionId: '',
@@ -386,15 +404,21 @@ export const media = {
           const stats = await sender.getStats();
           if (session.state?.call !== state.call) return;
           localSpeaking = Array.from(stats.values()).some(stat => stat.type === 'media-source' &&
-            stat.kind === 'audio' && (stat.audioLevel ?? 0) > 0.035);
+            stat.kind === 'audio' && (stat.audioLevel ?? 0) > 0.02);
         } catch { } finally { samplingVoice = false; }
       }
+      const now = performance.now();
+      if (localSpeaking) session.localSpokeAt = now;
+      localSpeaking = !!state.mic && now - (session.localSpokeAt ?? -Infinity) < 700;
       session.tiles.get('local')?.element.classList.toggle('speaking', localSpeaking);
       for (const peer of session.state.peers) {
         const receiver = peer.pc.getTransceivers()[0]?.receiver;
-        const speaking = (receiver?.getSynchronizationSources?.() ?? [])
-          .some(source => (source.audioLevel ?? 0) > 0.035 && performance.now() - source.timestamp < 650);
-        session.tiles.get(peer.id)?.element.classList.toggle('speaking', speaking);
+        const tile = session.tiles.get(peer.id);
+        const sources = receiver?.getSynchronizationSources?.() ?? [];
+        if (tile && sources.some(source => (source.audioLevel ?? 0) > 0.02 && now - source.timestamp < 400))
+          tile.spokeAt = now;
+        const speaking = now - (tile?.spokeAt ?? -Infinity) < 700;
+        tile?.element.classList.toggle('speaking', speaking);
         if (speaking) speakerId ??= peer.userId;
       }
       if (localSpeaking) speakerId ??= session.localUserId;

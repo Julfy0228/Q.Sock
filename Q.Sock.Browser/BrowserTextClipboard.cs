@@ -38,8 +38,8 @@ public static partial class BrowserTextClipboard
     [JSExport]
     public static bool CanAttach() => AttachmentInput.BrowserCanAttach;
     [JSExport]
-    public static bool CanPasteAttachment() => focusedInput is { } input &&
-        AttachmentInput.IsComposer(input) && AttachmentInput.BrowserCanAttach;
+    public static bool CanPasteAttachment() => AttachmentInput.BrowserCanAttach &&
+        (focusedInput is null || AttachmentInput.IsComposer(focusedInput));
     [JSExport]
     public static int MaximumAttachmentBytes() => AttachmentInput.BrowserMaximumBytes;
 
@@ -61,7 +61,7 @@ public static partial class BrowserTextClipboard
     }
 
     private static bool CanInsert(TextBox input) =>
-        input.IsEffectivelyEnabled && !input.IsReadOnly && TopLevel.GetTopLevel(input) is not null;
+        input.IsEffectivelyVisible && input.IsEffectivelyEnabled && !input.IsReadOnly && TopLevel.GetTopLevel(input) is not null;
 
     private static void Insert(TextBox input, string text) =>
         input.RaiseEvent(new TextInputEventArgs { Text = text, RoutedEvent = InputElement.TextInputEvent });

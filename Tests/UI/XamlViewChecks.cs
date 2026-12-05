@@ -359,6 +359,14 @@ internal static class XamlViewChecks
                 Check(callDock.IsVisible && callDock.Bounds.Left == sidebar.Bounds.Left
                     && callDock.Bounds.Top == sidebar.Bounds.Bottom,
                     "Свёрнутый звонок должен занимать своё место под навигацией.");
+                Drag(left, -sidebar.Bounds.Width);
+                Arrange(1280, true, true);
+                Check(!sidebar.IsVisible && left.IsVisible && callDock.Bounds.Left == 0,
+                    $"Список личных чатов должен закрываться краем, а звонок оставаться в левой панели. Настройки: {view.Panels}, ширина: {sidebar.Bounds.Width}, край: {left.IsVisible}, звонок: {callDock.Bounds}, колонка: {Grid.GetColumn(callDock)}, рельса: {view.Workspace.ColumnDefinitions[0].ActualWidth}.");
+                Drag(left, 235);
+                Arrange(1280, true, true);
+                Check(sidebar.IsVisible && sidebar.Bounds.Width == 235,
+                    "Закрытый список должен открываться тем же краем.");
                 Arrange(390, true, true);
                 Check(callDock.Bounds.Top == conversationFrame.Bounds.Bottom && callDock.Bounds.Width == view.Workspace.Bounds.Width,
                     "На телефоне панель звонка должна стоять под перепиской.");

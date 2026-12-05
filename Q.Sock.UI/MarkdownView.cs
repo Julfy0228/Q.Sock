@@ -14,18 +14,12 @@ public sealed class MarkdownView : StackPanel
 {
     private readonly Func<Guid, Task>? openLesson;
 
-    public MarkdownView(string markdown, Func<Guid, Task>? openLesson = null, Control? trailing = null)
+    public MarkdownView(string markdown, Func<Guid, Task>? openLesson = null)
     {
         this.openLesson = openLesson;
         Spacing = 6;
         foreach (var block in Markdown.Parse(markdown, MessageFormatting.Pipeline))
             AddBlock(block);
-        if (trailing is null)
-            return;
-        if (Children.LastOrDefault() is SelectableTextBlock text)
-            text.Inlines!.Add(new InlineUIContainer(trailing));
-        else
-            Children.Add(trailing);
     }
 
     internal static Control CodeBlock(string content, string? language)
@@ -36,6 +30,7 @@ public sealed class MarkdownView : StackPanel
             TextWrapping = TextWrapping.Wrap,
         };
         text.Bind(SelectableTextBlock.ForegroundProperty, new DynamicResourceExtension("text"));
+        text.Bind(SelectableTextBlock.SelectionBrushProperty, new DynamicResourceExtension("accent"));
         foreach (var token in CodeSyntax.Tokenize(content, language))
         {
             var run = new Run(token.Text);
@@ -88,6 +83,7 @@ public sealed class MarkdownView : StackPanel
                 FontSize = block is HeadingBlock heading ? 26 - heading.Level * 2 : 14,
             };
             text.Bind(SelectableTextBlock.ForegroundProperty, new DynamicResourceExtension("text"));
+            text.Bind(SelectableTextBlock.SelectionBrushProperty, new DynamicResourceExtension("accent"));
             if (leaf.Inline is { } inline)
                 AddInlines(text.Inlines!, inline);
             Children.Add(text);

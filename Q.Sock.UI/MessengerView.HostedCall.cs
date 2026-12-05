@@ -8,7 +8,7 @@ namespace Q.Sock.UI;
 
 public sealed partial class MessengerView
 {
-    public Func<Uri, Action, Action, Control>? CreateHostedCallView { private get; set; }
+    public Func<Uri, Action, Action, Action<bool>, Control>? CreateHostedCallView { private get; set; }
     private Control? hostedCallView;
 
     private async Task<bool> TryOpenHostedDirectCall(Guid callId)
@@ -40,10 +40,17 @@ public sealed partial class MessengerView
             if (activeCallId != callId || source != client) return;
             await LeaveCall();
             if (openCallWindow is not null) await openCallWindow(callId, await IssueAddress(embedded: false));
-        }));
+        }), expanded =>
+        {
+            if (activeCallId != callId || source != client) return;
+            callVideoExpanded = expanded;
+            UpdateLayoutMode();
+        });
 
         var resume = IconButton("OpenInFull", "Развернуть звонок", () => Run(() => OpenCall(callId)), compact: true);
-        minimizedCallBar = Surface(Row(Text(chat.Name, 14, strong: true), resume), "chrome", new Thickness(8));
+        var dockTitle = Ellipsis(chat.Name, 14, strong: true);
+        minimizedCallBar = Surface(Row(resume, dockTitle), "chrome", new Thickness(8));
+        minimizedCallBar.SizeChanged += (_, args) => dockTitle.IsVisible = args.NewSize.Width >= 180;
         var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(8, 0) };
         heading.Children.Add(Text(chat.Name, 14, strong: true));
         var minimize = IconButton("CloseFullscreen", "Свернуть звонок", MinimizeCall, compact: true);
