@@ -304,7 +304,7 @@ public sealed class MessengerClient : IAsyncDisposable
                     {
                         "DuplicateUserName" => "Этот логин уже занят.",
                         "InvalidUserName" => "Логин может содержать латинские буквы, цифры, точку, дефис и подчёркивание.",
-                        "PasswordTooShort" => "Пароль должен содержать не менее 4 символов.",
+                        "PasswordTooShort" => "Пароль должен содержать не менее 8 символов.",
                         "PasswordRequiresDigit" => "Добавьте в пароль хотя бы одну цифру.",
                         "PasswordRequiresUpper" => "Добавьте в пароль заглавную латинскую букву.",
                         "PasswordRequiresLower" => "Добавьте в пароль строчную латинскую букву.",

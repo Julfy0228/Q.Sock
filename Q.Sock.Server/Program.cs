@@ -78,7 +78,7 @@ builder
         options.User.RequireUniqueEmail = false;
         options.User.AllowedUserNameCharacters =
             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
-        options.Password.RequiredLength = 4;
+        options.Password.RequiredLength = 8;
         options.Password.RequireDigit = false;
         options.Password.RequireNonAlphanumeric = false;
         options.Password.RequireUppercase = false;

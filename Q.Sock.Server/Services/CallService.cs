@@ -27,6 +27,7 @@ public sealed class CallService(
     MessengerService messenger,
     IHubContext<ChatHub> hub,
     CallPresence presence,
+    LiveKitService media,
     AndroidPushService? androidPush = null
 )
 {
@@ -161,8 +162,12 @@ public sealed class CallService(
         var peers = presence.Peers.Values
             .Where(peer => peer.CallId == callId && peer.ConnectionId != connectionId)
             .ToArray();
-        if (peers.Length >= 12)
-            throw new ApiException(409, "В этой конфигурации поддерживается до 12 подключений к звонку.");
+
+        var maxParticipants = media.Configured ? 30 : 12;
+        if (peers.Length >= maxParticipants)
+            throw new ApiException(409,
+                $"В этой конфигурации поддерживается до {maxParticipants} подключений к звонку.");
+
         if (presence.Peers.TryGetValue(connectionId, out var old) && old.CallId != callId)
             await LeaveLocked(connectionId);
         presence.Peers[connectionId] = new(connectionId, user, callId, sessionId);
