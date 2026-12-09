@@ -18,6 +18,7 @@ public sealed class CallPresence
     public SemaphoreSlim Gate { get; } = new(1, 1);
     public ConcurrentDictionary<string, (bool Muted, bool CanShare)> Policies { get; } = new();
     public ConcurrentDictionary<Guid, DateTime> ReconnectingUntil { get; } = new();
+    internal ConcurrentDictionary<(Guid CallId, Guid SessionId), DateTime> MediaReconnectUntil { get; } = new();
 }
 
 public sealed class CallService(
@@ -166,6 +167,7 @@ public sealed class CallService(
             await LeaveLocked(connectionId);
         presence.Peers[connectionId] = new(connectionId, user, callId, sessionId);
         presence.ReconnectingUntil.TryRemove(callId, out _);
+        presence.MediaReconnectUntil.TryRemove((callId, sessionId), out _);
         var muted = cp.Muted || !p.CanSpeak;
         var canShare = cp.CanShare && p.CanShare;
         presence.Policies[connectionId] = (muted, canShare);
@@ -242,6 +244,10 @@ public sealed class CallService(
         presence.Policies.TryRemove(connectionId, out _);
         if (!presence.Peers.TryRemove(connectionId, out var peer))
             return;
+        if (allowReconnect)
+            presence.MediaReconnectUntil[(peer.CallId, peer.SessionId)] = DateTime.UtcNow.AddSeconds(75);
+        else
+            presence.MediaReconnectUntil.TryRemove((peer.CallId, peer.SessionId), out _);
         var others = presence.Peers.Values.Where(x => x.CallId == peer.CallId)
             .Select(x => x.ConnectionId).ToArray();
         if (others.Length > 0)
@@ -281,6 +287,9 @@ public sealed class CallService(
         try
         {
             var now = DateTime.UtcNow;
+            foreach (var entry in presence.MediaReconnectUntil)
+                if (entry.Value <= now)
+                    presence.MediaReconnectUntil.TryRemove(entry);
             var active = presence.Peers.Values.Select(peer => peer.CallId)
                 .Concat(presence.ReconnectingUntil.Where(entry => entry.Value > now).Select(entry => entry.Key)).Distinct().ToArray();
             var cutoff = now.AddMinutes(-2);

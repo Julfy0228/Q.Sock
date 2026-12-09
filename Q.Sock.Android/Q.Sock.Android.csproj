@@ -26,11 +26,29 @@
         <PackageReference Include="Xamarin.Firebase.Messaging" Version="125.0.1" />
         <GoogleServicesJson Include="$(QsockFirebaseConfig)" />
     </ItemGroup>
+    <!-- Compile the Kotlin bridge and package its Java dependencies with the Android app. -->
+    <Target Name="BuildLiveKitBridge" BeforeTargets="_CategorizeAndroidLibraries">
+        <PropertyGroup>
+            <LiveKitProject>$(MSBuildProjectDirectory)/LiveKit</LiveKitProject>
+            <LiveKitGradleCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">&quot;$(LiveKitProject)/gradlew.bat&quot;</LiveKitGradleCommand>
+            <LiveKitGradleCommand Condition="!$([MSBuild]::IsOSPlatform('Windows'))">sh &quot;$(LiveKitProject)/gradlew&quot;</LiveKitGradleCommand>
+        </PropertyGroup>
+        <Exec Command="$(LiveKitGradleCommand) -p &quot;$(LiveKitProject)&quot; exportAndroidDependencies --no-daemon --console plain"
+              EnvironmentVariables="JAVA_HOME=$(JavaSdkDirectory);ANDROID_HOME=$(AndroidSdkDirectory)" />
+        <ItemGroup>
+            <AndroidLibrary Include="$(LiveKitProject)/build/qsock-runtime/*.aar;$(LiveKitProject)/build/qsock-runtime/*.jar" Bind="false" />
+        </ItemGroup>
+        <Unzip SourceFiles="$(LiveKitProject)/build/outputs/aar/qsock-livekit-debug.aar"
+               DestinationFolder="$(IntermediateOutputPath)binding/livekit-aar" />
+        <Unzip SourceFiles="$(IntermediateOutputPath)binding/livekit-aar/classes.jar"
+               DestinationFolder="$(IntermediateOutputPath)binding/livekit-classes" />
+    </Target>
     <ItemGroup>
-        <AndroidJavaSource Update="Rtc/NativeRtc.java" Bind="true" />
+        <!-- Gradle's intermediate archives and wrapper are not application libraries. -->
+        <AndroidLibrary Remove="LiveKit/**/*" />
+        <AndroidJavaSource Remove="LiveKit/**/*" />
+        <AndroidJavaSource Remove="Rtc/NativeRtc.java" />
         <AndroidResource Include="../Q.Sock.Browser/wwwroot/media/message.wav" Link="Resources/raw/qsock_message.wav" />
-        <AndroidMavenLibrary Include="io.github.webrtc-sdk:android" Version="144.7559.15"
-                             Bind="false" VerifyDependencies="false" />
         <PackageReference Include="Avalonia.Android" Version="12.1.3" />
         <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
         <ProjectReference Include="../Q.Sock.UI/Q.Sock.UI.csproj" />
@@ -57,17 +75,20 @@
         </ItemGroup>
     </Target>
     <Target Name="CreateRtcBindingApi"
-            Inputs="$(_AndroidIntermediateBindingClassesZip);$(MSBuildProjectFullPath)"
+            Inputs="$(_AndroidIntermediateBindingClassesZip);$(MSBuildProjectFullPath);$(LiveKitProject)/build/outputs/aar/qsock-livekit-debug.aar"
             Outputs="$(IntermediateOutputPath)binding/rtc-api.jar">
         <PropertyGroup>
             <RtcBindingApiDirectory>$(IntermediateOutputPath)binding/rtc-api</RtcBindingApiDirectory>
         </PropertyGroup>
-        <Copy SourceFiles="$(_AndroidIntermediateBindingJavaClassDirectory)/org/qsock/rtc/NativeRtc.class"
-              DestinationFiles="$(RtcBindingApiDirectory)/org/qsock/rtc/NativeRtc.class" />
+        <RemoveDir Directories="$(RtcBindingApiDirectory)" />
+        <Copy SourceFiles="$(IntermediateOutputPath)binding/livekit-classes/org/qsock/rtc/RtcPeer.class"
+              DestinationFiles="$(RtcBindingApiDirectory)/org/qsock/rtc/RtcPeer.class" />
+        <Copy SourceFiles="$(IntermediateOutputPath)binding/livekit-classes/org/qsock/rtc/SfuRtc.class"
+              DestinationFiles="$(RtcBindingApiDirectory)/org/qsock/rtc/SfuRtc.class" />
         <ZipDirectory SourceDirectory="$(RtcBindingApiDirectory)"
                       DestinationFile="$(IntermediateOutputPath)binding/rtc-api.jar" Overwrite="true" />
         <ItemGroup>
-            <FileWrites Include="$(IntermediateOutputPath)binding/rtc-api.jar;$(RtcBindingApiDirectory)/org/qsock/rtc/NativeRtc.class" />
+            <FileWrites Include="$(IntermediateOutputPath)binding/rtc-api.jar;$(RtcBindingApiDirectory)/org/qsock/rtc/RtcPeer.class;$(RtcBindingApiDirectory)/org/qsock/rtc/SfuRtc.class" />
         </ItemGroup>
     </Target>
 </Project>

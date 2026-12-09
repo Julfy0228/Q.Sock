@@ -16,7 +16,7 @@ internal sealed class AndroidCallPlatform : ICallPlatform
     public ICallSession Create(MessengerClient client, Action<string> notice) => new AndroidCallSession(client, notice);
 }
 
-internal sealed class AndroidCallSession : ICallSession
+internal sealed partial class AndroidCallSession : ICallSession
 {
     private readonly MessengerClient client;
     private readonly HubConnection connection;
@@ -34,7 +34,7 @@ internal sealed class AndroidCallSession : ICallSession
     private MicrophoneOptions microphoneOptions = new();
     private Guid? speaker;
     private Guid ownUserId;
-    private NativeRtc? rtc;
+    private RtcPeer? rtc;
     private Guid? callId;
     private Task<JsonElement>? joining;
     private bool joined, disposed, sending, mic, camera, sharing, muted, canShare, requestingScreen;
@@ -47,8 +47,8 @@ internal sealed class AndroidCallSession : ICallSession
         tiles.ExpansionChanged += Publish;
         signals.Tick += async (_, _) =>
         {
-            RefreshFrames();
-            await SendSignals();
+            if (useLiveKit) { PollLiveKit(); RefreshLiveKitFrames(); }
+            else { RefreshFrames(); await SendSignals(); }
         };
     }
 
@@ -71,17 +71,24 @@ internal sealed class AndroidCallSession : ICallSession
             members[member.UserId] = member;
 
         var activity = MainActivity.Active ?? throw new InvalidOperationException("Приложение свернуто.");
-        rtc = new NativeRtc(activity, ice.GetRawText());
+        useLiveKit = IsLiveKit(ice);
+        if (!useLiveKit) rtc = new RtcPeer(activity, ice.GetRawText());
         var localName = string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.UserName : profile.DisplayName;
         tiles.Add("", localName, "Вы", profile.Id, profile.AvatarVersion, client);
         callId = call.Id;
-        Listen("PeerJoined", payload => AddPeer(payload, offer: false));
+        Listen("PeerJoined", payload =>
+        {
+            // LiveKit reports participants from the native SFU room. SignalR connection IDs
+            // are not LiveKit identities and must never become participant tiles here.
+            if (!useLiveKit) AddPeer(payload, offer: false);
+        });
         Listen("PeerLeft", payload =>
         {
+            if (useLiveKit) return;
             var id = payload.GetProperty("connectionId").GetString()!;
             if (peers.Remove(id))
             {
-                rtc?.RemovePeer(id);
+                if (!useLiveKit) rtc?.RemovePeer(id);
                 tiles.Remove(id);
                 negotiatedPeers.Remove(id);
                 pendingMedia.Remove(id);
@@ -90,6 +97,7 @@ internal sealed class AndroidCallSession : ICallSession
         });
         Listen("RtcSignal", payload =>
         {
+            if (useLiveKit) return;
             var id = payload.GetProperty("from").GetString()!;
             var type = payload.GetProperty("type").GetString();
             if (type != "media")
@@ -108,6 +116,7 @@ internal sealed class AndroidCallSession : ICallSession
         if (disposed || callId != call.Id) return;
         ApplyJoin(result);
         joined = true;
+        if (useLiveKit) await ConnectLiveKit(call.Id);
         try { CallForegroundService.Start(activity); }
         catch (Java.Lang.IllegalStateException error) { ClientDiagnostics.Record("Android call service", error); }
         signals.Start();
@@ -135,7 +144,8 @@ internal sealed class AndroidCallSession : ICallSession
         var member = members.GetValueOrDefault(userId);
         var name = member is null ? "Участник"
             : string.IsNullOrWhiteSpace(member.DisplayName) ? member.UserName : member.DisplayName;
-        tiles.Add(id, name, name, userId, member?.AvatarVersion, client, (voice, screen) => rtc?.AudioVolume(id, voice, screen),
+        tiles.Add(id, name, name, userId, member?.AvatarVersion, client,
+            (voice, screen) => { if (useLiveKit) liveKit?.AudioVolume(id, voice, screen); else rtc?.AudioVolume(id, voice, screen); },
             () => AvatarSelected?.Invoke(userId, name, member?.AvatarVersion));
         Publish();
     }
@@ -220,6 +230,7 @@ internal sealed class AndroidCallSession : ICallSession
         {
             if (disposed) return;
             notice("Восстанавливаем соединение…");
+            if (useLiveKit) return;
             signals.Stop();
             rtc?.ResetPeers();
             foreach (var id in peers.Keys) tiles.Remove(id);
@@ -263,14 +274,23 @@ internal sealed class AndroidCallSession : ICallSession
     {
         muted = result.GetProperty("muted").GetBoolean();
         canShare = result.GetProperty("canShare").GetBoolean();
-        if (muted && mic) { mic = false; rtc?.Microphone(false); }
+        if (muted && mic) { mic = false; if (useLiveKit) _ = SetLiveKitMicrophone(false); else rtc?.Microphone(false); }
         if (!canShare && sharing) StopScreen();
-        foreach (var peer in result.GetProperty("peers").EnumerateArray())
-            AddPeer(peer, offer: true);
+        if (!useLiveKit)
+            foreach (var peer in result.GetProperty("peers").EnumerateArray())
+                AddPeer(peer, offer: true);
     }
 
     private void Disconnected()
     {
+        signals.Stop();
+        if (useLiveKit) CloseLiveKit();
+        else
+        {
+            rtc?.Close();
+            rtc?.Dispose();
+            rtc = null;
+        }
         callId = null;
         joined = false;
         Publish();
@@ -278,7 +298,7 @@ internal sealed class AndroidCallSession : ICallSession
 
     public async Task ToggleMicrophone()
     {
-        if (!joined || rtc is null) return;
+        if (!joined || (!useLiveKit && rtc is null)) return;
         if (muted)
         {
             notice("Микрофон ограничен модератором.");
@@ -291,8 +311,8 @@ internal sealed class AndroidCallSession : ICallSession
             return;
         }
         if (!joined || disposed || muted) return;
-        rtc.NoiseSuppression(microphoneOptions.NoiseSuppression);
-        rtc.Microphone(!mic);
+        if (useLiveKit) { liveKit?.NoiseSuppression(microphoneOptions.NoiseSuppression); await SetLiveKitMicrophone(!mic); }
+        else { rtc!.NoiseSuppression(microphoneOptions.NoiseSuppression); rtc.Microphone(!mic); }
         mic = !mic;
         CallForegroundService.UpdateCapture(mic, camera);
         Publish();
@@ -300,7 +320,7 @@ internal sealed class AndroidCallSession : ICallSession
 
     public async Task ToggleCamera()
     {
-        if (!joined || rtc is null) return;
+        if (!joined || (!useLiveKit && rtc is null)) return;
         if (!camera && (MainActivity.Active is not { } activity ||
             !await activity.RequestCallPermission(global::Android.Manifest.Permission.Camera)))
         {
@@ -308,7 +328,7 @@ internal sealed class AndroidCallSession : ICallSession
             return;
         }
         if (!joined || disposed) return;
-        rtc.Camera(!camera);
+        if (useLiveKit) await SetLiveKitCamera(!camera); else rtc!.Camera(!camera);
         camera = !camera;
         CallForegroundService.UpdateCapture(mic, camera);
         pendingMedia.UnionWith(negotiatedPeers);
@@ -324,7 +344,7 @@ internal sealed class AndroidCallSession : ICallSession
                 StopScreen();
             else if (activity.Resources?.DisplayMetrics is { } display)
             {
-                rtc?.ResizeScreen(display.WidthPixels, display.HeightPixels, options.MaxSide, options.FramesPerSecond);
+                if (!useLiveKit) rtc?.ResizeScreen(display.WidthPixels, display.HeightPixels, options.MaxSide, options.FramesPerSecond);
                 screenOptions = options;
             }
             return;
@@ -358,7 +378,7 @@ internal sealed class AndroidCallSession : ICallSession
     public Task SetMicrophoneOptions(MicrophoneOptions options)
     {
         microphoneOptions = options;
-        rtc?.NoiseSuppression(options.NoiseSuppression);
+        if (useLiveKit) liveKit?.NoiseSuppression(options.NoiseSuppression); else rtc?.NoiseSuppression(options.NoiseSuppression);
         return Task.CompletedTask;
     }
 
@@ -366,7 +386,7 @@ internal sealed class AndroidCallSession : ICallSession
     {
         if (id != projectionId || disposed || !requestingScreen || !joined || !canShare) return;
         requestingScreen = false;
-        if (rtc is null || MainActivity.Active?.Resources?.DisplayMetrics is not { } metrics)
+        if ((!useLiveKit && rtc is null) || MainActivity.Active?.Resources?.DisplayMetrics is not { } metrics)
         {
             StopScreen();
             return;
@@ -374,8 +394,8 @@ internal sealed class AndroidCallSession : ICallSession
         try
         {
             var scale = Math.Min(1d, (double)screenOptions.MaxSide / Math.Max(metrics.WidthPixels, metrics.HeightPixels));
-            rtc.StartScreen(permission, Math.Max(2, (int)(metrics.WidthPixels * scale) & ~1),
-                Math.Max(2, (int)(metrics.HeightPixels * scale) & ~1), screenOptions.FramesPerSecond);
+            if (useLiveKit) liveKit?.StartScreen(permission, Math.Max(2, (int)(metrics.WidthPixels * scale) & ~1), Math.Max(2, (int)(metrics.HeightPixels * scale) & ~1), screenOptions.FramesPerSecond);
+            else rtc!.StartScreen(permission, Math.Max(2, (int)(metrics.WidthPixels * scale) & ~1), Math.Max(2, (int)(metrics.HeightPixels * scale) & ~1), screenOptions.FramesPerSecond);
             sharing = true;
             pendingMedia.UnionWith(negotiatedPeers);
             Publish();
@@ -393,7 +413,7 @@ internal sealed class AndroidCallSession : ICallSession
         requestingScreen = false;
         sharing = false;
         pendingMedia.UnionWith(negotiatedPeers);
-        rtc?.StopScreen();
+        if (useLiveKit) liveKit?.StopScreen(); else rtc?.StopScreen();
         Publish();
     }
 
@@ -402,7 +422,7 @@ internal sealed class AndroidCallSession : ICallSession
         requestingScreen = false;
         sharing = false;
         pendingMedia.UnionWith(negotiatedPeers);
-        rtc?.StopScreen();
+        if (useLiveKit) liveKit?.StopScreen(); else rtc?.StopScreen();
         ProjectionCaptureService.Stop(projectionId);
         Publish();
     }
@@ -437,10 +457,9 @@ internal sealed class AndroidCallSession : ICallSession
         ProjectionCaptureService.Stop(projectionId);
         CallForegroundService.Stop();
         tiles.Clear();
-        try { rtc?.Close(); }
+        try { if (useLiveKit) CloseLiveKit(); else rtc?.Close(); }
         finally
         {
-            rtc?.Dispose();
             rtc = null;
             if (callId is not null && connection.State == HubConnectionState.Connected)
             {

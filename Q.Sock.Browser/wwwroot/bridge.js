@@ -1,4 +1,5 @@
 import { VoiceSession } from './engine.js';
+import { LiveKitSession } from './livekit-session.js';
 
 const sessions = new Map();
 let managed;
@@ -445,6 +446,11 @@ export const media = {
     if (!session) return;
     const data = JSON.parse(json);
     if (command === 'join') {
+      if (data.ice?.transport === 'livekit' && !(session.engine instanceof LiveKitSession)) {
+        await session.engine.dispose();
+        session.engine = new LiveKitSession(session.hub, state => render(session, state),
+          message => managed.Notice(id, message));
+      }
       session.hub.connectionId = data.connectionId;
       session.names = data.names;
       session.localInitial = data.localInitial;

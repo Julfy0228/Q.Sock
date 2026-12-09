@@ -27,6 +27,9 @@ internal sealed class ServerFixture : IAsyncDisposable
             ["Jwt:Key"] = "local-fixture-jwt-key-more-than-32-characters",
             ["Jwt:Issuer"] = "qsock-tests",
             ["Jwt:Audience"] = "qsock-tests",
+            ["LiveKit:Url"] = "https://media.example.test",
+            ["LiveKit:ApiKey"] = "fixture-key",
+            ["LiveKit:ApiSecret"] = "fixture-livekit-secret-with-at-least-32-bytes",
             ["Moodle:Connections:0:Id"] = "fixture",
             ["Moodle:Connections:0:Secret"] = MoodleSecret,
         }).Build();
@@ -34,6 +37,7 @@ internal sealed class ServerFixture : IAsyncDisposable
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging();
         services.AddHttpClient();
+        services.AddHttpClient<LiveKitService>();
         services.AddSignalR();
         services.AddDbContext<ChatDbContext>(options => options.UseSqlite(connection));
         services.AddDbContext<MoodleDbContext>(options => options.UseSqlite(connection));

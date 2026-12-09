@@ -191,6 +191,11 @@ internal sealed class BrowserCallSession : ICallSession
             );
             return result.GetRawText();
         }
+        if (method == "MediaToken")
+        {
+            var result = await client.Post<JsonElement>($"api/calls/{values[0].GetGuid()}/media-token");
+            return result.GetRawText();
+        }
         if (method == "LeaveCall")
             await client.Connection!.InvokeAsync(method);
         else if (method == "Signal")

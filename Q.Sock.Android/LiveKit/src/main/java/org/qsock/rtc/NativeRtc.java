@@ -17,7 +17,7 @@ import org.webrtc.*;
 import org.webrtc.audio.JavaAudioDeviceModule;
 
 /** The native media engine. Authentication and SignalR stay in the managed client. */
-public final class NativeRtc {
+final class NativeRtc {
     private static boolean initialized;
     private static final MediaStreamTrack.MediaType[] SLOTS = {
         MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,

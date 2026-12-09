@@ -1,0 +1,30 @@
+services:
+  moodle:
+    depends_on:
+      livekit:
+        condition: service_started
+    environment:
+      LiveKit__Url: ${QSOCK_LIVEKIT_PUBLIC_URL:?Set QSOCK_LIVEKIT_PUBLIC_URL to wss://rtc.example.com}
+      LiveKit__ServiceUrl: http://livekit:7880
+      LiveKit__ApiKey: ${QSOCK_LIVEKIT_API_KEY:?Set QSOCK_LIVEKIT_API_KEY}
+      LiveKit__ApiSecret: ${QSOCK_LIVEKIT_API_SECRET:?Set QSOCK_LIVEKIT_API_SECRET}
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    command: [--bind, 0.0.0.0]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        log_level: info
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50100
+          use_external_ip: true
+        keys:
+          ${QSOCK_LIVEKIT_API_KEY:?Set QSOCK_LIVEKIT_API_KEY}: ${QSOCK_LIVEKIT_API_SECRET:?Set QSOCK_LIVEKIT_API_SECRET}
+    ports:
+      - '127.0.0.1:7880:7880/tcp'
+      - '7881:7881/tcp'
+      - '50000-50100:50000-50100/udp'

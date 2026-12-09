@@ -1,9 +1,13 @@
 using System.Security.Cryptography;
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Q.Sock.Server.Data;
+using Q.Sock.Server.Controllers;
 using Q.Sock.Server.Plugins.Moodle;
 using Q.Sock.Server.Services;
 using Q.Sock.Shared.Models;
@@ -18,6 +22,7 @@ internal static class Program
         PushAndTurnInput();
         await Check("access, idempotent messages, attachments and history", Messages);
         await Check("call lifetime and permissions", Calls);
+        await Check("LiveKit media token authorization and grants", LiveKitTokens);
         await Check("device sessions and refresh token rotation", Sessions);
         await Check("single-use launch codes", Launch);
         await Check("Moodle connector signatures and replay rejection", MoodleRequests);
@@ -136,6 +141,60 @@ internal static class Program
         await Status(409, () => calls.Join(call.Id, guest.Id, "new-connection", Guid.NewGuid()));
 
         Task<string> State() => db.Calls.Where(item => item.Id == call.Id).Select(item => item.Status).SingleAsync();
+    }
+
+    private static async Task LiveKitTokens(ServerFixture fixture)
+    {
+        var db = fixture.Get<ChatDbContext>();
+        var calls = fixture.Get<CallService>();
+        var owner = await fixture.AddUser("media-owner");
+        var guest = await fixture.AddUser("media-guest");
+        var chat = await fixture.AddChat(owner, guest);
+        var call = await calls.Start(owner.Id, new() { ChatId = chat });
+        var session = Guid.NewGuid();
+        var controller = new CallsController(db, calls, fixture.Get<IConfiguration>(),
+            fixture.Get<CallPresence>(), fixture.Get<LiveKitService>())
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity([
+                        new Claim(ClaimTypes.NameIdentifier, owner.Id.ToString()),
+                        new Claim("sid", session.ToString()),
+                    ], "fixture")),
+                },
+            },
+        };
+
+        await Status(403, () => controller.MediaToken(call.Id, CancellationToken.None));
+        await calls.Join(call.Id, owner.Id, "media-connection", session);
+        var response = (OkObjectResult)await controller.MediaToken(call.Id, CancellationToken.None);
+        using var data = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(response.Value));
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(data.RootElement.GetProperty("Token").GetString());
+        Require(jwt.Subject == $"{owner.Id:N}:{session:N}", "Токен привязан к пользователю и сеансу.");
+        Require(jwt.ValidTo - jwt.ValidFrom <= TimeSpan.FromMinutes(2), "Токен должен быть короткоживущим.");
+        await calls.Leave("media-connection", allowReconnect: true);
+        await Status(403, () => controller.MediaToken(call.Id, CancellationToken.None));
+        await calls.Join(call.Id, owner.Id, "media-connection", session);
+        Require(await controller.MediaToken(call.Id, CancellationToken.None) is OkObjectResult,
+            "После переподключения тот же сеанс снова может получить медиатокен.");
+        var member = await db.CallParticipants.FindAsync(call.Id, owner.Id);
+        member!.Muted = true;
+        member.CanShare = false;
+        await db.SaveChangesAsync();
+        response = (OkObjectResult)await controller.MediaToken(call.Id, CancellationToken.None);
+        using var restricted = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(response.Value));
+        var restrictedJwt = new JwtSecurityTokenHandler().ReadJwtToken(restricted.RootElement.GetProperty("Token").GetString());
+        using var payload = System.Text.Json.JsonDocument.Parse(restrictedJwt.Payload.SerializeToJson());
+        var grants = payload.RootElement.GetProperty("video");
+        var sources = grants.GetProperty("canPublishSources").EnumerateArray().Select(value => value.GetString()).ToArray();
+        Require(grants.GetProperty("roomJoin").GetBoolean() && sources.SequenceEqual(["camera"]),
+            "Ограниченный участник может подключиться, но не публиковать микрофон и экран.");
+        member.Removed = true;
+        await db.SaveChangesAsync();
+        await Status(403, () => controller.MediaToken(call.Id, CancellationToken.None));
+        await calls.Leave("media-connection");
     }
 
     private static async Task Sessions(ServerFixture fixture)

@@ -45,10 +45,12 @@ builder.Services.AddScoped<AccessService>();
 builder.Services.AddScoped<ExternalAuthentication>();
 builder.Services.AddScoped<MessengerService>();
 builder.Services.AddScoped<CallService>();
+builder.Services.AddHttpClient<LiveKitService>();
 builder.Services.AddSingleton<ClientPluginCatalog>();
 builder.Services.AddSingleton<CallPresence>();
 builder.Services.AddSingleton<UserPresence>();
 builder.Services.AddHostedService<CallPolicyReconciler>();
+builder.Services.AddHostedService<LiveKitPolicyReconciler>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("BrowserPush", client => client.Timeout = TimeSpan.FromSeconds(6))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

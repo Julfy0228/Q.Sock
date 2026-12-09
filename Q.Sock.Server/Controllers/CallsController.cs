@@ -12,7 +12,8 @@ public sealed class CallsController(
     ChatDbContext db,
     CallService calls,
     IConfiguration config,
-    CallPresence presence
+    CallPresence presence,
+    LiveKitService media
 ) : ControllerBase
 {
     [HttpGet]
@@ -109,6 +110,33 @@ public sealed class CallsController(
         return NoContent();
     }
 
+    [HttpPost("{id:guid}/media-token")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> MediaToken(Guid id, CancellationToken token)
+    {
+        var userId = User.UserId();
+        if (!Guid.TryParse(User.FindFirst("sid")?.Value, out var sessionId))
+            return Unauthorized();
+
+        var call = await calls.Get(id, userId);
+        if (call.Status != "live")
+            throw new ApiException(409, "Звонок завершён.");
+        if (!presence.Peers.Values.Any(peer => peer.CallId == id && peer.UserId == userId
+            && peer.SessionId == sessionId))
+            throw new ApiException(403, "Сначала подключитесь к звонку.");
+
+        var access = await db.ChatParticipants.AsNoTracking().SingleOrDefaultAsync(
+            member => member.ChatId == call.ChatId && member.UserId == userId, token);
+        var participant = await db.CallParticipants.AsNoTracking().SingleOrDefaultAsync(
+            member => member.CallId == id && member.UserId == userId, token);
+        if (access is not { Active: true, CanConnect: true } || participant is not { Removed: false })
+            throw new ApiException(403, "Подключение к звонку запрещено.");
+
+        var credentials = media.Join(id, userId, sessionId,
+            participant.Muted || !access.CanSpeak, false, participant.CanShare && access.CanShare);
+        return Ok(credentials);
+    }
+
     [HttpPost("{id:guid}/members/{target:guid}/{operation}")]
     public async Task<IActionResult> Moderate(Guid id, Guid target, string operation)
     {
@@ -125,6 +153,7 @@ public sealed class CallsController(
             servers = [.. servers, turn];
         return new
         {
+            transport = media.Configured ? "livekit" : "p2p",
             iceServers = servers,
             mediaState = true,
             iceTransportPolicy = config.GetValue<bool>("WebRtc:Turn:RelayOnly") &&
