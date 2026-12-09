@@ -1,0 +1,10 @@
+{
+  "name": "qsock-mediaload-media-clients",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WebRTC-медиаклиенты испытания MediaLoad на официальном LiveKit Node SDK (@livekit/rtc-node). Подключаются с готовыми JWT, выданными Q.Sock.",
+  "type": "module",
+  "dependencies": {
+    "@livekit/rtc-node": "^1.2.4"
+  }
+}

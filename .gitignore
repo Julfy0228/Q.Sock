@@ -387,3 +387,5 @@ FodyWeavers.xsd
 *.p12
 *.jks
 *.keystore
+
+Test/verification-results/

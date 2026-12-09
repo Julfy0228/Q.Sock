@@ -226,10 +226,8 @@ internal sealed class LoginViewTests
     }
 
     /// <summary>
-    /// Проверка требований ТЗ к длине пароля в форме регистрации: минимум 8 символов.
-    /// ДЕФЕКТ: форма допускает пароли короче 8 символов (проверка возвращает null при 7 символах),
-    /// хотя сервер требует 8 (Q.Sock.Server/Program.cs, RequiredLength = 8).
-    /// Тест фиксирует дефект и не скрывает его; исправление основного кода — по отдельному согласованию.
+    /// Проверка требований ТЗ к длине пароля в форме регистрации: минимум 8 символов,
+    /// синхронизировано с серверной политикой (Q.Sock.Server/Program.cs, RequiredLength = 8).
     /// </summary>
     [Test]
     [AvaloniaTest]
@@ -244,12 +242,21 @@ internal sealed class LoginViewTests
             "Проверка формы должна поддерживать допустимые логины и длину пароля.");
 
         Assert.That(
-            MessengerView.RegistrationError("valid.name-1", "1234567"),
+            MessengerView.RegistrationError("valid.name-1", ""),
             Is.Not.Null,
-            "ДЕФЕКТ: пароль из 7 символов принимается формой, а сервер требует не менее 8."
+            "Пустой пароль должен отклоняться формой регистрации."
+        );
+
+        Assert.That(
+            MessengerView.RegistrationError("valid.name-1", "1234567"),
+            Is.EqualTo("Пароль должен содержать не менее 8 символов."),
+            "Пароль из 7 символов должен отклоняться, а сервер требует не менее 8."
         );
 
         Assert.That(MessengerView.RegistrationError("valid.name-1", "12345678"), Is.Null,
             "Допустимый пароль из 8 символов должен проходить проверку формы.");
+        Assert.That(MessengerView.RegistrationError("valid.name-1", "1234567"), Is.Not.Null,
+            "Пароль из 7 символов не должен приниматься формой регистрации."
+        );
     }
 }

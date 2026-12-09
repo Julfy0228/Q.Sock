@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import tempfile
@@ -116,6 +117,20 @@ def course_audience():
     if os.environ.get("QSOCK_TEST_DOTNET"):
         # Вход для проверки адресных приглашений передаётся временным JSON-файлом
         # (QSOCK_COURSE_AUDIENCE_FILE) вместо прежней передачи через stdin.
+        # Отдельный TRX с уникальным именем не перезаписывает результат основного Signaling.
+        trx_directory = os.environ.get("QSOCK_TRX_DIRECTORY")
+        arguments = [
+            os.environ["QSOCK_TEST_DOTNET"], "test", "Tests/Signaling/Signaling.csproj",
+            "--no-build", "--nologo", "--filter", "FullyQualifiedName~CourseAudience",
+        ]
+        if os.environ.get("QSOCK_TEST_CONFIGURATION"):
+            arguments.extend(["-c", os.environ["QSOCK_TEST_CONFIGURATION"]])
+        if trx_directory:
+            os.makedirs(trx_directory, exist_ok=True)
+            arguments.extend([
+                "--logger", f"trx;LogFileName=course-audience-{uuid.uuid4().hex[:8]}.trx",
+                "--results-directory", trx_directory,
+            ])
         descriptor, audience_file = tempfile.mkstemp(prefix="qsock-course-audience-", suffix=".json")
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
@@ -127,13 +142,29 @@ def course_audience():
                         {"request": {"groups": [{"key": "id:101"}, {"key": "id:102"}], "excludedUserIds": [second_id]}},
                     ],
                 }, handle, ensure_ascii=False)
-            subprocess.run(
-                [os.environ["QSOCK_TEST_DOTNET"], "test", "Tests/Signaling/Signaling.csproj",
-                 "--no-build", "--nologo", "--filter", "FullyQualifiedName~CourseAudience"],
+            print("Запуск отдельного теста CourseAudienceTests (Explicit)...")
+            completed = subprocess.run(
+                arguments,
                 env=dict(os.environ, QSOCK_COURSE_AUDIENCE_FILE=audience_file,
                          QSOCK_TEST_URL=SERVER),
-                check=True, timeout=120,
+                check=False, timeout=180, capture_output=True, text=True,
             )
+            output = (completed.stdout or "") + (completed.stderr or "")
+            print(output.strip())
+            # Фактическое выполнение именно выбранного теста, а не только код возврата.
+            summary = re.search(r"(Passed|Failed)!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*"
+                                r"Skipped:\s*(\d+),\s*Total:\s*(\d+)", output)
+            if completed.returncode != 0:
+                raise AssertionError(f"CourseAudienceTests провален (код {completed.returncode}).")
+            if not summary:
+                raise AssertionError("dotnet test не сообщил сводку NUnit для CourseAudienceTests.")
+            passed, total = int(summary.group(3)), int(summary.group(5))
+            if total != 1 or passed != 1:
+                raise AssertionError(
+                    f"Ожидался ровно один выполненный тест CourseAudienceTests, "
+                    f"фактически Total={total}, Passed={passed}."
+                )
+            print("PASS: CourseAudienceTests выполнен и пройден (1/1).")
         finally:
             os.unlink(audience_file)
     request(f"{role_route}/{role['id']}", "DELETE", token=teacher_token, expected=204)

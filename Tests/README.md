@@ -15,19 +15,20 @@ Tests/
 ├── Browser/    — Node.js-тесты (.test.mjs) и страница ручных проверок WebRTC
 ├── Moodle/     — checks.php: проверки PHP-интеграции
 ├── Load/       — нагрузочные инструменты (ApiLoad, MediaLoad, load_livekit.ps1)
+├── TestBuildEnvironment.cs — общая логика поиска сборок в фактической конфигурации
 ├── api_smoke.py, moodle_smoke.py, embedded_server_smoke.py, ...  — сквозные сценарии
 ├── run_checks.py      — оркестратор: dotnet test + TRX + Node + PHP + Python
-├── generate_report.py — HTML-отчёт по TRX и журналам
-├── MIGRATION.md       — карта переноса с консольных тестов и список дефектов
 └── README.md
 ```
 
+HTML-отчёты и отдельный генератор отчётности удалены: результаты смотрятся в
+коноли (потоковый вывод `run_checks.py`), в Test Explorer Visual Studio и в TRX.
+
 ## Быстрый старт
 
-Требования: .NET SDK 10, Node.js (браузерные проверки), PHP-CLI (только `checks.php`),
-Python 3 (сквозные сценарии). Пути тестовых проектов уже зарегистрированы в
-`Q.Sock.slnx`, решение менять не нужно; тесты запускаются по отдельным проектам
-(сборка всего решения не требуется и не устанавливает мобильные/браузерные workloads).
+Требования: .NET SDK 10, Node.js (браузерные проверки), PHP-CLI (только
+`checks.php`), Python 3 (сквозные сценарии). Тестовые проекты уже зарегистрированы
+в `Q.Sock.slnx`, решение менять не нужно; тесты запускаются по отдельным проектам.
 
 ```powershell
 dotnet test Tests/Core/Core.csproj --logger trx
@@ -52,35 +53,71 @@ python Tests/run_checks.py
 
 Фильтр примеров: `dotnet test Tests/Server --filter "TestCategory=Security"`.
 
+## Конфигурация сборки Debug/Release
+
+`PluginTestBase` и `SignalingFixture` определяют фактическую конфигурацию сборки
+по метаданным тестовой сборки (`AssemblyMetadata "Configuration"` = `$(Configuration)`,
+генерируется MSBuild), поэтому Release-тесты не подхватывают старую Debug-сборку.
+Явные пути переопределяются переменными окружения: `QSOCK_SERVER_DLL`,
+`QSOCK_MOODLE_PLUGIN_DLL`, `QSOCK_PLUGIN_FIXTURE_DLL`, а конфигурация —
+`QSOCK_BUILD_CONFIGURATION`. Пример запуска в Release:
+
+```powershell
+dotnet build Tests/Signaling/Signaling.csproj -c Release
+dotnet test Tests/Signaling/Signaling.csproj -c Release --no-build
+python Tests/run_checks.py --configuration Release
+```
+
 ## Интеграционный стенд Signaling
 
 `Tests/Signaling` использует `SignalingFixture`:
 
 1. Если задана переменная `QSOCK_TEST_URL` — тесты идут против указанного сервера.
 2. Иначе автоматически запускается изолированный `Q.Sock.Server` (временная БД SQLite,
-   каталог состояния и плагины; `Moodle__Enabled=false`) с ожиданием `/health`.
-   Требуется собранный сервер: `dotnet build Q.Sock.Server`.
+   каталог состояния и плагины; `Moodle__Enabled=false`) с ожиданием `/health`;
+   stdout/stderr сервера читаются асинхронно (буферы каналов не заполняются).
+   Требуется собранный сервер в той же конфигурации, что и тесты.
 3. Если обязательное окружение недоступно, тест явно сообщает об этом (Assert.Fail),
    а не молча пропускается. Пропуск не считается прохождением.
 
 `CourseAudienceTests` помечен `[Explicit]` и запускается сценарием `moodle_smoke.py`,
 который готовит временный JSON-файл и передаёт путь в `QSOCK_COURSE_AUDIENCE_FILE`
-(замена прежней передачи данных через stdin).
+(файл удаляется в finally и не архивируется). При экспорте TRX сценарий сохраняет
+отдельный TRX с уникальным именем (`course-audience-<id>.trx`), не перезаписывая
+результат основного Signaling, и проверяет фактическое выполнение ровно одного
+теста (по сводке NUnit, не только по коду возврата).
 
 ## run_checks.py
+
+Оркестратор последовательно выполняет этапы: сборка, NUnit-проекты
+(`dotnet test -c <конфигурация>` с TRX), Node.js-тесты, PHP-проверки, а в полном
+режиме — подпись клиентских модулей, два изолированных сервера, REST-сценарий,
+интеграцию Moodle с CourseAudience, Signaling и подписанный обратный вызов
+календаря. Вывод каждого этапа транслируется в консоль в реальном времени и
+одновременно пишется в журнал этапа; итог — сводная таблица с числами NUnit-проверок,
+статусами PASS/FAIL/NOT RUN и точным путём к журналам.
 
 ```text
 python Tests/run_checks.py --unit-only   # NUnit Core/Plugins/Server/UI + Node + PHP
 python Tests/run_checks.py               # всё: стенд, REST, Moodle, Signaling, календарь
-python Tests/run_checks.py --no-build    # не собирать (сборки должны быть готовы)
+python Tests/run_checks.py --no-build     # не собирать (сборки должны быть готовы)
 python Tests/run_checks.py --no-restore  # сборка без восстановления пакетов
+python Tests/run_checks.py --configuration Release
 python Tests/run_checks.py --dotnet <путь> --node <путь> --php <путь>
+python Tests/run_checks.py --timeout 900
 ```
 
-Каждый NUnit-проект запускается `dotnet test --logger trx` с TRX в
-`artifacts/verification/<id>/trx`; итоговый HTML — `generate_report.py`
-(`report.html`). Упавшие проверки не прерывают сценарий и суммируются в конце;
-выходной код скрипта ненулевой, если хотя бы одна проверка упала.
+Честность результатов:
+
+- `--unit-only` запускает Core/Plugins/Server/UI — в них входят и компонентные,
+  и UI-проверки (Avalonia.Headless), это не только «юниты».
+- Отсутствие обязательного инструмента (node/php/dotnet) помечается NOT RUN и
+  успехом полного прогона не считается: итоговый код возврата ненулевой.
+- Ноль обнаруженных NUnit-проверок в проекте — FAIL, а не PASS.
+- Итоговый PASS печатается только при успехе ВСЕХ обязательных этапов; результат
+  обратного вызова календаря фиксируется отдельным этапом.
+- Частичные сбои не прерывают прогон: сводка сохраняется, код возврата ненулевой.
+- Нагрузочные испытания автоматически не запускаются (см. Tests/Load/README.md).
 
 ## Снимки экрана (PNG)
 
@@ -97,16 +134,10 @@ dotnet test Tests/UI/UI.csproj
 ## Нагрузочные испытания
 
 Инструменты не запускаются автоматически; см. `Tests/Load/README.md`:
-`ApiLoad` (50 пользователей, 10 сообщений/с, p50/p95/p99), `MediaLoad`
-(30 участников + отказ 31-му; требует LiveKit-стенд), `load_livekit.ps1`
-(ступени 5/15/30 синтетических потоков через LiveKit CLI).
-
-## Известные ограничения и дефекты
-
-Актуальный список — `Tests/MIGRATION.md`, раздел 8. Вкратце: клиентская форма
-регистрации принимает пароли короче 8 символов (фиксируется падающим тестом;
-сервер по ТЗ требует 8); нагрузочные испытания LiveKit требуют разрешённый
-SFU-стенд; PHP-проверкам нужен установленный PHP.
+`ApiLoad` (50 подключённых пользователей по SignalR, 10 сообщений/с, p50/p95/p99
+HTTP и доставки), `MediaLoad` (30 WebRTC-участников с токенами Q.Sock, отказ
+31-му; требует LiveKit-стенд и `npm install` в Tests/Load/MediaLoad),
+`load_livekit.ps1` (ступени 5/15/30 через `lk perf load-test`).
 
 ## Служебные сценарии
 

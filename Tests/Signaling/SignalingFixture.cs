@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using NUnit.Framework;
 
 namespace Q.Sock.Tests.Signaling;
@@ -9,11 +10,14 @@ namespace Q.Sock.Tests.Signaling;
 /// Стенд для интеграционных тестов сигналинга. Если задана переменная окружения
 /// QSOCK_TEST_URL, используется внешний сервер; иначе изолированный экземпляр
 /// Q.Sock.Server запускается автоматически во временной папке с отдельной БД.
+/// Путь к серверу определяется по фактической конфигурации сборки тестов
+/// (метаданные MSBuild) и может быть переопределён переменной QSOCK_SERVER_DLL.
 /// </summary>
 [SetUpFixture]
 internal sealed class SignalingFixture
 {
     private Process? server;
+    private readonly StringBuilder output = new();
     private string tempDirectory = "";
 
     public static string Address { get; private set; } = "";
@@ -29,23 +33,20 @@ internal sealed class SignalingFixture
             return;
         }
 
-        var serverDll = Path.Combine(RepositoryRoot(), "Q.Sock.Server", "bin", "Debug", "net10.0", "Q.Sock.Server.dll");
-        if (!File.Exists(serverDll))
-            Assert.Fail(
-                "Не найден Q.Sock.Server.dll. Соберите сервер перед запуском интеграционных тестов: "
-                + "dotnet build Q.Sock.Server"
-            );
+        var serverDll = TestBuildEnvironment.RequiredAssembly(
+            Path.Combine("Q.Sock.Server"),
+            "Q.Sock.Server.dll",
+            "QSOCK_SERVER_DLL"
+        );
         var appSettings = Path.Combine(RepositoryRoot(), "Q.Sock.Server", "appsettings.json");
 
         tempDirectory = Path.Combine(Path.GetTempPath(), "qsock-signaling-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDirectory);
         var database = Path.Combine(tempDirectory, "chat.db");
         var state = Path.Combine(tempDirectory, "state");
-        Directory.CreateDirectory(state);
         var plugins = Path.Combine(tempDirectory, "server-plugins");
-        Directory.CreateDirectory(plugins);
         var modules = Path.Combine(tempDirectory, "client-modules");
-        Directory.CreateDirectory(modules);
+        foreach (var directory in new[] { tempDirectory, state, plugins, modules })
+            Directory.CreateDirectory(directory);
         File.Copy(appSettings, Path.Combine(tempDirectory, "appsettings.json"));
 
         var port = FreePort();
@@ -61,7 +62,7 @@ internal sealed class SignalingFixture
         };
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         start.Environment["DOTNET_ENVIRONMENT"] = "Production";
-        start.Environment[$"ConnectionStrings__ChatDatabase"] = $"Data Source={database}";
+        start.Environment["ConnectionStrings__ChatDatabase"] = $"Data Source={database}";
         start.Environment["State__Directory"] = state;
         start.Environment["Logging__LogLevel__Default"] = "Error";
         start.Environment["Moodle__Enabled"] = "false";
@@ -69,35 +70,79 @@ internal sealed class SignalingFixture
         start.Environment["ClientPlugins__Directory"] = modules;
 
         server = Process.Start(start)!;
+        // stdout/stderr читаются асинхронно, чтобы не заполнить буфер канала вывода.
+        _ = ReadTailAsync(server.StandardOutput);
+        _ = ReadTailAsync(server.StandardError);
         try
         {
             await WaitForHealth(Address);
         }
         catch (Exception exception)
         {
-            server.Kill();
+            var tail = output.ToString();
             Assert.Fail(
                 "Тестовый сервер Q.Sock.Server не поднялся за отведённое время. "
-                + $"Журнал: {server.StandardOutput.ReadToEnd()}{server.StandardError.ReadToEnd()}. "
-                + exception.Message
+                + $"Хвост вывода: {tail}. {exception.Message}"
             );
         }
     }
 
     [OneTimeTearDown]
-    public void TearDown()
+    public async Task TearDown()
     {
         if (server is { } process)
         {
-            process.Kill();
-            process.WaitForExit(10000);
-            process.Dispose();
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                }
+            }
+            catch (InvalidOperationException) { }
+            catch (TimeoutException)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            finally
+            {
+                process.Dispose();
+            }
         }
+        if (tempDirectory.Length > 0)
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    Directory.Delete(tempDirectory, recursive: true);
+                    break;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                await Task.Delay(300);
+            }
+    }
+
+    /// <summary>Ограниченный буфер последних строк вывода для диагностики сбоев.</summary>
+    private async Task ReadTailAsync(StreamReader reader)
+    {
+        var tail = new Queue<string>();
         try
         {
-            if (tempDirectory.Length > 0)
-                Directory.Delete(tempDirectory, recursive: true);
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                lock (output)
+                {
+                    tail.Enqueue(line);
+                    while (tail.Count > 200)
+                        tail.Dequeue();
+                    output.Clear();
+                    output.AppendJoin("\n", tail);
+                }
+            }
         }
+        catch (ObjectDisposedException) { }
         catch (IOException) { }
     }
 

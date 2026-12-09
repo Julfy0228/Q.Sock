@@ -87,30 +87,22 @@ internal abstract class PluginTestBase
 
 internal static class PluginTestEnvironment
 {
-    public static string RepoRoot { get; } = FindRepoRoot();
-
+    /// <summary>
+    /// Пути к сборкам определяются по фактической конфигурации сборки тестов
+    /// (метаданные MSBuild), с переопределением переменными окружения:
+    /// QSOCK_MOODLE_PLUGIN_DLL и QSOCK_PLUGIN_FIXTURE_DLL.
+    /// </summary>
     public static string MoodlePluginDll =>
-        Environment.GetEnvironmentVariable("QSOCK_MOODLE_PLUGIN_DLL")
-        ?? Path.Combine(
-            RepoRoot,
-            "Q.Sock.Plugins.Moodle",
-            "bin",
-            "Debug",
-            "net10.0",
-            "Q.Sock.Plugins.Moodle.dll"
-        );
+        TestBuildEnvironment.RequiredAssembly(
+            Path.Combine("Q.Sock.Plugins.Moodle"),
+            "Q.Sock.Plugins.Moodle.dll",
+            "QSOCK_MOODLE_PLUGIN_DLL");
 
     public static string PluginFixtureDll =>
-        Environment.GetEnvironmentVariable("QSOCK_PLUGIN_FIXTURE_DLL")
-        ?? Path.Combine(
-            RepoRoot,
-            "Tests",
-            "PluginFixture",
-            "bin",
-            "Debug",
-            "net10.0",
-            "PluginFixture.dll"
-        );
+        TestBuildEnvironment.RequiredAssembly(
+            Path.Combine("Tests", "PluginFixture"),
+            "PluginFixture.dll",
+            "QSOCK_PLUGIN_FIXTURE_DLL");
 
     /// <summary>Временная папка с очисткой; заменяет прежний каталог artifacts/plugin-tests.</summary>
     public static TempDirectory CreateTempDirectory(string name)
@@ -132,18 +124,5 @@ internal static class PluginTestEnvironment
             catch (DirectoryNotFoundException) { }
             catch (IOException) { }
         }
-    }
-
-    private static string FindRepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(System.IO.Path.Combine(directory.FullName, "Q.Sock.slnx")))
-            directory = directory.Parent;
-        if (directory is null)
-            throw new InvalidOperationException(
-                "Не найден корень репозитория Q.Sock (Q.Sock.slnx) от каталога "
-                + AppContext.BaseDirectory
-            );
-        return directory.FullName;
     }
 }
