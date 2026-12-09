@@ -27,7 +27,7 @@ internal sealed class CourseAudienceTests
                 "Не задан входной файл QSOCK_COURSE_AUDIENCE_FILE. Сценарий moodle_smoke.py готовит "
                 + "JSON с учётными данными teacher/invited/excluded, маршрутом и вариантами вызова."
             );
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(inputPath));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(inputPath!));
         var input = document.RootElement;
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 

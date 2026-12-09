@@ -159,6 +159,8 @@ internal sealed class SignalingFixture
                     return;
             }
             catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+
             await Task.Delay(200);
         }
         Assert.Fail($"Сервер {address} недоступен; обязательное окружение для интеграционных тестов не готово.");

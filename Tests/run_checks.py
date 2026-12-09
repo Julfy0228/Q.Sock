@@ -559,7 +559,7 @@ def finish(output, stages):
     )
     print()
     print("=" * 84)
-    print("СВОДКА ПРОГОНА Q.SOCK".center(84))
+    print("СВОДКА ТЕСТОВ Q.SOCK".center(84))
     print("=" * 84)
     name_width = max([len(stage.name) for stage in stages] + [4])
     for stage in stages:
@@ -575,9 +575,9 @@ def finish(output, stages):
     print(f"Сводка (JSON): {output / 'summary.json'}")
     failed = [stage for stage in stages if stage.status != "PASS"]
     if failed:
-        print(f"ПОЛНЫЙ ПРОГОН НЕ ПРОЙДЕН: {len(failed)} этап(ов) со статусом FAIL/NOT RUN.")
+        print(f"НЕ ВСЕ ТЕСТЫ ПРОЙДЕНЫ: {len(failed)} этап(ов) со статусом FAIL/NOT RUN.")
         raise SystemExit(1)
-    print("ПОЛНЫЙ ПРОГОН ПРОЙДЕН: все обязательные этапы завершились успешно.")
+    print("ВСЕ ТЕСТЫ ПРОЙДЕНЫ: все обязательные этапы завершились успешно.")
     raise SystemExit(0)
 
 

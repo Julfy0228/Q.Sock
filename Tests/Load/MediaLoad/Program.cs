@@ -49,7 +49,7 @@ internal static class Program
         public MessengerClient Client { get; } = client;
         public Profile Profile { get; } = profile;
         public Guid SessionId { get; } = sessionId;
-        public string LiveKitIdentity => $"{Profile.Id:N}:{sessionId:N}";
+        public string LiveKitIdentity => $"{Profile.Id:N}:{SessionId:N}";
     }
 
     private sealed record UserAccount(string UserName, string Password, string DeviceId, string DeviceName);

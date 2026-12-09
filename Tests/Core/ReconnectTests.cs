@@ -26,7 +26,7 @@ internal sealed class ReconnectTests
                 var payload = await request.Content!.ReadFromJsonAsync<RefreshRequest>(cancellationToken: token);
                 Assert.That(payload?.SessionId, Is.EqualTo(previous.SessionId),
                     "Обновление должно отправить данные текущей сессии.");
-                Assert.That(payload.RefreshToken, Is.EqualTo(previous.RefreshToken),
+                Assert.That(payload?.RefreshToken, Is.EqualTo(previous.RefreshToken),
                     "Обновление должно отправить данные текущей сессии.");
                 return TestHttp.Reply(updated);
             }

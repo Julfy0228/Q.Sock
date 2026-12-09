@@ -123,6 +123,12 @@ internal static class PluginTestEnvironment
             }
             catch (DirectoryNotFoundException) { }
             catch (IOException) { }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+            {
+                TestContext.Progress.WriteLine(
+                    $"Очистка отложена: файлы используются процессом. {Path}"
+                );
+            }
         }
     }
 }
