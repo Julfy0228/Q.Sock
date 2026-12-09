@@ -6,7 +6,7 @@ using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Tests.Signaling;
 
-internal sealed class TestUser(MessengerClient client, Profile profile)
+internal sealed class TestUser(MessengerClient client, Profile profile) : IAsyncDisposable
 {
     private readonly Channel<JsonElement> calls = Channel.CreateUnbounded<JsonElement>();
     public MessengerClient Client { get; } = client;
@@ -48,4 +48,9 @@ internal sealed class TestUser(MessengerClient client, Profile profile)
 
     public Task<JsonElement> Join(Guid callId) =>
         Client.Connection!.InvokeAsync<JsonElement>("JoinCall", callId);
+
+    public async ValueTask DisposeAsync()
+    {
+        await Client.DisposeAsync();
+    }
 }

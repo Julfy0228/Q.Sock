@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -16,9 +17,9 @@ import urllib.request
 import urllib.parse
 import uuid
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "test-connector-only-secret-at-least-32-characters"
+TEST_PROJECTS = ["Core", "Plugins", "Server", "UI"]
 
 
 def available_port():
@@ -27,8 +28,40 @@ def available_port():
         return connection.getsockname()[1]
 
 
-def run(arguments, environment=None):
-    subprocess.run(arguments, cwd=ROOT, env=environment, check=True, timeout=180)
+def run(arguments, environment=None, check=True, log=None):
+    """Команда с журналом; возвращает код возврата, не прерывая сценарий при check=False."""
+    try:
+        completed = subprocess.run(
+            arguments,
+            cwd=ROOT,
+            env=environment,
+            check=False,
+            timeout=600,
+            capture_output=log is not None,
+            text=True,
+        )
+    except FileNotFoundError:
+        message = f"Инструмент не найден: {arguments[0]}"
+        if log is not None:
+            Path(log).write_text(message, encoding="utf-8")
+        print(message)
+        if check:
+            raise
+        return 127
+    if log is not None:
+        Path(log).write_text(
+            (completed.stdout or "") + (completed.stderr or ""), encoding="utf-8", errors="replace"
+        )
+    if check and completed.returncode != 0:
+        raise subprocess.CalledProcessError(completed.returncode, arguments)
+    return completed.returncode
+
+
+def build_arguments(dotnet, project, no_restore):
+    return [dotnet, "build", project, "-m:1", "-nr:false",
+            "-p:MSBuildEnableWorkloadResolver=false", "-p:UseSharedCompilation=false"] + (
+        ["--no-restore"] if no_restore else []
+    )
 
 
 def start_server(dotnet, directory, module_directory, moodle_url=None):
@@ -135,11 +168,17 @@ class MoodleHttpFixture(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def run_unit_checks(dotnet, output):
-    run([dotnet, "Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll"])
-    run([dotnet, "Tests/Plugins/bin/Debug/net10.0/Q.Sock.Tests.Plugins.dll"])
-    run([dotnet, "Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll"])
-    run([dotnet, "Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll", str(output / "icons")])
+def run_nunit(dotnet, project, output, environment, no_build, summary):
+    """Запуск NUnit-проекта через dotnet test с экспортом TRX; падения фиксируются, но не прерывают сценарий."""
+    trx_directory = output / "trx"
+    trx_directory.mkdir(parents=True, exist_ok=True)
+    arguments = [dotnet, "test", f"Tests/{project}", "--nologo", "--no-build",
+                 "--logger", f"trx;LogFileName={project}.trx",
+                 "--results-directory", str(trx_directory)]
+    code = run(arguments, environment=environment, check=False,
+               log=output / f"{project}.log")
+    summary.append((f"dotnet test Tests/{project}", code))
+    return code
 
 
 def main():
@@ -150,22 +189,36 @@ def main():
     parser.add_argument("--unit-only", action="store_true")
     parser.add_argument("--node", default="node")
     parser.add_argument("--php", default="php")
+    parser.add_argument("--no-report", action="store_true", help="Не вызывать generate_report.py в конце")
     arguments = parser.parse_args()
     dotnet = str(Path(arguments.dotnet).resolve()) if Path(arguments.dotnet).exists() else arguments.dotnet
     output = ROOT / "artifacts/verification" / uuid.uuid4().hex[:12]
+    output.mkdir(parents=True)
+    summary = []
     if not arguments.no_build:
         projects = ["Q.Sock.Plugins.Moodle", "Tests/Core", "Tests/Plugins", "Tests/Server", "Tests/UI"]
         if not arguments.unit_only:
             projects.append("Q.Sock.Server.Plugins.Moodle")
-            projects.extend(["Tools/ModulePack", "Tests/Signaling"])
+            projects.extend(["Tools/ModulePack", "Tests/Signaling", "Q.Sock.Server", "Tests/Load/MediaLoad/MediaLoad.csproj"])
         for project in projects:
-            run([dotnet, "build", project, "-m:1", "-nr:false", "-p:MSBuildEnableWorkloadResolver=false", "-p:UseSharedCompilation=false"] + (["--no-restore"] if arguments.no_restore else []))
+            run(build_arguments(dotnet, project, arguments.no_restore), check=True)
+    environment = dict(os.environ, QSOCK_UI_CAPTURE_DIR=str(output / "icons"))
+    run_nunit(dotnet, "Core", output, environment, arguments.no_build, summary)
+    run_nunit(dotnet, "Plugins", output, environment, arguments.no_build, summary)
+    run_nunit(dotnet, "Server", output, environment, arguments.no_build, summary)
+    run_nunit(dotnet, "UI", output, environment, arguments.no_build, summary)
+
+    browser_tests = sorted((ROOT / "Tests/Browser").glob("*.test.mjs"))
+    code = run([arguments.node, "--test", *map(str, browser_tests)], check=False,
+               log=output / "browser.log")
+    summary.append(("node --test Tests/Browser", code))
+    code = run([arguments.php, "Tests/Moodle/checks.php"], check=False,
+               log=output / "moodle-php.log")
+    summary.append(("php Tests/Moodle/checks.php", code))
     if arguments.unit_only:
-        run_unit_checks(dotnet, output)
-        browser_tests = sorted((ROOT / "Tests/Browser").glob("*.test.mjs"))
-        run([arguments.node, "--test", *map(str, browser_tests)])
-        run([arguments.php, "Tests/Moodle/checks.php"])
+        finish(output, summary, arguments)
         return
+
     modules = output / "client-modules"
     run([
         dotnet, "Tools/ModulePack/bin/Debug/net10.0/Q.Sock.Tools.ModulePack.dll",
@@ -185,10 +238,11 @@ def main():
         moodle = start_server(dotnet, output / "moodle", modules, f"http://127.0.0.1:{fixture.server_port}")
         servers.append(moodle)
         environment = dict(os.environ, QSOCK_TEST_URL=base[2], QSOCK_MOODLE_TEST_URL=moodle[2], QSOCK_EXPECT_CLIENT_MODULES="1", QSOCK_MOODLE_HTTP_FIXTURE="1", QSOCK_TEST_DOTNET=dotnet)
-        run([sys.executable, "Tests/api_smoke.py"], environment)
-        run([sys.executable, "Tests/moodle_smoke.py"], environment)
-        run([dotnet, "Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll", base[2]])
-        run_unit_checks(dotnet, output)
+        code = run([sys.executable, "Tests/api_smoke.py"], environment=environment, check=False, log=output / "api_smoke.log")
+        summary.append(("python Tests/api_smoke.py", code))
+        code = run([sys.executable, "Tests/moodle_smoke.py"], environment=environment, check=False, log=output / "moodle_smoke.log")
+        summary.append(("python Tests/moodle_smoke.py (включая CourseAudience через JSON-файл)", code))
+        run_nunit(dotnet, "Signaling", output, dict(os.environ, QSOCK_TEST_URL=base[2]), arguments.no_build, summary)
         deadline = time.monotonic() + 30
         while not MoodleHttpFixture.records and time.monotonic() < deadline:
             time.sleep(0.2)
@@ -203,6 +257,33 @@ def main():
             log.close()
         fixture.shutdown()
         fixture.server_close()
+    finish(output, summary, arguments)
+
+
+def finish(output, summary, arguments):
+    (output / "summary.json").write_text(
+        json.dumps(
+            [{"check": check, "exitCode": code, "passed": code == 0} for check, code in summary],
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    failed = [check for check, code in summary if code != 0]
+    print()
+    for check, code in summary:
+        print(("PASS" if code == 0 else f"FAIL({code})"), check)
+    if failed:
+        print(f"\nПровалено проверок: {len(failed)} из {len(summary)}. Полные результаты и TRX: {output}")
+    if not arguments.no_report:
+        report = run(
+            [sys.executable, "Tests/generate_report.py", "--results-directory", str(output)],
+            check=False,
+        )
+        if report == 0:
+            print(f"HTML-отчёт: {output / 'report.html'}")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

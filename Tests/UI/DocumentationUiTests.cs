@@ -5,14 +5,21 @@ using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Avalonia.Headless.NUnit;
+using NUnit.Framework;
 using Q.Sock.Core;
 using Q.Sock.UI;
+using Q.Sock.UI.Views;
 
 namespace Q.Sock.Tests.UI;
 
-internal static class DocumentationUiChecks
+[TestFixture]
+[Category("UI")]
+internal sealed class DocumentationUiTests
 {
-    public static void Run()
+    [Test]
+    [AvaloniaTest]
+    public void DocumentationMarkdownKeepsItalicsChecklistAndNavigation()
     {
         var preferences = new Preferences();
         using var http = new HttpClient(new Transport());
@@ -24,12 +31,13 @@ internal static class DocumentationUiChecks
             _ => Task.CompletedTask
         );
         var text = markdown.Children.OfType<SelectableTextBlock>().ToArray();
-        Check(
+        Assert.That(
             text.SelectMany(item => item.Inlines ?? [])
                 .OfType<Span>()
                 .Any(span => span.FontStyle == FontStyle.Italic),
             "Курсив потерян."
         );
+
         var view = new DocumentationView(preferences, client: client) { Height = 640 };
         var host = new Border { Child = view };
         host.Styles.Add(new MessengerStyles());
@@ -46,17 +54,18 @@ internal static class DocumentationUiChecks
             view.Initialize().GetAwaiter().GetResult();
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Check(
+
+            Assert.That(
                 view.GetVisualDescendants().OfType<CheckBox>().Count() == 2,
                 "Флажки списка не отрисованы."
             );
-            Check(
+            Assert.That(
                 view.GetVisualDescendants()
                     .OfType<CheckBox>()
                     .All(box => box.Parent is Grid && Grid.GetColumn(box) == 0),
                 "Флажки должны находиться в колонке маркеров списка."
             );
-            Check(
+            Assert.That(
                 view.GetVisualDescendants().OfType<Image>().Any(image => image.Source is not null),
                 "Изображение не загружено."
             );
@@ -64,20 +73,18 @@ internal static class DocumentationUiChecks
             var link = view.GetVisualDescendants()
                 .OfType<Button>()
                 .First(button => button.Classes.Contains("documentation-link"));
-            Check(link.FontSize == 14, "Ссылка должна использовать размер основного текста.");
-            Check(
+            Assert.That(link.FontSize == 14, "Ссылка должна использовать размер основного текста.");
+            Assert.That(
                 ((ISolidColorBrush)link.Foreground!).Color
                     == ((ISolidColorBrush)host.Resources["link"]!).Color,
                 "Ссылка должна применять цвет из палитры."
             );
-            Check(
-                selector.Bounds.Height == 40,
-                "Высота выбора статьи должна совпадать с кнопками."
-            );
-            Check(selector.Items.Count == 2, "Статья расширения видна без подключённого модуля.");
+            Assert.That(selector.Bounds.Height == 40, "Высота выбора статьи должна совпадать с кнопками.");
+            Assert.That(selector.Items.Count == 2, "Статья расширения видна без подключённого модуля.");
+
             view.Navigate("guide/chats.md").GetAwaiter().GetResult();
             Dispatcher.UIThread.RunJobs();
-            Check(
+            Assert.That(
                 view.GetVisualDescendants()
                     .OfType<SelectableTextBlock>()
                     .Any(block =>
@@ -86,29 +93,20 @@ internal static class DocumentationUiChecks
                     ),
                 "Внутренняя ссылка не открыла статью."
             );
-            Check(
+            Assert.That(
                 view.GetVisualDescendants()
                     .OfType<Button>()
                     .Single(button => Equals(button.Content, "Назад"))
                     .IsEnabled,
                 "История переходов не заполнена."
             );
-            Check(view.Bounds.Width <= 390, "Справка выходит за узкое окно.");
+            Assert.That(view.Bounds.Width <= 390, "Справка выходит за узкое окно.");
         }
         finally
         {
             window.Close();
             view.Dispose();
         }
-        Console.WriteLine(
-            "PASS: native documentation italics, checklist, image, internal navigation, history, plugin filtering and narrow layout."
-        );
-    }
-
-    private static void Check(bool condition, string message)
-    {
-        if (!condition)
-            throw new InvalidOperationException(message);
     }
 
     private sealed class Preferences : IClientPreferences

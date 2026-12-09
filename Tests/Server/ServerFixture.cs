@@ -12,6 +12,11 @@ using Q.Sock.Server.Services;
 
 namespace Q.Sock.Tests.Server;
 
+/// <summary>
+/// Изолированный стенд на SQLite в памяти. Параметр configureMedia включает LiveKit
+/// (режим SFU), его отсутствие эмулирует P2P-конфигурацию. Настройки пароля
+/// совпадают с продакшн-конфигурацией Q.Sock.Server.
+/// </summary>
 internal sealed class ServerFixture : IAsyncDisposable
 {
     public const string MoodleSecret = "local-fixture-moodle-secret-more-than-32-characters";
@@ -21,18 +26,25 @@ internal sealed class ServerFixture : IAsyncDisposable
     private readonly AsyncServiceScope scope;
 
     public ServerFixture()
+        : this(configureMedia: true) { }
+
+    public ServerFixture(bool configureMedia)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["Jwt:Key"] = "local-fixture-jwt-key-more-than-32-characters",
             ["Jwt:Issuer"] = "qsock-tests",
             ["Jwt:Audience"] = "qsock-tests",
-            ["LiveKit:Url"] = "https://media.example.test",
-            ["LiveKit:ApiKey"] = "fixture-key",
-            ["LiveKit:ApiSecret"] = "fixture-livekit-secret-with-at-least-32-bytes",
             ["Moodle:Connections:0:Id"] = "fixture",
             ["Moodle:Connections:0:Secret"] = MoodleSecret,
-        }).Build();
+        };
+        if (configureMedia)
+        {
+            settings["LiveKit:Url"] = "https://media.example.test";
+            settings["LiveKit:ApiKey"] = "fixture-key";
+            settings["LiveKit:ApiSecret"] = "fixture-livekit-secret-with-at-least-32-bytes";
+        }
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging();
@@ -41,7 +53,20 @@ internal sealed class ServerFixture : IAsyncDisposable
         services.AddSignalR();
         services.AddDbContext<ChatDbContext>(options => options.UseSqlite(connection));
         services.AddDbContext<MoodleDbContext>(options => options.UseSqlite(connection));
-        services.AddIdentityCore<UserEntity>().AddEntityFrameworkStores<ChatDbContext>();
+        services
+            .AddIdentityCore<UserEntity>(options =>
+            {
+                // Совпадает с продакшн-конфигурацией Q.Sock.Server/Program.cs.
+                options.User.RequireUniqueEmail = false;
+                options.User.AllowedUserNameCharacters =
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireLowercase = false;
+            })
+            .AddEntityFrameworkStores<ChatDbContext>();
         services.AddScoped<AccessService>();
         services.AddScoped<MessengerService>();
         services.AddScoped<CallService>();
@@ -52,8 +77,6 @@ internal sealed class ServerFixture : IAsyncDisposable
         scope = provider.CreateAsyncScope();
     }
 
-    public T Get<T>() where T : notnull => scope.ServiceProvider.GetRequiredService<T>();
-
     public async Task Initialize()
     {
         await connection.OpenAsync();
@@ -61,12 +84,16 @@ internal sealed class ServerFixture : IAsyncDisposable
         await Get<MoodleDbContext>().GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
     }
 
+    public T Get<T>() where T : notnull => scope.ServiceProvider.GetRequiredService<T>();
+
     public async Task<UserEntity> AddUser(string name)
     {
         var user = new UserEntity { Id = Guid.NewGuid(), UserName = name };
         var result = await Get<UserManager<UserEntity>>().CreateAsync(user);
         if (!result.Succeeded)
-            throw new InvalidOperationException(string.Join(", ", result.Errors.Select(error => error.Description)));
+            throw new InvalidOperationException(
+                string.Join(", ", result.Errors.Select(error => error.Description))
+            );
         return user;
     }
 

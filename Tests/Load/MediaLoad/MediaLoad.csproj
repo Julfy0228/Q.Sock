@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AssemblyName>Q.Sock.Load.MediaLoad</AssemblyName>
+        <RootNamespace>Q.Sock.Load.MediaLoad</RootNamespace>
+    </PropertyGroup>
+    <ItemGroup>
+        <!-- Ссылка только для порядка сборки: инструменту нужен собранный Q.Sock.Server.dll стенда. -->
+        <ProjectReference Include="../../../Q.Sock.Core/Q.Sock.Core.csproj" />
+        <ProjectReference Include="../../../Q.Sock.Server/Q.Sock.Server.csproj" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+</Project>

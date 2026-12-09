@@ -1,0 +1,224 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="ae55eb88-a405-4288-a94c-3342179e336b" name="@testhost 2026-12-09 19:02:22" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-09T19:02:22.8522486+00:00" queuing="2026-12-09T19:02:22.8522487+00:00" start="2026-12-09T19:02:19.9854430+00:00" finish="2026-12-09T19:02:23.6867935+00:00" />
+  <TestSettings name="default" id="6bfcfe67-4c59-4d68-8e50-2f2b15500b94">
+    <Deployment runDeploymentRoot="_testhost_2026-12-09_19_02_22" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="7cdededa-b5b9-40d5-af3d-6371644bcf9a" testId="7227e6a8-b46e-1a6e-bab4-63b8ccb3cd54" testName="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com/push#fragment&quot;)" computerName="testhost" duration="00:00:00.0000390" startTime="2026-12-09T19:02:23.5522913+00:00" endTime="2026-12-09T19:02:23.5523308+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7cdededa-b5b9-40d5-af3d-6371644bcf9a" />
+    <UnitTestResult executionId="0f7c7348-c49f-4795-a2fc-8d4f3a336557" testId="ff9affe8-0f1e-00e1-95b4-802d7756872a" testName="WhitespaceOnlyMessageIsRejected" computerName="testhost" duration="00:00:00.0285950" startTime="2026-12-09T19:02:22.9023522+00:00" endTime="2026-12-09T19:02:22.9309467+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0f7c7348-c49f-4795-a2fc-8d4f3a336557" />
+    <UnitTestResult executionId="48974f4testhost" testId="8f473165-cf67-0d28-d8ba-0ffaa8b2f988" testName="SignedRequestsVerifyAndRejectReplayAndTampering" computerName="testhost" duration="00:00:00.0376250" startTime="2026-12-09T19:02:22.9648237+00:00" endTime="2026-12-09T19:02:23.0024485+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="48974f4testhost" />
+    <UnitTestResult executionId="e5021271-1905-4663-8a1a-fd319c762866" testId="813a16aa-d7d5-5d80-d1a0-7dc46caed1e9" testName="ChatAccessIsDeniedToOutsiderAndManagementToNonOwner" computerName="testhost" duration="00:00:01.3079820" startTime="2026-12-09T19:02:20.4479887+00:00" endTime="2026-12-09T19:02:21.7559163+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e5021271-1905-4663-8a1a-fd319c762866" />
+    <UnitTestResult executionId="5233df70-0708-441f-86cd-9f14adf6e504" testId="272191c9-9d02-ba00-31e2-ab05b2ef465f" testName="TurnCredentialUsesCoturnRestAuthentication" computerName="testhost" duration="00:00:00.0011650" startTime="2026-12-09T19:02:23.6136077+00:00" endTime="2026-12-09T19:02:23.6147717+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5233df70-0708-441f-86cd-9f14adf6e504" />
+    <UnitTestResult executionId="a70f7ca2-6ce8-43c0-b95b-035e6efe826d" testId="69b6a129-5e7b-7a5a-8143-1013a3d89bf6" testName="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://127.0.0.1@fcm.googleapis.com/push&quot;)" computerName="testhost" duration="00:00:00.0000410" startTime="2026-12-09T19:02:23.5522474+00:00" endTime="2026-12-09T19:02:23.5522883+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a70f7ca2-6ce8-43c0-b95b-035e6efe826d" />
+    <UnitTestResult executionId="0361dd87-6564-48fb-a914-212e525fcd52" testId="04eb8576-92ef-8cf7-ce7c-dd6b1be9767e" testName="TurnUsernameContainsExpiryAndUser" computerName="testhost" duration="00:00:00.0003089" startTime="2026-12-09T19:02:23.6152340+00:00" endTime="2026-12-09T19:02:23.6155427+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0361dd87-6564-48fb-a914-212e525fcd52" />
+    <UnitTestResult executionId="88637016-080d-4106-a59d-63c5f0f4c6f0" testId="ce9df7f2-164b-b093-3ea8-898fb99100be" testName="AndroidPushRejectsEmptyInstallationKey" computerName="testhost" duration="00:00:00.0003680" startTime="2026-12-09T19:02:23.5469351+00:00" endTime="2026-12-09T19:02:23.5473032+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="88637016-080d-4106-a59d-63c5f0f4c6f0" />
+    <UnitTestResult executionId="be63fb09-5159-48c2-95f4-33f3119f70d5" testId="7e9dffa8-a8ab-84cb-8b9f-8957a44f207e" testName="LaunchCodesAreSingleUseHashedAndExpiring" computerName="testhost" duration="00:00:00.0748420" startTime="2026-12-09T19:02:22.6019916+00:00" endTime="2026-12-09T19:02:22.6768337+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="be63fb09-5159-48c2-95f4-33f3119f70d5" />
+    <UnitTestResult executionId="cccfac80-5d87-4add-ab09-dee828b30c39" testId="c7c4e980-9378-ef2c-5ce9-94f679816541" testName="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com:444/push&quot;)" computerName="testhost" duration="00:00:00.0000440" startTime="2026-12-09T19:02:23.5521922+00:00" endTime="2026-12-09T19:02:23.5522360+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="cccfac80-5d87-4add-ab09-dee828b30c39" />
+    <UnitTestResult executionId="53a88a9d-d037-455c-a6a9-db07e31cd4e0" testId="bb115f2a-3416-f6a3-fab5-3a736e3151de" testName="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;http://fcm.googleapis.com/fcm/send/a&quot;)" computerName="testhost" duration="00:00:00.0007910" startTime="2026-12-09T19:02:23.5507936+00:00" endTime="2026-12-09T19:02:23.5515842+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="53a88a9d-d037-455c-a6a9-db07e31cd4e0" />
+    <UnitTestResult executionId="8f4468c6-9ef1-4c63-bf1e-03290b820dda" testId="5e04df93-1da2-c81d-2c7a-be1ac828b6c0" testName="SfuModeRejectsThirtyFirstParticipant" computerName="testhost" duration="00:00:00.1277320" startTime="2026-12-09T19:02:22.3862977+00:00" endTime="2026-12-09T19:02:22.5140292+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8f4468c6-9ef1-4c63-bf1e-03290b820dda" />
+    <UnitTestResult executionId="b066a6c8-b01a-4ddd-a335-615ef276ef91" testId="1766bcaf-8faa-82ac-a66e-2463c11dc9eb" testName="AndroidPushRejectsTooManyMutedChats" computerName="testhost" duration="00:00:00.0001860" startTime="2026-12-09T19:02:23.5473333+00:00" endTime="2026-12-09T19:02:23.5475191+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b066a6c8-b01a-4ddd-a335-615ef276ef91" />
+    <UnitTestResult executionId="e0dcee6a-a118-4128-b614-3e83b429c047" testId="b95534eb-4478-43d5-32da-2b55da691c85" testName="HistoryReturnsSingleAttachmentEvenIfListedTwice" computerName="testhost" duration="00:00:00.2508300" startTime="2026-12-09T19:02:21.9106220+00:00" endTime="2026-12-09T19:02:22.1614511+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e0dcee6a-a118-4128-b614-3e83b429c047" />
+    <UnitTestResult executionId="87d1d1df-1b99-417d-8a80-a4597cf29b65" testId="948a2d71-e6e9-9ae7-0432-d620353bbcc4" testName="DeviceSessionsStoreHashesAndRotateRefreshTokens" computerName="testhost" duration="00:00:00.0601600" startTime="2026-12-09T19:02:23.5531776+00:00" endTime="2026-12-09T19:02:23.6133374+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="87d1d1df-1b99-417d-8a80-a4597cf29b65" />
+    <UnitTestResult executionId="5e274c94-5d9d-4056-9db0-1f636c4081d8" testId="5aea9de3-1755-e05d-4608-49d1f284c603" testName="BrowserPushAcceptsValidP256Subscription" computerName="testhost" duration="00:00:00.0030860" startTime="2026-12-09T19:02:23.5476343+00:00" endTime="2026-12-09T19:02:23.5507197+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5e274c94-5d9d-4056-9db0-1f636c4081d8" />
+    <UnitTestResult executionId="36d43ebf-2f90-43e8-88d6-83e7d6ad253c" testId="d615c356-96ae-9c62-1462-36f067794a7d" testName="AttachmentOfAnotherUserIsRejectedOnSend" computerName="testhost" duration="00:00:00.1513320" startTime="2026-12-09T19:02:21.7592418+00:00" endTime="2026-12-09T19:02:21.9105738+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="36d43ebf-2f90-43e8-88d6-83e7d6ad253c" />
+    <UnitTestResult executionId="f8e4e2b5-d5af-4df5-a555-b3b47231c3d3" testId="5fc8caee-988testhost" testName="MediaTokenIsBoundToUserSessionShortLivedAndRestricted" computerName="testhost" duration="00:00:00.1516510" startTime="2026-12-09T19:02:22.6771076+00:00" endTime="2026-12-09T19:02:22.8287580+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f8e4e2b5-d5af-4df5-a555-b3b47231c3d3" />
+    <UnitTestResult executionId="50f7428f-fd2f-4a48-b94e-9ed1f4611477" testId="ca590e24-92a9-bf4d-6fbf-a71e3f2e5de7" testName="P2PModeRejectsThirteenthParticipant" computerName="testhost" duration="00:00:00.1901740" startTime="2026-12-09T19:02:22.1960778+00:00" endTime="2026-12-09T19:02:22.3862516+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="50f7428f-fd2f-4a48-b94e-9ed1f4611477" />
+    <UnitTestResult executionId="85430e92-1c1b-4ec9-a5e7-095823625141" testId="b8d52f10-6c28-7b4d-65a7-3ee57a92e18e" testName="CallLifetimeFollowsJoinLeavePermissionsAndCleanup" computerName="testhost" duration="00:00:00.0873360" startTime="2026-12-09T19:02:22.5143663+00:00" endTime="2026-12-09T19:02:22.6017015+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="85430e92-1c1b-4ec9-a5e7-095823625141" />
+    <UnitTestResult executionId="97b1d170-4bc5-485b-8fce-6e56a24593f6" testId="ef1b320a-f99f-c4e9-af25-cf31f21cd87e" testName="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com.example.test/push&quot;)" computerName="testhost" duration="00:00:00.0001040" startTime="2026-12-09T19:02:23.5520817+00:00" endTime="2026-12-09T19:02:23.5521856+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="97b1d170-4bc5-485b-8fce-6e56a24593f6" />
+    <UnitTestResult executionId="074ed23e-c05e-4aba-9652-141c7ed72969" testId="d0151cce-c02e-6e36-a7eb-a9869fa0dad2" testName="UsedAttachmentCannotBeAttachedAgain" computerName="testhost" duration="00:00:00.0341900" startTime="2026-12-09T19:02:22.1615036+00:00" endTime="2026-12-09T19:02:22.1956933+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="074ed23e-c05e-4aba-9652-141c7ed72969" />
+    <UnitTestResult executionId="3d32a0bb-e05b-475c-adea-bfc5fb622e9a" testId="68c63e8testhost" testName="SendIsIdempotentForSameClientOperation" computerName="testhost" duration="00:00:00.0327160" startTime="2026-12-09T19:02:22.8695989+00:00" endTime="2026-12-09T19:02:22.9023148+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3d32a0bb-e05b-475c-adea-bfc5fb622e9a" />
+    <UnitTestResult executionId="e5074605-605testhost" testId="7410e40d-8eb2-456b-bf9b-7e39e44e275f" testName="TurnIsOptionalWhenNotConfigured" computerName="testhost" duration="00:00:00.0003869" startTime="2026-12-09T19:02:23.6148077+00:00" endTime="2026-12-09T19:02:23.6151940+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e5074605-605testhost" />
+    <UnitTestResult executionId="1a59a497-d17f-464a-b617-6529a5c6ca25" testId="f6b242f6-0de9-57f1-8f8e-b494ff622073" testName="SevenCharacterPasswordIsRejected" computerName="testhost" duration="00:00:00.0439730" startTime="2026-12-09T19:02:23.5018858+00:00" endTime="2026-12-09T19:02:23.5458580+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1a59a497-d17f-464a-b617-6529a5c6ca25" />
+    <UnitTestResult executionId="2a6264a3-32ce-4e65-bc09-3ab06c59e5c5" testId="bf194dff-dc1b-9810-2ffb-7223b17a428e" testName="AndroidPushRejectsUrlInsteadOfToken" computerName="testhost" duration="00:00:00.0001030" startTime="2026-12-09T19:02:23.5475264+00:00" endTime="2026-12-09T19:02:23.5476298+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2a6264a3-32ce-4e65-bc09-3ab06c59e5c5" />
+    <UnitTestResult executionId="b6401b91-e600-464d-b319-2aef88b8e266" testId="37a2972e-0bb4-8577-dacd-8719ce53bbda" testName="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://127.0.0.1/push&quot;)" computerName="testhost" duration="00:00:00.0004490" startTime="2026-12-09T19:02:23.5516142+00:00" endTime="2026-12-09T19:02:23.5520632+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b6401b91-e600-464d-b319-2aef88b8e266" />
+    <UnitTestResult executionId="fc3fe9c6-76b7-44a7-beb6-a86121a08f27" testId="4bc238b9-5d6b-7700-7b6e-7974f590412f" testName="MessageTextIsTrimmedAndSearchMatches" computerName="testhost" duration="00:00:00.0404930" startTime="2026-12-09T19:02:22.8290588+00:00" endTime="2026-12-09T19:02:22.8695514+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fc3fe9c6-76b7-44a7-beb6-a86121a08f27" />
+    <UnitTestResult executionId="0321706a-810a-416c-a846-426b61d5f8a2" testId="4f1ed296-576testhost" testName="EightCharacterPasswordIsAccepted" computerName="testhost" duration="00:00:00.1734310" startTime="2026-12-09T19:02:23.3284032+00:00" endTime="2026-12-09T19:02:23.5018336+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0321706a-810a-416c-a846-426b61d5f8a2" />
+    <UnitTestResult executionId="73969298-786e-4dad-bd31-50a0f9a15412" testId="be0a62c8-a00a-d9a8-dec0-eef234b9e5e7" testName="BrowserPushRejectsInvalidCurvePoint" computerName="testhost" duration="00:00:00.0005850" startTime="2026-12-09T19:02:23.5523493+00:00" endTime="2026-12-09T19:02:23.5529335+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="73969298-786e-4dad-bd31-50a0f9a15412" />
+    <UnitTestResult executionId="5e12d0c7-d624-4e7e-a6e9-5da449367ce2" testId="b47f41db-c40e-14b5-f60f-c8bfc7f7235e" testName="WriteRestrictionKeepsReadAccess" computerName="testhost" duration="00:00:00.0335740" startTime="2026-12-09T19:02:22.9309961+00:00" endTime="2026-12-09T19:02:22.9645696+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5e12d0c7-d624-4e7e-a6e9-5da449367ce2" />
+    <UnitTestResult executionId="572a2ade-e1f9-4346-81bf-b80810181c1a" testId="098a5a25-3c85-7e8b-aad5-89df5c894310" testName="AndroidPushAcceptsValidSubscription" computerName="testhost" duration="00:00:00.0007800" startTime="2026-12-09T19:02:23.5461165+00:00" endTime="2026-12-09T19:02:23.5468961+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="572a2ade-e1f9-4346-81bf-b80810181c1a" />
+    <UnitTestResult executionId="4cb6a564-8912-4e14-a54d-0ef2a8358b02" testId="d3d4cb84-2633-0565-6d4e-9af31c46c994" testName="CourseSyncCreatesStructureAndRemovesAccessForDisappearedCourse" computerName="testhost" duration="00:00:00.3253809" startTime="2026-12-09T19:02:23.0026834+00:00" endTime="2026-12-09T19:02:23.3280638+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4cb6a564-8912-4e14-a54d-0ef2a8358b02" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="UsedAttachmentCannotBeAttachedAgain" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="d0151cce-c02e-6e36-a7eb-a9869fa0dad2">
+      <Execution id="074ed23e-c05e-4aba-9652-141c7ed72969" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.AttachmentTests" name="UsedAttachmentCannotBeAttachedAgain" />
+    </UnitTest>
+    <UnitTest name="AndroidPushAcceptsValidSubscription" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="098a5a25-3c85-7e8b-aad5-89df5c894310">
+      <Execution id="572a2ade-e1f9-4346-81bf-b80810181c1a" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="AndroidPushAcceptsValidSubscription" />
+    </UnitTest>
+    <UnitTest name="TurnIsOptionalWhenNotConfigured" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="7410e40d-8eb2-456b-bf9b-7e39e44e275f">
+      <Execution id="e5074605-605testhost" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.TurnTests" name="TurnIsOptionalWhenNotConfigured" />
+    </UnitTest>
+    <UnitTest name="AndroidPushRejectsEmptyInstallationKey" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="ce9df7f2-164b-b093-3ea8-898fb99100be">
+      <Execution id="88637016-080d-4106-a59d-63c5f0f4c6f0" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="AndroidPushRejectsEmptyInstallationKey" />
+    </UnitTest>
+    <UnitTest name="BrowserPushAcceptsValidP256Subscription" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="5aea9de3-1755-e05d-4608-49d1f284c603">
+      <Execution id="5e274c94-5d9d-4056-9db0-1f636c4081d8" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushAcceptsValidP256Subscription" />
+    </UnitTest>
+    <UnitTest name="AndroidPushRejectsUrlInsteadOfToken" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="bf194dff-dc1b-9810-2ffb-7223b17a428e">
+      <Execution id="2a6264a3-32ce-4e65-bc09-3ab06c59e5c5" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="AndroidPushRejectsUrlInsteadOfToken" />
+    </UnitTest>
+    <UnitTest name="SfuModeRejectsThirtyFirstParticipant" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="5e04df93-1da2-c81d-2c7a-be1ac828b6c0">
+      <Execution id="8f4468c6-9ef1-4c63-bf1e-03290b820dda" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.CallCapacityTests" name="SfuModeRejectsThirtyFirstParticipant" />
+    </UnitTest>
+    <UnitTest name="CourseSyncCreatesStructureAndRemovesAccessForDisappearedCourse" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="d3d4cb84-2633-0565-6d4e-9af31c46c994">
+      <Execution id="4cb6a564-8912-4e14-a54d-0ef2a8358b02" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.MoodleSyncTests" name="CourseSyncCreatesStructureAndRemovesAccessForDisappearedCourse" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com.example.test/push&quot;)" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="ef1b320a-f99f-c4e9-af25-cf31f21cd87e">
+      <Execution id="97b1d170-4bc5-485b-8fce-6e56a24593f6" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com.example.test/push&quot;)" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://127.0.0.1/push&quot;)" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="37a2972e-0bb4-8577-dacd-8719ce53bbda">
+      <Execution id="b6401b91-e600-464d-b319-2aef88b8e266" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://127.0.0.1/push&quot;)" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsInvalidCurvePoint" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="be0a62c8-a00a-d9a8-dec0-eef234b9e5e7">
+      <Execution id="73969298-786e-4dad-bd31-50a0f9a15412" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsInvalidCurvePoint" />
+    </UnitTest>
+    <UnitTest name="EightCharacterPasswordIsAccepted" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="4f1ed296-576testhost">
+      <Execution id="0321706a-810a-416c-a846-426b61d5f8a2" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PasswordValidationTests" name="EightCharacterPasswordIsAccepted" />
+    </UnitTest>
+    <UnitTest name="SendIsIdempotentForSameClientOperation" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="68c63e8testhost">
+      <Execution id="3d32a0bb-e05b-475c-adea-bfc5fb622e9a" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.MessageTests" name="SendIsIdempotentForSameClientOperation" />
+    </UnitTest>
+    <UnitTest name="ChatAccessIsDeniedToOutsiderAndManagementToNonOwner" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="813a16aa-d7d5-5d80-d1a0-7dc46caed1e9">
+      <Execution id="e5021271-1905-4663-8a1a-fd319c762866" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.AccessTests" name="ChatAccessIsDeniedToOutsiderAndManagementToNonOwner" />
+    </UnitTest>
+    <UnitTest name="MessageTextIsTrimmedAndSearchMatches" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="4bc238b9-5d6b-7700-7b6e-7974f590412f">
+      <Execution id="fc3fe9c6-76b7-44a7-beb6-a86121a08f27" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.MessageTests" name="MessageTextIsTrimmedAndSearchMatches" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com:444/push&quot;)" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="c7c4e980-9378-ef2c-5ce9-94f679816541">
+      <Execution id="cccfac80-5d87-4add-ab09-dee828b30c39" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com:444/push&quot;)" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;http://fcm.googleapis.com/fcm/send/a&quot;)" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="bb115f2a-3416-f6a3-fab5-3a736e3151de">
+      <Execution id="53a88a9d-d037-455c-a6a9-db07e31cd4e0" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;http://fcm.googleapis.com/fcm/send/a&quot;)" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com/push#fragment&quot;)" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="7227e6a8-b46e-1a6e-bab4-63b8ccb3cd54">
+      <Execution id="7cdededa-b5b9-40d5-af3d-6371644bcf9a" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://fcm.googleapis.com/push#fragment&quot;)" />
+    </UnitTest>
+    <UnitTest name="MediaTokenIsBoundToUserSessionShortLivedAndRestricted" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="5fc8caee-988testhost">
+      <Execution id="f8e4e2b5-d5af-4df5-a555-b3b47231c3d3" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.LiveKitTests" name="MediaTokenIsBoundToUserSessionShortLivedAndRestricted" />
+    </UnitTest>
+    <UnitTest name="AndroidPushRejectsTooManyMutedChats" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="1766bcaf-8faa-82ac-a66e-2463c11dc9eb">
+      <Execution id="b066a6c8-b01a-4ddd-a335-615ef276ef91" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="AndroidPushRejectsTooManyMutedChats" />
+    </UnitTest>
+    <UnitTest name="SevenCharacterPasswordIsRejected" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="f6b242f6-0de9-57f1-8f8e-b494ff622073">
+      <Execution id="1a59a497-d17f-464a-b617-6529a5c6ca25" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PasswordValidationTests" name="SevenCharacterPasswordIsRejected" />
+    </UnitTest>
+    <UnitTest name="TurnUsernameContainsExpiryAndUser" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="04eb8576-92ef-8cf7-ce7c-dd6b1be9767e">
+      <Execution id="0361dd87-6564-48fb-a914-212e525fcd52" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.TurnTests" name="TurnUsernameContainsExpiryAndUser" />
+    </UnitTest>
+    <UnitTest name="SignedRequestsVerifyAndRejectReplayAndTampering" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="8f473165-cf67-0d28-d8ba-0ffaa8b2f988">
+      <Execution id="48974f4testhost" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.MoodleSignatureTests" name="SignedRequestsVerifyAndRejectReplayAndTampering" />
+    </UnitTest>
+    <UnitTest name="WhitespaceOnlyMessageIsRejected" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="ff9affe8-0f1e-00e1-95b4-802d7756872a">
+      <Execution id="0f7c7348-c49f-4795-a2fc-8d4f3a336557" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.MessageTests" name="WhitespaceOnlyMessageIsRejected" />
+    </UnitTest>
+    <UnitTest name="P2PModeRejectsThirteenthParticipant" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="ca590e24-92a9-bf4d-6fbf-a71e3f2e5de7">
+      <Execution id="50f7428f-fd2f-4a48-b94e-9ed1f4611477" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.CallCapacityTests" name="P2PModeRejectsThirteenthParticipant" />
+    </UnitTest>
+    <UnitTest name="AttachmentOfAnotherUserIsRejectedOnSend" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="d615c356-96ae-9c62-1462-36f067794a7d">
+      <Execution id="36d43ebf-2f90-43e8-88d6-83e7d6ad253c" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.AttachmentTests" name="AttachmentOfAnotherUserIsRejectedOnSend" />
+    </UnitTest>
+    <UnitTest name="WriteRestrictionKeepsReadAccess" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="b47f41db-c40e-14b5-f60f-c8bfc7f7235e">
+      <Execution id="5e12d0c7-d624-4e7e-a6e9-5da449367ce2" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.MessageTests" name="WriteRestrictionKeepsReadAccess" />
+    </UnitTest>
+    <UnitTest name="CallLifetimeFollowsJoinLeavePermissionsAndCleanup" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="b8d52f10-6c28-7b4d-65a7-3ee57a92e18e">
+      <Execution id="85430e92-1c1b-4ec9-a5e7-095823625141" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.CallTests" name="CallLifetimeFollowsJoinLeavePermissionsAndCleanup" />
+    </UnitTest>
+    <UnitTest name="DeviceSessionsStoreHashesAndRotateRefreshTokens" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="948a2d71-e6e9-9ae7-0432-d620353bbcc4">
+      <Execution id="87d1d1df-1b99-417d-8a80-a4597cf29b65" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.SessionTests" name="DeviceSessionsStoreHashesAndRotateRefreshTokens" />
+    </UnitTest>
+    <UnitTest name="HistoryReturnsSingleAttachmentEvenIfListedTwice" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="b95534eb-4478-43d5-32da-2b55da691c85">
+      <Execution id="e0dcee6a-a118-4128-b614-3e83b429c047" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.AttachmentTests" name="HistoryReturnsSingleAttachmentEvenIfListedTwice" />
+    </UnitTest>
+    <UnitTest name="TurnCredentialUsesCoturnRestAuthentication" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="272191c9-9d02-ba00-31e2-ab05b2ef465f">
+      <Execution id="5233df70-0708-441f-86cd-9f14adf6e504" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.TurnTests" name="TurnCredentialUsesCoturnRestAuthentication" />
+    </UnitTest>
+    <UnitTest name="LaunchCodesAreSingleUseHashedAndExpiring" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="7e9dffa8-a8ab-84cb-8b9f-8957a44f207e">
+      <Execution id="be63fb09-5159-48c2-95f4-33f3119f70d5" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.LaunchCodeTests" name="LaunchCodesAreSingleUseHashedAndExpiring" />
+    </UnitTest>
+    <UnitTest name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://127.0.0.1@fcm.googleapis.com/push&quot;)" storage="/qsock/tests/server/bin/debug/net10.0/q.sock.tests.server.dll" id="69b6a129-5e7b-7a5a-8143-1013a3d89bf6">
+      <Execution id="a70f7ca2-6ce8-43c0-b95b-035e6efe826d" />
+      <TestMethod codeBase="/qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Server.PushNotificationTests" name="BrowserPushRejectsArbitraryDeliveryEndpoint(&quot;https://127.0.0.1@fcm.googleapis.com/push&quot;)" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="7227e6a8-b46e-1a6e-bab4-63b8ccb3cd54" executionId="7cdededa-b5b9-40d5-af3d-6371644bcf9a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ff9affe8-0f1e-00e1-95b4-802d7756872a" executionId="0f7c7348-c49f-4795-a2fc-8d4f3a336557" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8f473165-cf67-0d28-d8ba-0ffaa8b2f988" executionId="48974f4testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="813a16aa-d7d5-5d80-d1a0-7dc46caed1e9" executionId="e5021271-1905-4663-8a1a-fd319c762866" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="272191c9-9d02-ba00-31e2-ab05b2ef465f" executionId="5233df70-0708-441f-86cd-9f14adf6e504" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="69b6a129-5e7b-7a5a-8143-1013a3d89bf6" executionId="a70f7ca2-6ce8-43c0-b95b-035e6efe826d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="04eb8576-92ef-8cf7-ce7c-dd6b1be9767e" executionId="0361dd87-6564-48fb-a914-212e525fcd52" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ce9df7f2-164b-b093-3ea8-898fb99100be" executionId="88637016-080d-4106-a59d-63c5f0f4c6f0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7e9dffa8-a8ab-84cb-8b9f-8957a44f207e" executionId="be63fb09-5159-48c2-95f4-33f3119f70d5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c7c4e980-9378-ef2c-5ce9-94f679816541" executionId="cccfac80-5d87-4add-ab09-dee828b30c39" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bb115f2a-3416-f6a3-fab5-3a736e3151de" executionId="53a88a9d-d037-455c-a6a9-db07e31cd4e0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5e04df93-1da2-c81d-2c7a-be1ac828b6c0" executionId="8f4468c6-9ef1-4c63-bf1e-03290b820dda" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1766bcaf-8faa-82ac-a66e-2463c11dc9eb" executionId="b066a6c8-b01a-4ddd-a335-615ef276ef91" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b95534eb-4478-43d5-32da-2b55da691c85" executionId="e0dcee6a-a118-4128-b614-3e83b429c047" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="948a2d71-e6e9-9ae7-0432-d620353bbcc4" executionId="87d1d1df-1b99-417d-8a80-a4597cf29b65" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5aea9de3-1755-e05d-4608-49d1f284c603" executionId="5e274c94-5d9d-4056-9db0-1f636c4081d8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d615c356-96ae-9c62-1462-36f067794a7d" executionId="36d43ebf-2f90-43e8-88d6-83e7d6ad253c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5fc8caee-988testhost" executionId="f8e4e2b5-d5af-4df5-a555-b3b47231c3d3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ca590e24-92a9-bf4d-6fbf-a71e3f2e5de7" executionId="50f7428f-fd2f-4a48-b94e-9ed1f4611477" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b8d52f10-6c28-7b4d-65a7-3ee57a92e18e" executionId="85430e92-1c1b-4ec9-a5e7-095823625141" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ef1b320a-f99f-c4e9-af25-cf31f21cd87e" executionId="97b1d170-4bc5-485b-8fce-6e56a24593f6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d0151cce-c02e-6e36-a7eb-a9869fa0dad2" executionId="074ed23e-c05e-4aba-9652-141c7ed72969" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="68c63e8testhost" executionId="3d32a0bb-e05b-475c-adea-bfc5fb622e9a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7410e40d-8eb2-456b-bf9b-7e39e44e275f" executionId="e5074605-605testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f6b242f6-0de9-57f1-8f8e-b494ff622073" executionId="1a59a497-d17f-464a-b617-6529a5c6ca25" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bf194dff-dc1b-9810-2ffb-7223b17a428e" executionId="2a6264a3-32ce-4e65-bc09-3ab06c59e5c5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="37a2972e-0bb4-8577-dacd-8719ce53bbda" executionId="b6401b91-e600-464d-b319-2aef88b8e266" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4bc238b9-5d6b-7700-7b6e-7974f590412f" executionId="fc3fe9c6-76b7-44a7-beb6-a86121a08f27" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4f1ed296-576testhost" executionId="0321706a-810a-416c-a846-426b61d5f8a2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="be0a62c8-a00a-d9a8-dec0-eef234b9e5e7" executionId="73969298-786e-4dad-bd31-50a0f9a15412" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b47f41db-c40e-14b5-f60f-c8bfc7f7235e" executionId="5e12d0c7-d624-4e7e-a6e9-5da449367ce2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="098a5a25-3c85-7e8b-aad5-89df5c894310" executionId="572a2ade-e1f9-4346-81bf-b80810181c1a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d3d4cb84-2633-0565-6d4e-9af31c46c994" executionId="4cb6a564-8912-4e14-a54d-0ef2a8358b02" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="33" executed="33" passed="33" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>NUnit Adapter 6.4.0.0: Test execution started
+Running all tests in /qsock/Tests/Server/bin/Debug/net10.0/Q.Sock.Tests.Server.dll
+   NUnit3TestExecutor discovered 33 of 33 NUnit test cases using Current Discovery mode, Non-Explicit run
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

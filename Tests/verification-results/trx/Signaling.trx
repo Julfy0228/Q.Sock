@@ -1,0 +1,88 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="4e2775e3-5b7b-431a-93ad-4967655b39b9" name="@testhost 2026-12-09 19:02:47" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-09T19:02:47.6941350+00:00" queuing="2026-12-09T19:02:47.6941350+00:00" start="2026-12-09T19:02:44.2036111+00:00" finish="2026-12-09T19:02:51.0005335+00:00" />
+  <TestSettings name="default" id="1a3fe6d4-99d4-446e-a27a-6898f65e0101">
+    <Deployment runDeploymentRoot="_testhost_2026-12-09_19_02_47" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="f1052f85-65eb-43ed-be4b-8ccd46af5d43" testId="45f74575-2373-8771-faf1-37739367baf7" testName="CourseAudienceReceivesAddressedCallsWithoutDuplicates" computerName="testhost" duration="00:00:00.0045530" startTime="2026-12-09T19:02:50.5222366+00:00" endTime="2026-12-09T19:02:50.5267897+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="NotExecuted" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f1052f85-65eb-43ed-be4b-8ccd46af5d43">
+      <Output>
+        <StdOut>OneTimeSetUp: Запускается сценарием moodle_smoke.py через QSOCK_COURSE_AUDIENCE_FILE</StdOut>
+        <ErrorInfo>
+          <Message>OneTimeSetUp: Запускается сценарием moodle_smoke.py через QSOCK_COURSE_AUDIENCE_FILE</Message>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e9a65fb1-902e-41b6-a449-1728443a731a" testId="a2b46f1a-f371-2b81-9c2d-539ed83db428" testName="RtcSignalCarriesGenuineSenderAndOutsiderIsDenied" computerName="testhost" duration="00:00:00.2065930" startTime="2026-12-09T19:02:50.3119001+00:00" endTime="2026-12-09T19:02:50.5184927+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e9a65fb1-902e-41b6-a449-1728443a731a" />
+    <UnitTestResult executionId="94e70a79-1261-46de-b55f-8bae82f5375d" testId="65d09428-b187-c959-9efc-33398f9ecf5b" testName="PersonalCallRingsPeerIgnoresFiltersAndDismissesSecondDeviceInvitation" computerName="testhost" duration="00:00:01.1179150" startTime="2026-12-09T19:02:46.3672596+00:00" endTime="2026-12-09T19:02:47.4851753+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="94e70a79-1261-46de-b55f-8bae82f5375d" />
+    <UnitTestResult executionId="a4026dd0-7ddf-4b69-ae0f-e5747e5360f9" testId="01be8712-2a8d-f6a6-8bdd-ab39f3691b88" testName="GroupCallRingsOnlySelectedParticipantAndDenySharePersists" computerName="testhost" duration="00:00:01.2918170" startTime="2026-12-09T19:02:45.0679309+00:00" endTime="2026-12-09T19:02:46.3584457+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a4026dd0-7ddf-4b69-ae0f-e5747e5360f9" />
+    <UnitTestResult executionId="4494e93e-1148-46b0-835c-8c120c8081da" testId="2ff59a02-3806-047f-02f1-0c9615fc624d" testName="ResumableCallSurvivesDisconnectAndExplicitLeaveEndsIt" computerName="testhost" duration="00:00:00.4214830" startTime="2026-12-09T19:02:47.4852710+00:00" endTime="2026-12-09T19:02:47.9067531+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4494e93e-1148-46b0-835c-8c120c8081da" />
+    <UnitTestResult executionId="ca214cae-3425-4f7c-bce8-27a53b851532" testId="ce980694-71ee-8c26-5f9d-cafd3be90d6e" testName="RoomCallStaysSilentAndRevokedAccessDisconnectsParticipant" computerName="testhost" duration="00:00:02.4032010" startTime="2026-12-09T19:02:47.9079983+00:00" endTime="2026-12-09T19:02:50.3111983+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ca214cae-3425-4f7c-bce8-27a53b851532" />
+    <UnitTestResult executionId="4f8f7f07-aa51-442c-aec1-4da498e115a1" testId="4d508574-e3d2-dc7e-fe6e-0cbe8de6bc42" testName="PersonalChatIsNamedAfterPeer" computerName="testhost" duration="00:00:00.1305330" startTime="2026-12-09T19:02:50.8115156+00:00" endTime="2026-12-09T19:02:50.9420483+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4f8f7f07-aa51-442c-aec1-4da498e115a1" />
+    <UnitTestResult executionId="8f018c73-02f1-4757-856d-f12ff82f716d" testId="6df59254-f6ad-7ef6-4e19-a4fc8db62f5a" testName="OffsetNavigationLeadsToOriginalMessage" computerName="testhost" duration="00:00:00.1560780" startTime="2026-12-09T19:02:50.6553642+00:00" endTime="2026-12-09T19:02:50.8114419+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8f018c73-02f1-4757-856d-f12ff82f716d" />
+    <UnitTestResult executionId="452f29etesthost" testId="21d7b81e-2c61-9e39-caed-d9d5f8e94d9d" testName="NewMessageIsDeliveredToParticipantInRealtime" computerName="testhost" duration="00:00:00.1283070" startTime="2026-12-09T19:02:50.5270101+00:00" endTime="2026-12-09T19:02:50.6553164+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="452f29etesthost" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="GroupCallRingsOnlySelectedParticipantAndDenySharePersists" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="01be8712-2a8d-f6a6-8bdd-ab39f3691b88">
+      <Execution id="a4026dd0-7ddf-4b69-ae0f-e5747e5360f9" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.CallSignalingTests" name="GroupCallRingsOnlySelectedParticipantAndDenySharePersists" />
+    </UnitTest>
+    <UnitTest name="RtcSignalCarriesGenuineSenderAndOutsiderIsDenied" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="a2b46f1a-f371-2b81-9c2d-539ed83db428">
+      <Execution id="e9a65fb1-902e-41b6-a449-1728443a731a" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.CallSignalingTests" name="RtcSignalCarriesGenuineSenderAndOutsiderIsDenied" />
+    </UnitTest>
+    <UnitTest name="OffsetNavigationLeadsToOriginalMessage" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="6df59254-f6ad-7ef6-4e19-a4fc8db62f5a">
+      <Execution id="8f018c73-02f1-4757-856d-f12ff82f716d" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.MessageDeliveryTests" name="OffsetNavigationLeadsToOriginalMessage" />
+    </UnitTest>
+    <UnitTest name="CourseAudienceReceivesAddressedCallsWithoutDuplicates" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="45f74575-2373-8771-faf1-37739367baf7">
+      <Execution id="f1052f85-65eb-43ed-be4b-8ccd46af5d43" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.CourseAudienceTests" name="CourseAudienceReceivesAddressedCallsWithoutDuplicates" />
+    </UnitTest>
+    <UnitTest name="PersonalChatIsNamedAfterPeer" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="4d508574-e3d2-dc7e-fe6e-0cbe8de6bc42">
+      <Execution id="4f8f7f07-aa51-442c-aec1-4da498e115a1" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.MessageDeliveryTests" name="PersonalChatIsNamedAfterPeer" />
+    </UnitTest>
+    <UnitTest name="RoomCallStaysSilentAndRevokedAccessDisconnectsParticipant" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="ce980694-71ee-8c26-5f9d-cafd3be90d6e">
+      <Execution id="ca214cae-3425-4f7c-bce8-27a53b851532" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.CallSignalingTests" name="RoomCallStaysSilentAndRevokedAccessDisconnectsParticipant" />
+    </UnitTest>
+    <UnitTest name="PersonalCallRingsPeerIgnoresFiltersAndDismissesSecondDeviceInvitation" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="65d09428-b187-c959-9efc-33398f9ecf5b">
+      <Execution id="94e70a79-1261-46de-b55f-8bae82f5375d" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.CallSignalingTests" name="PersonalCallRingsPeerIgnoresFiltersAndDismissesSecondDeviceInvitation" />
+    </UnitTest>
+    <UnitTest name="ResumableCallSurvivesDisconnectAndExplicitLeaveEndsIt" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="2ff59a02-3806-047f-02f1-0c9615fc624d">
+      <Execution id="4494e93e-1148-46b0-835c-8c120c8081da" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.CallSignalingTests" name="ResumableCallSurvivesDisconnectAndExplicitLeaveEndsIt" />
+    </UnitTest>
+    <UnitTest name="NewMessageIsDeliveredToParticipantInRealtime" storage="/qsock/tests/signaling/bin/debug/net10.0/q.sock.tests.signaling.dll" id="21d7b81e-2c61-9e39-caed-d9d5f8e94d9d">
+      <Execution id="452f29etesthost" />
+      <TestMethod codeBase="/qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Signaling.MessageDeliveryTests" name="NewMessageIsDeliveredToParticipantInRealtime" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="45f74575-2373-8771-faf1-37739367baf7" executionId="f1052f85-65eb-43ed-be4b-8ccd46af5d43" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a2b46f1a-f371-2b81-9c2d-539ed83db428" executionId="e9a65fb1-902e-41b6-a449-1728443a731a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="65d09428-b187-c959-9efc-33398f9ecf5b" executionId="94e70a79-1261-46de-b55f-8bae82f5375d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="01be8712-2a8d-f6a6-8bdd-ab39f3691b88" executionId="a4026dd0-7ddf-4b69-ae0f-e5747e5360f9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2ff59a02-3806-047f-02f1-0c9615fc624d" executionId="4494e93e-1148-46b0-835c-8c120c8081da" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ce980694-71ee-8c26-5f9d-cafd3be90d6e" executionId="ca214cae-3425-4f7c-bce8-27a53b851532" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4d508574-e3d2-dc7e-fe6e-0cbe8de6bc42" executionId="4f8f7f07-aa51-442c-aec1-4da498e115a1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6df59254-f6ad-7ef6-4e19-a4fc8db62f5a" executionId="8f018c73-02f1-4757-856d-f12ff82f716d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="21d7b81e-2c61-9e39-caed-d9d5f8e94d9d" executionId="452f29etesthost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="9" executed="8" passed="8" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>NUnit Adapter 6.4.0.0: Test execution started
+Running all tests in /qsock/Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll
+   NUnit3TestExecutor discovered 8 of 9 NUnit test cases using Current Discovery mode, Non-Explicit run
+CourseAudienceReceivesAddressedCallsWithoutDuplicates: OneTimeSetUp: Запускается сценарием moodle_smoke.py через QSOCK_COURSE_AUDIENCE_FILE
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

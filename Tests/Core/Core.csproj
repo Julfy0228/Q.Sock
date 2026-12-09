@@ -2,11 +2,19 @@
     <PropertyGroup>
         <RootNamespace>Q.Sock.Tests.Core</RootNamespace>
         <AssemblyName>Q.Sock.Tests.Core</AssemblyName>
-        <OutputType>Exe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
     </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+        <PackageReference Include="NUnit" Version="4.6.1" />
+        <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+        <!-- Нативные библиотеки SkiaSharp для Linux: позволяют читать QR и рендерить UI в тестах на Linux-стендах. -->
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
+    </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../../Q.Sock.UI/Q.Sock.UI.csproj" />
     </ItemGroup>

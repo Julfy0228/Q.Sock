@@ -1,0 +1,290 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="b9e4a573-c9a0-4771-a76c-5abe01f5952e" name="@testhost 2026-12-09 19:02:17" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-09T19:02:17.7600509+00:00" queuing="2026-12-09T19:02:17.7600509+00:00" start="2026-12-09T19:02:17.0790706+00:00" finish="2026-12-09T19:02:17.9623887+00:00" />
+  <TestSettings name="default" id="a7371dfb-4422-4c41-8a6d-5bd430e5464d">
+    <Deployment runDeploymentRoot="_testhost_2026-12-09_19_02_17" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="d0637c73-e8b6-4e57-8f9b-21db20dda2b1" testId="89cf3582-8fb4-642d-a3d8-70aaa448c726" testName="LanguageIsDetectedFromExtensionIgnoringCase" computerName="testhost" duration="00:00:00.0004160" startTime="2026-12-09T19:02:17.7031239+00:00" endTime="2026-12-09T19:02:17.7035396+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d0637c73-e8b6-4e57-8f9b-21db20dda2b1" />
+    <UnitTestResult executionId="9fe70bc3-e6b1-4f3e-9b47-9f25e8c99d64" testId="3308f01f-3220-b6e3-74c3-4e8857ef880a" testName="DownloadLimitedReadsAllowedStreamEntirely" computerName="testhost" duration="00:00:00.0034260" startTime="2026-12-09T19:02:17.7397124+00:00" endTime="2026-12-09T19:02:17.7431377+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9fe70bc3-e6b1-4f3e-9b47-9f25e8c99d64" />
+    <UnitTestResult executionId="18ecabaf-a3b0-4133-84db-15d1e6849f53" testId="d34a3bdf-f8b7-95ae-cc4e-6942899b0551" testName="RequestIsRetriedWithRefreshedTokenAndStopsAfterRepeated401" computerName="testhost" duration="00:00:00.0147510" startTime="2026-12-09T19:02:17.7699113+00:00" endTime="2026-12-09T19:02:17.7846619+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="18ecabaf-a3b0-4133-84db-15d1e6849f53" />
+    <UnitTestResult executionId="793974bb-b173-4ae7-a84d-55eb44933b8b" testId="5dfe53ef-5769-13b4-a97a-1f4a34c41bb0" testName="TamperedAssetIsRejected" computerName="testhost" duration="00:00:00.0019160" startTime="2026-12-09T19:02:17.7653662+00:00" endTime="2026-12-09T19:02:17.7672813+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="793974bb-b173-4ae7-a84d-55eb44933b8b" />
+    <UnitTestResult executionId="9745b031-84bf-44d9-8675-f6987bbd9118" testId="00b9db10-50f9-d53d-079d-91eb940a683f" testName="LoadIndexParsesNavigationJson" computerName="testhost" duration="00:00:00.0121130" startTime="2026-12-09T19:02:17.7042558+00:00" endTime="2026-12-09T19:02:17.7163684+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9745b031-84bf-44d9-8675-f6987bbd9118" />
+    <UnitTestResult executionId="b28e04f4-4074-40c1-bd14-1bb38846538e" testId="f7574cb2-76a5-d439-658e-98038242fd42" testName="UnauthorizedRejectionStopsReconnection" computerName="testhost" duration="00:00:00.0002430" startTime="2026-12-09T19:02:17.7847033+00:00" endTime="2026-12-09T19:02:17.7849464+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b28e04f4-4074-40c1-bd14-1bb38846538e" />
+    <UnitTestResult executionId="415d2941-6881-4980-9d55-37db26a27021" testId="bbba89c4-3f72-5ba1-9de9-31f0fe8cd4c7" testName="PaletteContains32DistinctColors" computerName="testhost" duration="00:00:00.0005800" startTime="2026-12-09T19:02:17.6948479+00:00" endTime="2026-12-09T19:02:17.6954273+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="415d2941-6881-4980-9d55-37db26a27021" />
+    <UnitTestResult executionId="17927fee-0cf9-4832-b8ae-e7d417fc99c1" testId="8a92070e-9a97-33e4-3d85-fde3d97d16d0" testName="ReadReturnsUncachedContentAndThenServesItFromOfflineCache" computerName="testhost" duration="00:00:00.0016400" startTime="2026-12-09T19:02:17.7339894+00:00" endTime="2026-12-09T19:02:17.7356294+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="17927fee-0cf9-4832-b8ae-e7d417fc99c1" />
+    <UnitTestResult executionId="c6cdf817-06ff-478c-acb9-9a3754e6121f" testId="5189c650-148b-7ba8-9fb7-fe29a1ad8b2e" testName="ParseRejectsThemeWithoutNameAndColors" computerName="testhost" duration="00:00:00.0006120" startTime="2026-12-09T19:02:17.7910799+00:00" endTime="2026-12-09T19:02:17.7916913+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c6cdf817-06ff-478c-acb9-9a3754e6121f" />
+    <UnitTestResult executionId="45962294-42f8-42b4-9415-b669b4f1a3b5" testId="6e9d7835-e3d3-90fe-7fe7-cc2def6b8b63" testName="CSharpHighlightingPreservesSourceCode" computerName="testhost" duration="00:00:00.0002890" startTime="2026-12-09T19:02:17.7027965+00:00" endTime="2026-12-09T19:02:17.7030850+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="45962294-42f8-42b4-9415-b669b4f1a3b5" />
+    <UnitTestResult executionId="2c3b146d-5283-4604-b27a-bdc6253bf121" testId="6cfba49a-92da-7fad-9d81-7de1e62a9a13" testName="PythonTokenizerKeepsFloorDivisionAndComment" computerName="testhost" duration="00:00:00.0003810" startTime="2026-12-09T19:02:17.7035515+00:00" endTime="2026-12-09T19:02:17.7039327+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2c3b146d-5283-4604-b27a-bdc6253bf121" />
+    <UnitTestResult executionId="81b671af-6f44-4756-bc44-322f7d66595f" testId="97b1b0ca-9b91-dd7b-4ae0-85dda3a88dc8" testName="ParseRejectsThemeWithMissingPanelColor" computerName="testhost" duration="00:00:00.0059109" startTime="2026-12-09T19:02:17.7851267+00:00" endTime="2026-12-09T19:02:17.7910373+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="81b671af-6f44-4756-bc44-322f7d66595f" />
+    <UnitTestResult executionId="aaca51a1-2730-4057-ac20-a8a60a730d16" testId="bd3fbbd6-7d87-7e35-97b4-308e820c5c9e" testName="SequentialIdsCoverTheWholePalette" computerName="testhost" duration="00:00:00.0006489" startTime="2026-12-09T19:02:17.6987145+00:00" endTime="2026-12-09T19:02:17.6993634+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="aaca51a1-2730-4057-ac20-a8a60a730d16" />
+    <UnitTestResult executionId="36dad982-b1ee-4ccc-9b5b-73af6a419255" testId="e6319d4f-6834-8b2d-be82-0b77a29cd7ef" testName="CommentsAreRecognizedSeparately" computerName="testhost" duration="00:00:00.0002810" startTime="2026-12-09T19:02:17.7025010+00:00" endTime="2026-12-09T19:02:17.7027813+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="36dad982-b1ee-4ccc-9b5b-73af6a419255" />
+    <UnitTestResult executionId="9d923b9a-4568-4de1-9a51-87b5ca15dec2" testId="557301c8-5dftesthost" testName="DownloadLimitedRejectsOversizedKnownSizeContent" computerName="testhost" duration="00:00:00.0016000" startTime="2026-12-09T19:02:17.7431800+00:00" endTime="2026-12-09T19:02:17.7447798+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9d923b9a-4568-4de1-9a51-87b5ca15dec2" />
+    <UnitTestResult executionId="59fd2f18-4132-41bb-942b-048a4c7e1eac" testId="11d0ee26-97be-523c-1abd-41d276a1ede1" testName="NormalizeServerRejectsUserInfoInAddress" computerName="testhost" duration="00:00:00.0001499" startTime="2026-12-09T19:02:17.7474262+00:00" endTime="2026-12-09T19:02:17.7475766+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="59fd2f18-4132-41bb-942b-048a4c7e1eac" />
+    <UnitTestResult executionId="d04d767e-58c6-435f-b626-71acb1c4b4a1" testId="b4540d09-67c5-0531-febe-152f7f7d2058" testName="ReadFallsBackToCacheOnAndroidNetworkError" computerName="testhost" duration="00:00:00.0015360" startTime="2026-12-09T19:02:17.7197157+00:00" endTime="2026-12-09T19:02:17.7212514+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d04d767e-58c6-435f-b626-71acb1c4b4a1" />
+    <UnitTestResult executionId="5801a3fe-66e7-4fb2-b5ab-274d399593a3" testId="ea39bfaa-0a59-1dd0-b09d-a70d6a96ad41" testName="LongNetworkOutageDoesNotStopReconnection" computerName="testhost" duration="00:00:00.0006250" startTime="2026-12-09T19:02:17.7692506+00:00" endTime="2026-12-09T19:02:17.7698758+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5801a3fe-66e7-4fb2-b5ab-274d399593a3" />
+    <UnitTestResult executionId="6339d64testhost" testId="264d26f2-640b-8df1-906d-c9fd997949b8" testName="ColorIsStablePerIdAndDistinctPerEntityKind" computerName="testhost" duration="00:00:00.0067710" startTime="2026-12-09T19:02:17.6880372+00:00" endTime="2026-12-09T19:02:17.6948082+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6339d64testhost" />
+    <UnitTestResult executionId="60c0062d-5362-41de-ab32-3dd85ba3eabe" testId="4df93264-a8c8-b29c-f38d-b7d72199e8cf" testName="QrExportAndReadPreserveTheTheme" computerName="testhost" duration="00:00:00.1085670" startTime="2026-12-09T19:02:17.7917238+00:00" endTime="2026-12-09T19:02:17.9002899+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="60c0062d-5362-41de-ab32-3dd85ba3eabe" />
+    <UnitTestResult executionId="42b4ae30-f424-4184-8137-332ffb1a9e25" testId="5d5bb311-cd2b-b9a5-90ee-6cfcd00baa65" testName="ResolvePreservesAnchors" computerName="testhost" duration="00:00:00.0008840" startTime="2026-12-09T19:02:17.7356707+00:00" endTime="2026-12-09T19:02:17.7365544+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="42b4ae30-f424-4184-8137-332ffb1a9e25" />
+    <UnitTestResult executionId="284210d4-852f-4ce8-8a7e-160b6949aa31" testId="81c288c0-4d7d-d13e-6316-30bd14f3e892" testName="NormalizeServerKeepsExplicitHttpForIpv4Address" computerName="testhost" duration="00:00:00.0001299" startTime="2026-12-09T19:02:17.7468854+00:00" endTime="2026-12-09T19:02:17.7470153+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="284210d4-852f-4ce8-8a7e-160b6949aa31" />
+    <UnitTestResult executionId="0ca812fd-eaftesthost" testId="b2395f1f-7d67-45ce-500c-b75967d397f7" testName="PaletteKeepsInitialsReadable" computerName="testhost" duration="00:00:00.0032270" startTime="2026-12-09T19:02:17.6954580+00:00" endTime="2026-12-09T19:02:17.6986840+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0ca812fd-eaftesthost" />
+    <UnitTestResult executionId="ee188922-b69a-44a0-be83-8ba3b16849d0" testId="564d835b-75f6-ae9d-5acb-8ac65ef79b55" testName="ReadRejectsOversizedResources" computerName="testhost" duration="00:00:00.0106960" startTime="2026-12-09T19:02:17.7232211+00:00" endTime="2026-12-09T19:02:17.7339167+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ee188922-b69a-44a0-be83-8ba3b16849d0" />
+    <UnitTestResult executionId="093984f2-1d6f-4c8a-9082-9010d3e435c6" testId="4e11d946-a6b5-8cd2-73c8-dce7151f9ecb" testName="TemporaryTokensDoNotSurviveNewApplicationInstance" computerName="testhost" duration="00:00:00.0021500" startTime="2026-12-09T19:02:17.6148225+00:00" endTime="2026-12-09T19:02:17.6169714+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="093984f2-1d6f-4c8a-9082-9010d3e435c6" />
+    <UnitTestResult executionId="d6189d38-5409-4d5e-8a96-f4bf4d9050a3" testId="69f9dc64-e6bd-96a3-1ee2-e30853b3f72a" testName="SqlKeywordsAreRecognizedCaseInsensitively" computerName="testhost" duration="00:00:00.0001900" startTime="2026-12-09T19:02:17.7039410+00:00" endTime="2026-12-09T19:02:17.7041306+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d6189d38-5409-4d5e-8a96-f4bf4d9050a3" />
+    <UnitTestResult executionId="8df64e59-98f5-4c8b-975f-8f0c2a55b57f" testId="dcde2f03-36da-9399-cbd9-749a86a46dee" testName="LogoutStopsReconnection" computerName="testhost" duration="00:00:00.0005540" startTime="2026-12-09T19:02:17.7686609+00:00" endTime="2026-12-09T19:02:17.7692146+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8df64e59-98f5-4c8b-975f-8f0c2a55b57f" />
+    <UnitTestResult executionId="4bbfa215-6141-4e76-9f4d-607e7477c92a" testId="2b9b38ae-bf54-0236-59d1-f4057370f526" testName="DownloadLimitedRejectsOversizedStream" computerName="testhost" duration="00:00:00.0016550" startTime="2026-12-09T19:02:17.7448194+00:00" endTime="2026-12-09T19:02:17.7464735+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4bbfa215-6141-4e76-9f4d-607e7477c92a" />
+    <UnitTestResult executionId="c2cfa195-22b0-4c4c-8d25-aee3ddff1758" testId="9ea1a858-a061-185d-7ef1-b0f9a686c0c5" testName="ResolveProducesExpectedRelativePath" computerName="testhost" duration="00:00:00.0017920" startTime="2026-12-09T19:02:17.7365960+00:00" endTime="2026-12-09T19:02:17.7383870+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c2cfa195-22b0-4c4c-8d25-aee3ddff1758" />
+    <UnitTestResult executionId="635faf70-32ae-44aa-87a9-4fe862bbdef4" testId="1e75893a-4e00-e361-3298-503f0bfd97b3" testName="NormalizeServerRejectsNonHttpScheme" computerName="testhost" duration="00:00:00.0002900" startTime="2026-12-09T19:02:17.7471119+00:00" endTime="2026-12-09T19:02:17.7474014+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="635faf70-32ae-44aa-87a9-4fe862bbdef4" />
+    <UnitTestResult executionId="92015207-8a1f-48ce-b9a2-6e61ac69fc46" testId="c9210c23-e55a-7712-f898-ed88321a2432" testName="InvalidLocalPathsAreRejectedBeforeHttp" computerName="testhost" duration="00:00:00.0122860" startTime="2026-12-09T19:02:17.6213589+00:00" endTime="2026-12-09T19:02:17.6336439+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="92015207-8a1f-48ce-b9a2-6e61ac69fc46" />
+    <UnitTestResult executionId="1f4117d3-2ad6-4402-9554-d53a7eaf5b47" testId="03d5bafd-596a-d1e8-a9fd-5f24c655a7f6" testName="TemporarySessionDoesNotRepeatWritesToUnavailableStorage" computerName="testhost" duration="00:00:00.0093480" startTime="2026-12-09T19:02:17.6018468+00:00" endTime="2026-12-09T19:02:17.6111435+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1f4117d3-2ad6-4402-9554-d53a7eaf5b47" />
+    <UnitTestResult executionId="9991b7de-736d-4fd3-aa67-ce21a16ac793" testId="13c95e6e-ad53-5b1a-ef81-3582e6d9221f" testName="UnreadableStorageAllowsNewTemporaryLogin" computerName="testhost" duration="00:00:00.0006380" startTime="2026-12-09T19:02:17.6181533+00:00" endTime="2026-12-09T19:02:17.6187906+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9991b7de-736d-4fd3-aa67-ce21a16ac793" />
+    <UnitTestResult executionId="1d3ca93e-2471-4c13-92b4-1e3e520aee8c" testId="9ccba55d-cb96-4df3-90fd-75b287c8207a" testName="UnavailableStorageEnablesTemporarySession" computerName="testhost" duration="00:00:00.0011270" startTime="2026-12-09T19:02:17.6170026+00:00" endTime="2026-12-09T19:02:17.6181293+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1d3ca93e-2471-4c13-92b4-1e3e520aee8c" />
+    <UnitTestResult executionId="84caaac2-ad6d-481d-934d-172403836204" testId="8a0fecf8-82f8-1933-b23f-30438c6c9161" testName="CorrectlySignedPackageIsAccepted" computerName="testhost" duration="00:00:00.0176110" startTime="2026-12-09T19:02:17.7477146+00:00" endTime="2026-12-09T19:02:17.7653249+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="84caaac2-ad6d-481d-934d-172403836204" />
+    <UnitTestResult executionId="9533a50b-0208-40a3-9e4f-e0b007c1718a" testId="60d6ea0testhost" testName="TemporarySessionKeepsTokenInMemory" computerName="testhost" duration="00:00:00.0024310" startTime="2026-12-09T19:02:17.6123348+00:00" endTime="2026-12-09T19:02:17.6147659+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9533a50b-0208-40a3-9e4f-e0b007c1718a" />
+    <UnitTestResult executionId="9f59a197-173d-43f8-b8c9-7abc0d26a159" testId="4f2a152e-a489-ba49-40af-d2efa4029e35" testName="ReadConvertsAndroidCancellationToOperationCanceledEvenWithCache" computerName="testhost" duration="00:00:00.0032970" startTime="2026-12-09T19:02:17.7163953+00:00" endTime="2026-12-09T19:02:17.7196918+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9f59a197-173d-43f8-b8c9-7abc0d26a159" />
+    <UnitTestResult executionId="312a2ff0-32a7-479b-99c1-966ecfc4bfd2" testId="381fa9bd-1cbe-7e4a-28c7-2945306bff85" testName="CommentMarkerInsideStringStaysString" computerName="testhost" duration="00:00:00.0029450" startTime="2026-12-09T19:02:17.6995313+00:00" endTime="2026-12-09T19:02:17.7024755+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="312a2ff0-32a7-479b-99c1-966ecfc4bfd2" />
+    <UnitTestResult executionId="9368e4c3-4d40-4281-973a-8aa2f2e613d6" testId="d125e653-bf1d-143b-aea3-8f50c69449da" testName="VersionChangeInvalidatesSignature" computerName="testhost" duration="00:00:00.0011180" startTime="2026-12-09T19:02:17.7673257+00:00" endTime="2026-12-09T19:02:17.7684434+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9368e4c3-4d40-4281-973a-8aa2f2e613d6" />
+    <UnitTestResult executionId="bba35c0e-67be-4923-9053-23cb4e9f8708" testId="b5db8f5d-5c15-2e26-23b8-398a7c9fe07d" testName="LoginAndRegisterUseDistinctRoutesAndReportSessionChanges" computerName="testhost" duration="00:00:00.0541350" startTime="2026-12-09T19:02:17.6336848+00:00" endTime="2026-12-09T19:02:17.6878193+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bba35c0e-67be-4923-9053-23cb4e9f8708" />
+    <UnitTestResult executionId="69af32ad-a5a7-49bb-a27b-4e65edbef735" testId="93ded866-b8f7-274f-c9bf-ce14b53cae98" testName="ReadHonoursCancellation" computerName="testhost" duration="00:00:00.0019220" startTime="2026-12-09T19:02:17.7212737+00:00" endTime="2026-12-09T19:02:17.7231956+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="69af32ad-a5a7-49bb-a27b-4e65edbef735" />
+    <UnitTestResult executionId="28abd49f-99a3-4bbc-b420-3b8c95f1c031" testId="7464c6btesthost" testName="NormalizeServerPreservesExplicitHttpsOrigin" computerName="testhost" duration="00:00:00.0000640" startTime="2026-12-09T19:02:17.7470261+00:00" endTime="2026-12-09T19:02:17.7470903+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="28abd49f-99a3-4bbc-b420-3b8c95f1c031" />
+    <UnitTestResult executionId="2cd2d44d-bc7e-4b66-88e0-21b90e1e3bb3" testId="477392b2-e73testhost" testName="ResolveRejectsLinksOutsideTheGuide" computerName="testhost" duration="00:00:00.0011019" startTime="2026-12-09T19:02:17.7384332+00:00" endTime="2026-12-09T19:02:17.7395347+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2cd2d44d-bc7e-4b66-88e0-21b90e1e3bb3" />
+    <UnitTestResult executionId="c611e3a7-ccbd-4e0b-a518-dd82611d6c80" testId="a9f2026testhost" testName="NormalizeServerDefaultsToHttpsForAddressWithoutScheme" computerName="testhost" duration="00:00:00.0003400" startTime="2026-12-09T19:02:17.7465170+00:00" endTime="2026-12-09T19:02:17.7468572+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c611e3a7-ccbd-4e0b-a518-dd82611d6c80" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="LongNetworkOutageDoesNotStopReconnection" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="ea39bfaa-0a59-1dd0-b09d-a70d6a96ad41">
+      <Execution id="5801a3fe-66e7-4fb2-b5ab-274d399593a3" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ReconnectTests" name="LongNetworkOutageDoesNotStopReconnection" />
+    </UnitTest>
+    <UnitTest name="PythonTokenizerKeepsFloorDivisionAndComment" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="6cfba49a-92da-7fad-9d81-7de1e62a9a13">
+      <Execution id="2c3b146d-5283-4604-b27a-bdc6253bf121" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.CodeSyntaxTests" name="PythonTokenizerKeepsFloorDivisionAndComment" />
+    </UnitTest>
+    <UnitTest name="VersionChangeInvalidatesSignature" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="d125e653-bf1d-143b-aea3-8f50c69449da">
+      <Execution id="9368e4c3-4d40-4281-973a-8aa2f2e613d6" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.PluginSecurityTests" name="VersionChangeInvalidatesSignature" />
+    </UnitTest>
+    <UnitTest name="ParseRejectsThemeWithoutNameAndColors" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="5189c650-148b-7ba8-9fb7-fe29a1ad8b2e">
+      <Execution id="c6cdf817-06ff-478c-acb9-9a3754e6121f" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ThemeTests" name="ParseRejectsThemeWithoutNameAndColors" />
+    </UnitTest>
+    <UnitTest name="QrExportAndReadPreserveTheTheme" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="4df93264-a8c8-b29c-f38d-b7d72199e8cf">
+      <Execution id="60c0062d-5362-41de-ab32-3dd85ba3eabe" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ThemeTests" name="QrExportAndReadPreserveTheTheme" />
+    </UnitTest>
+    <UnitTest name="ReadRejectsOversizedResources" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="564d835b-75f6-ae9d-5acb-8ac65ef79b55">
+      <Execution id="ee188922-b69a-44a0-be83-8ba3b16849d0" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ReadRejectsOversizedResources" />
+    </UnitTest>
+    <UnitTest name="CommentsAreRecognizedSeparately" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="e6319d4f-6834-8b2d-be82-0b77a29cd7ef">
+      <Execution id="36dad982-b1ee-4ccc-9b5b-73af6a419255" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.CodeSyntaxTests" name="CommentsAreRecognizedSeparately" />
+    </UnitTest>
+    <UnitTest name="NormalizeServerPreservesExplicitHttpsOrigin" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="7464c6btesthost">
+      <Execution id="28abd49f-99a3-4bbc-b420-3b8c95f1c031" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="NormalizeServerPreservesExplicitHttpsOrigin" />
+    </UnitTest>
+    <UnitTest name="LanguageIsDetectedFromExtensionIgnoringCase" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="89cf3582-8fb4-642d-a3d8-70aaa448c726">
+      <Execution id="d0637c73-e8b6-4e57-8f9b-21db20dda2b1" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.CodeSyntaxTests" name="LanguageIsDetectedFromExtensionIgnoringCase" />
+    </UnitTest>
+    <UnitTest name="ReadConvertsAndroidCancellationToOperationCanceledEvenWithCache" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="4f2a152e-a489-ba49-40af-d2efa4029e35">
+      <Execution id="9f59a197-173d-43f8-b8c9-7abc0d26a159" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ReadConvertsAndroidCancellationToOperationCanceledEvenWithCache" />
+    </UnitTest>
+    <UnitTest name="PaletteContains32DistinctColors" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="bbba89c4-3f72-5ba1-9de9-31f0fe8cd4c7">
+      <Execution id="415d2941-6881-4980-9d55-37db26a27021" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AvatarTests" name="PaletteContains32DistinctColors" />
+    </UnitTest>
+    <UnitTest name="NormalizeServerRejectsUserInfoInAddress" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="11d0ee26-97be-523c-1abd-41d276a1ede1">
+      <Execution id="59fd2f18-4132-41bb-942b-048a4c7e1eac" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="NormalizeServerRejectsUserInfoInAddress" />
+    </UnitTest>
+    <UnitTest name="CommentMarkerInsideStringStaysString" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="381fa9bd-1cbe-7e4a-28c7-2945306bff85">
+      <Execution id="312a2ff0-32a7-479b-99c1-966ecfc4bfd2" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.CodeSyntaxTests" name="CommentMarkerInsideStringStaysString" />
+    </UnitTest>
+    <UnitTest name="CSharpHighlightingPreservesSourceCode" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="6e9d7835-e3d3-90fe-7fe7-cc2def6b8b63">
+      <Execution id="45962294-42f8-42b4-9415-b669b4f1a3b5" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.CodeSyntaxTests" name="CSharpHighlightingPreservesSourceCode" />
+    </UnitTest>
+    <UnitTest name="ColorIsStablePerIdAndDistinctPerEntityKind" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="264d26f2-640b-8df1-906d-c9fd997949b8">
+      <Execution id="6339d64testhost" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AvatarTests" name="ColorIsStablePerIdAndDistinctPerEntityKind" />
+    </UnitTest>
+    <UnitTest name="TemporarySessionDoesNotRepeatWritesToUnavailableStorage" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="03d5bafd-596a-d1e8-a9fd-5f24c655a7f6">
+      <Execution id="1f4117d3-2ad6-4402-9554-d53a7eaf5b47" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AccountStorageTests" name="TemporarySessionDoesNotRepeatWritesToUnavailableStorage" />
+    </UnitTest>
+    <UnitTest name="SequentialIdsCoverTheWholePalette" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="bd3fbbd6-7d87-7e35-97b4-308e820c5c9e">
+      <Execution id="aaca51a1-2730-4057-ac20-a8a60a730d16" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AvatarTests" name="SequentialIdsCoverTheWholePalette" />
+    </UnitTest>
+    <UnitTest name="DownloadLimitedReadsAllowedStreamEntirely" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="3308f01f-3220-b6e3-74c3-4e8857ef880a">
+      <Execution id="9fe70bc3-e6b1-4f3e-9b47-9f25e8c99d64" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="DownloadLimitedReadsAllowedStreamEntirely" />
+    </UnitTest>
+    <UnitTest name="SqlKeywordsAreRecognizedCaseInsensitively" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="69f9dc64-e6bd-96a3-1ee2-e30853b3f72a">
+      <Execution id="d6189d38-5409-4d5e-8a96-f4bf4d9050a3" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.CodeSyntaxTests" name="SqlKeywordsAreRecognizedCaseInsensitively" />
+    </UnitTest>
+    <UnitTest name="TemporarySessionKeepsTokenInMemory" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="60d6ea0testhost">
+      <Execution id="9533a50b-0208-40a3-9e4f-e0b007c1718a" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AccountStorageTests" name="TemporarySessionKeepsTokenInMemory" />
+    </UnitTest>
+    <UnitTest name="TamperedAssetIsRejected" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="5dfe53ef-5769-13b4-a97a-1f4a34c41bb0">
+      <Execution id="793974bb-b173-4ae7-a84d-55eb44933b8b" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.PluginSecurityTests" name="TamperedAssetIsRejected" />
+    </UnitTest>
+    <UnitTest name="UnreadableStorageAllowsNewTemporaryLogin" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="13c95e6e-ad53-5b1a-ef81-3582e6d9221f">
+      <Execution id="9991b7de-736d-4fd3-aa67-ce21a16ac793" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AccountStorageTests" name="UnreadableStorageAllowsNewTemporaryLogin" />
+    </UnitTest>
+    <UnitTest name="RequestIsRetriedWithRefreshedTokenAndStopsAfterRepeated401" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="d34a3bdf-f8b7-95ae-cc4e-6942899b0551">
+      <Execution id="18ecabaf-a3b0-4133-84db-15d1e6849f53" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ReconnectTests" name="RequestIsRetriedWithRefreshedTokenAndStopsAfterRepeated401" />
+    </UnitTest>
+    <UnitTest name="ResolveRejectsLinksOutsideTheGuide" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="477392b2-e73testhost">
+      <Execution id="2cd2d44d-bc7e-4b66-88e0-21b90e1e3bb3" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ResolveRejectsLinksOutsideTheGuide" />
+    </UnitTest>
+    <UnitTest name="ResolveProducesExpectedRelativePath" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="9ea1a858-a061-185d-7ef1-b0f9a686c0c5">
+      <Execution id="c2cfa195-22b0-4c4c-8d25-aee3ddff1758" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ResolveProducesExpectedRelativePath" />
+    </UnitTest>
+    <UnitTest name="UnavailableStorageEnablesTemporarySession" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="9ccba55d-cb96-4df3-90fd-75b287c8207a">
+      <Execution id="1d3ca93e-2471-4c13-92b4-1e3e520aee8c" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AccountStorageTests" name="UnavailableStorageEnablesTemporarySession" />
+    </UnitTest>
+    <UnitTest name="CorrectlySignedPackageIsAccepted" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="8a0fecf8-82f8-1933-b23f-30438c6c9161">
+      <Execution id="84caaac2-ad6d-481d-934d-172403836204" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.PluginSecurityTests" name="CorrectlySignedPackageIsAccepted" />
+    </UnitTest>
+    <UnitTest name="ReadReturnsUncachedContentAndThenServesItFromOfflineCache" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="8a92070e-9a97-33e4-3d85-fde3d97d16d0">
+      <Execution id="17927fee-0cf9-4832-b8ae-e7d417fc99c1" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ReadReturnsUncachedContentAndThenServesItFromOfflineCache" />
+    </UnitTest>
+    <UnitTest name="ReadFallsBackToCacheOnAndroidNetworkError" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="b4540d09-67c5-0531-febe-152f7f7d2058">
+      <Execution id="d04d767e-58c6-435f-b626-71acb1c4b4a1" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ReadFallsBackToCacheOnAndroidNetworkError" />
+    </UnitTest>
+    <UnitTest name="UnauthorizedRejectionStopsReconnection" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="f7574cb2-76a5-d439-658e-98038242fd42">
+      <Execution id="b28e04f4-4074-40c1-bd14-1bb38846538e" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ReconnectTests" name="UnauthorizedRejectionStopsReconnection" />
+    </UnitTest>
+    <UnitTest name="LogoutStopsReconnection" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="dcde2f03-36da-9399-cbd9-749a86a46dee">
+      <Execution id="8df64e59-98f5-4c8b-975f-8f0c2a55b57f" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ReconnectTests" name="LogoutStopsReconnection" />
+    </UnitTest>
+    <UnitTest name="ReadHonoursCancellation" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="93ded866-b8f7-274f-c9bf-ce14b53cae98">
+      <Execution id="69af32ad-a5a7-49bb-a27b-4e65edbef735" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ReadHonoursCancellation" />
+    </UnitTest>
+    <UnitTest name="ParseRejectsThemeWithMissingPanelColor" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="97b1b0ca-9b91-dd7b-4ae0-85dda3a88dc8">
+      <Execution id="81b671af-6f44-4756-bc44-322f7d66595f" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.ThemeTests" name="ParseRejectsThemeWithMissingPanelColor" />
+    </UnitTest>
+    <UnitTest name="DownloadLimitedRejectsOversizedKnownSizeContent" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="557301c8-5dftesthost">
+      <Execution id="9d923b9a-4568-4de1-9a51-87b5ca15dec2" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="DownloadLimitedRejectsOversizedKnownSizeContent" />
+    </UnitTest>
+    <UnitTest name="InvalidLocalPathsAreRejectedBeforeHttp" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="c9210c23-e55a-7712-f898-ed88321a2432">
+      <Execution id="92015207-8a1f-48ce-b9a2-6e61ac69fc46" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AuthenticationTests" name="InvalidLocalPathsAreRejectedBeforeHttp" />
+    </UnitTest>
+    <UnitTest name="LoginAndRegisterUseDistinctRoutesAndReportSessionChanges" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="b5db8f5d-5c15-2e26-23b8-398a7c9fe07d">
+      <Execution id="bba35c0e-67be-4923-9053-23cb4e9f8708" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AuthenticationTests" name="LoginAndRegisterUseDistinctRoutesAndReportSessionChanges" />
+    </UnitTest>
+    <UnitTest name="LoadIndexParsesNavigationJson" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="00b9db10-50f9-d53d-079d-91eb940a683f">
+      <Execution id="9745b031-84bf-44d9-8675-f6987bbd9118" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="LoadIndexParsesNavigationJson" />
+    </UnitTest>
+    <UnitTest name="NormalizeServerDefaultsToHttpsForAddressWithoutScheme" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="a9f2026testhost">
+      <Execution id="c611e3a7-ccbd-4e0b-a518-dd82611d6c80" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="NormalizeServerDefaultsToHttpsForAddressWithoutScheme" />
+    </UnitTest>
+    <UnitTest name="PaletteKeepsInitialsReadable" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="b2395f1f-7d67-45ce-500c-b75967d397f7">
+      <Execution id="0ca812fd-eaftesthost" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AvatarTests" name="PaletteKeepsInitialsReadable" />
+    </UnitTest>
+    <UnitTest name="DownloadLimitedRejectsOversizedStream" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="2b9b38ae-bf54-0236-59d1-f4057370f526">
+      <Execution id="4bbfa215-6141-4e76-9f4d-607e7477c92a" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="DownloadLimitedRejectsOversizedStream" />
+    </UnitTest>
+    <UnitTest name="NormalizeServerRejectsNonHttpScheme" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="1e75893a-4e00-e361-3298-503f0bfd97b3">
+      <Execution id="635faf70-32ae-44aa-87a9-4fe862bbdef4" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="NormalizeServerRejectsNonHttpScheme" />
+    </UnitTest>
+    <UnitTest name="NormalizeServerKeepsExplicitHttpForIpv4Address" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="81c288c0-4d7d-d13e-6316-30bd14f3e892">
+      <Execution id="284210d4-852f-4ce8-8a7e-160b6949aa31" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.MessengerClientTests" name="NormalizeServerKeepsExplicitHttpForIpv4Address" />
+    </UnitTest>
+    <UnitTest name="ResolvePreservesAnchors" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="5d5bb311-cd2b-b9a5-90ee-6cfcd00baa65">
+      <Execution id="42b4ae30-f424-4184-8137-332ffb1a9e25" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.DocumentationTests" name="ResolvePreservesAnchors" />
+    </UnitTest>
+    <UnitTest name="TemporaryTokensDoNotSurviveNewApplicationInstance" storage="/qsock/tests/core/bin/debug/net10.0/q.sock.tests.core.dll" id="4e11d946-a6b5-8cd2-73c8-dce7151f9ecb">
+      <Execution id="093984f2-1d6f-4c8a-9082-9010d3e435c6" />
+      <TestMethod codeBase="/qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.Core.AccountStorageTests" name="TemporaryTokensDoNotSurviveNewApplicationInstance" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="89cf3582-8fb4-642d-a3d8-70aaa448c726" executionId="d0637c73-e8b6-4e57-8f9b-21db20dda2b1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3308f01f-3220-b6e3-74c3-4e8857ef880a" executionId="9fe70bc3-e6b1-4f3e-9b47-9f25e8c99d64" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d34a3bdf-f8b7-95ae-cc4e-6942899b0551" executionId="18ecabaf-a3b0-4133-84db-15d1e6849f53" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5dfe53ef-5769-13b4-a97a-1f4a34c41bb0" executionId="793974bb-b173-4ae7-a84d-55eb44933b8b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="00b9db10-50f9-d53d-079d-91eb940a683f" executionId="9745b031-84bf-44d9-8675-f6987bbd9118" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f7574cb2-76a5-d439-658e-98038242fd42" executionId="b28e04f4-4074-40c1-bd14-1bb38846538e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bbba89c4-3f72-5ba1-9de9-31f0fe8cd4c7" executionId="415d2941-6881-4980-9d55-37db26a27021" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8a92070e-9a97-33e4-3d85-fde3d97d16d0" executionId="17927fee-0cf9-4832-b8ae-e7d417fc99c1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5189c650-148b-7ba8-9fb7-fe29a1ad8b2e" executionId="c6cdf817-06ff-478c-acb9-9a3754e6121f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6e9d7835-e3d3-90fe-7fe7-cc2def6b8b63" executionId="45962294-42f8-42b4-9415-b669b4f1a3b5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6cfba49a-92da-7fad-9d81-7de1e62a9a13" executionId="2c3b146d-5283-4604-b27a-bdc6253bf121" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="97b1b0ca-9b91-dd7b-4ae0-85dda3a88dc8" executionId="81b671af-6f44-4756-bc44-322f7d66595f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bd3fbbd6-7d87-7e35-97b4-308e820c5c9e" executionId="aaca51a1-2730-4057-ac20-a8a60a730d16" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e6319d4f-6834-8b2d-be82-0b77a29cd7ef" executionId="36dad982-b1ee-4ccc-9b5b-73af6a419255" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="557301c8-5dftesthost" executionId="9d923b9a-4568-4de1-9a51-87b5ca15dec2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="11d0ee26-97be-523c-1abd-41d276a1ede1" executionId="59fd2f18-4132-41bb-942b-048a4c7e1eac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b4540d09-67c5-0531-febe-152f7f7d2058" executionId="d04d767e-58c6-435f-b626-71acb1c4b4a1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ea39bfaa-0a59-1dd0-b09d-a70d6a96ad41" executionId="5801a3fe-66e7-4fb2-b5ab-274d399593a3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="264d26f2-640b-8df1-906d-c9fd997949b8" executionId="6339d64testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4df93264-a8c8-b29c-f38d-b7d72199e8cf" executionId="60c0062d-5362-41de-ab32-3dd85ba3eabe" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5d5bb311-cd2b-b9a5-90ee-6cfcd00baa65" executionId="42b4ae30-f424-4184-8137-332ffb1a9e25" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="81c288c0-4d7d-d13e-6316-30bd14f3e892" executionId="284210d4-852f-4ce8-8a7e-160b6949aa31" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b2395f1f-7d67-45ce-500c-b75967d397f7" executionId="0ca812fd-eaftesthost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="564d835b-75f6-ae9d-5acb-8ac65ef79b55" executionId="ee188922-b69a-44a0-be83-8ba3b16849d0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4e11d946-a6b5-8cd2-73c8-dce7151f9ecb" executionId="093984f2-1d6f-4c8a-9082-9010d3e435c6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="69f9dc64-e6bd-96a3-1ee2-e30853b3f72a" executionId="d6189d38-5409-4d5e-8a96-f4bf4d9050a3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dcde2f03-36da-9399-cbd9-749a86a46dee" executionId="8df64e59-98f5-4c8b-975f-8f0c2a55b57f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2b9b38ae-bf54-0236-59d1-f4057370f526" executionId="4bbfa215-6141-4e76-9f4d-607e7477c92a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9ea1a858-a061-185d-7ef1-b0f9a686c0c5" executionId="c2cfa195-22b0-4c4c-8d25-aee3ddff1758" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1e75893a-4e00-e361-3298-503f0bfd97b3" executionId="635faf70-32ae-44aa-87a9-4fe862bbdef4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c9210c23-e55a-7712-f898-ed88321a2432" executionId="92015207-8a1f-48ce-b9a2-6e61ac69fc46" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="03d5bafd-596a-d1e8-a9fd-5f24c655a7f6" executionId="1f4117d3-2ad6-4402-9554-d53a7eaf5b47" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="13c95e6e-ad53-5b1a-ef81-3582e6d9221f" executionId="9991b7de-736d-4fd3-aa67-ce21a16ac793" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9ccba55d-cb96-4df3-90fd-75b287c8207a" executionId="1d3ca93e-2471-4c13-92b4-1e3e520aee8c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8a0fecf8-82f8-1933-b23f-30438c6c9161" executionId="84caaac2-ad6d-481d-934d-172403836204" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="60d6ea0testhost" executionId="9533a50b-0208-40a3-9e4f-e0b007c1718a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4f2a152e-a489-ba49-40af-d2efa4029e35" executionId="9f59a197-173d-43f8-b8c9-7abc0d26a159" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="381fa9bd-1cbe-7e4a-28c7-2945306bff85" executionId="312a2ff0-32a7-479b-99c1-966ecfc4bfd2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d125e653-bf1d-143b-aea3-8f50c69449da" executionId="9368e4c3-4d40-4281-973a-8aa2f2e613d6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b5db8f5d-5c15-2e26-23b8-398a7c9fe07d" executionId="bba35c0e-67be-4923-9053-23cb4e9f8708" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="93ded866-b8f7-274f-c9bf-ce14b53cae98" executionId="69af32ad-a5a7-49bb-a27b-4e65edbef735" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7464c6btesthost" executionId="28abd49f-99a3-4bbc-b420-3b8c95f1c031" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="477392b2-e73testhost" executionId="2cd2d44d-bc7e-4b66-88e0-21b90e1e3bb3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a9f2026testhost" executionId="c611e3a7-ccbd-4e0b-a518-dd82611d6c80" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="44" executed="44" passed="44" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>NUnit Adapter 6.4.0.0: Test execution started
+Running all tests in /qsock/Tests/Core/bin/Debug/net10.0/Q.Sock.Tests.Core.dll
+   NUnit3TestExecutor discovered 44 of 44 NUnit test cases using Current Discovery mode, Non-Explicit run
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

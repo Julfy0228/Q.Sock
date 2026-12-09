@@ -1,18 +1,24 @@
-using System.Net;
-using System.Net.Http.Json;
 using BindingFlags = System.Reflection.BindingFlags;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.Headless.NUnit;
+using NUnit.Framework;
 using Q.Sock.Core;
 using Q.Sock.Shared.Models;
 using Q.Sock.Shared.Models.Auth;
 using Q.Sock.UI;
+using System.Net;
+using System.Net.Http.Json;
 
 namespace Q.Sock.Tests.UI;
 
-internal static class ConversationChecks
+[TestFixture]
+[Category("UI")]
+internal sealed class ConversationTests
 {
-    internal static void Run()
+    [Test]
+    [AvaloniaTest]
+    public void SwitchingChatsDoesNotLetSlowHistoryOverwriteCurrent()
     {
         var first = new ChatInfo { Id = Guid.NewGuid(), Name = "Первый" };
         var slow = new ChatInfo { Id = Guid.NewGuid(), Name = "Медленный" };
@@ -31,38 +37,69 @@ internal static class ConversationChecks
             Task Open(ChatInfo chat) => (Task)select.Invoke(view, [chat])!;
 
             PumpUntilCompleted(Open(first));
-            if (history.Children.Count == 0)
-                throw new InvalidOperationException("Первый чат должен показать историю.");
+            Assert.That(history.Children.Count, Is.GreaterThan(0), "Первый чат должен показать историю.");
 
             var slowSelection = Open(slow);
-            if (slowSelection.IsCompleted || history.Children.Count != 0)
-                throw new InvalidOperationException("Под заголовком нового чата осталась история предыдущего.");
+            Assert.That(slowSelection.IsCompleted || history.Children.Count != 0, Is.False,
+                "Под заголовком нового чата осталась история предыдущего.");
 
             PumpUntilCompleted(Open(last));
             var currentHistory = history.Children.ToArray();
-            if (currentHistory.Length == 0)
-                throw new InvalidOperationException("Последний чат должен показать историю.");
+            Assert.That(currentHistory.Length, Is.GreaterThan(0), "Последний чат должен показать историю.");
 
             traffic.Release();
             PumpUntilCompleted(slowSelection);
-            if (!history.Children.SequenceEqual(currentHistory))
-                throw new InvalidOperationException("Запоздалый ответ подменил историю выбранного чата.");
+            Assert.That(history.Children.SequenceEqual(currentHistory), Is.True,
+                "Запоздалый ответ подменил историю выбранного чата.");
+        }
+        finally
+        {
+            source.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
 
+    [Test]
+    [AvaloniaTest]
+    public void OutgoingMessageShowsPendingThenDeliveredState()
+    {
+        var first = new ChatInfo { Id = Guid.NewGuid(), Name = "Первый" };
+        var slow = new ChatInfo { Id = Guid.NewGuid(), Name = "Медленный" };
+        var last = new ChatInfo { Id = Guid.NewGuid(), Name = "Последний" };
+        using var traffic = new ChatResponses(slow.Id);
+        var source = new MessengerClient("https://chat.test", traffic);
+        source.Restore(new AuthResponse { AccessToken = "test", ExpiresAtUtc = DateTime.UtcNow.AddHours(1) });
+        try
+        {
+            var view = new MessengerView(new Accounts());
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var viewType = typeof(MessengerView);
+            viewType.GetField("client", privateInstance)!.SetValue(view, source);
+            var history = (StackPanel)viewType.GetField("messageList", privateInstance)!.GetValue(view)!;
+            var select = viewType.GetMethod("SelectChat", privateInstance)!;
             var author = new Profile { Id = Guid.NewGuid(), UserName = "author" };
             traffic.Author = author.Id;
             viewType.GetField("profile", privateInstance)!.SetValue(view, author);
+            Task Open(ChatInfo chat) => (Task)select.Invoke(view, [chat])!;
+
+            PumpUntilCompleted(Open(first));
+            var slowSelection = Open(slow);
+            PumpUntilCompleted(Open(last));
+            traffic.Release();
+            PumpUntilCompleted(slowSelection);
+
             var input = (TextBox)viewType.GetField("messageInput", privateInstance)!.GetValue(view)!;
             input.Text = "Отправляю сразу";
             var send = (Task)viewType.GetMethod("SendMessage", privateInstance)!.Invoke(view, null)!;
+
             var pending = Outgoing().Single();
-            if (pending.Opacity >= 1 || send.IsCompleted)
-                throw new InvalidOperationException("До ответа должно быть видно одно полупрозрачное сообщение.");
+            Assert.That(pending.Opacity, Is.LessThan(1), "До ответа должно быть видно одно полупрозрачное сообщение.");
+            Assert.That(send.IsCompleted, Is.False, "До ответа должно быть видно одно полупрозрачное сообщение.");
 
             traffic.ConfirmSend();
             PumpUntilCompleted(send);
             var delivered = Outgoing().Single();
-            if (delivered.Opacity != 1 || ((ChatMessage)delivered.Tag!).Id != traffic.SentId)
-                throw new InvalidOperationException("После ответа должна остаться одна доставленная запись.");
+            Assert.That(delivered.Opacity == 1 && ((ChatMessage)delivered.Tag!).Id == traffic.SentId,
+                "После ответа должна остаться одна доставленная запись.");
 
             IEnumerable<Border> Outgoing() => history.Children.OfType<Border>()
                 .Where(row => row.Tag is ChatMessage message && message.SenderId == author.Id);
@@ -106,8 +143,16 @@ internal static class ConversationChecks
                 {
                     var submission = (await request.Content!.ReadFromJsonAsync<SendMessageRequest>(token))!;
                     await allowSend.Task.WaitAsync(token);
-                    sent = new ChatMessage { Id = SentId, ClientOperationId = submission.ClientOperationId, ChatId = chat,
-                        SenderId = Author, SenderName = "author", Text = submission.Text, SentAtUtc = DateTime.UtcNow };
+                    sent = new ChatMessage
+                    {
+                        Id = SentId,
+                        ClientOperationId = submission.ClientOperationId,
+                        ChatId = chat,
+                        SenderId = Author,
+                        SenderName = "author",
+                        Text = submission.Text,
+                        SentAtUtc = DateTime.UtcNow,
+                    };
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = SentId }) };
                 }
                 if (chat == delayedChat)

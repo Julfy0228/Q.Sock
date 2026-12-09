@@ -1,0 +1,263 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="f736f594-eec0-4bac-86f6-7b1f1c3b004d" name="@testhost 2026-12-09 19:02:26" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-09T19:02:26.2373546+00:00" queuing="2026-12-09T19:02:26.2373546+00:00" start="2026-12-09T19:02:24.4335777+00:00" finish="2026-12-09T19:02:30.2677758+00:00" />
+  <TestSettings name="default" id="ce4df593-f1c5-4220-8440-0fcc839ae1d1">
+    <Deployment runDeploymentRoot="_testhost_2026-12-09_19_02_26" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="caf7b691-6927-405c-8ff4-ca706e90ff59" testId="85007b2b-1500-d787-6912-be6940825489" testName="SvgTransformPreservesIconScale" computerName="testhost" duration="00:00:00.0036700" startTime="2026-12-09T19:02:28.6181435+00:00" endTime="2026-12-09T19:02:28.6218138+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="caf7b691-6927-405c-8ff4-ca706e90ff59" />
+    <UnitTestResult executionId="34a15c4f-fd97-4ed3-912a-164a0587f5a1" testId="9526908f-321b-65ed-6b12-fe5389bd9d08" testName="BrowserLoginHidesServerSelection" computerName="testhost" duration="00:00:00.0710580" startTime="2026-12-09T19:02:28.7899218+00:00" endTime="2026-12-09T19:02:28.8609791+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="34a15c4f-fd97-4ed3-912a-164a0587f5a1" />
+    <UnitTestResult executionId="a0ede6a9-a99e-4c8c-a2ce-eeb726c1c822" testId="3b4f5f69-f520-9e7d-43e2-5a515f3eae00" testName="CatalogContainsAllMuiIconsAndEveryGeometryIsReadable" computerName="testhost" duration="00:00:00.8344140" startTime="2026-12-09T19:02:27.7702185+00:00" endTime="2026-12-09T19:02:28.6046317+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a0ede6a9-a99e-4c8c-a2ce-eeb726c1c822" />
+    <UnitTestResult executionId="dd1f6a52-abba-4629-9aef-096c56a142d7" testId="470fd3a9-35e7-1498-5e23-fc63e5319407" testName="ExportMaterialIconGallery" computerName="testhost" duration="00:00:00.0234840" startTime="2026-12-09T19:02:29.3545039+00:00" endTime="2026-12-09T19:02:29.3779875+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dd1f6a52-abba-4629-9aef-096c56a142d7" />
+    <UnitTestResult executionId="0f61ec23-2fa2-4a8a-8e3d-0ed598ddd3e8" testId="3d279969-6aae-8b58-dcc1-fcaa19d0ba97" testName="LongPressOpensMenuAndShortTapDoesNot" computerName="testhost" duration="00:00:00.6706120" startTime="2026-12-09T19:02:26.1075298+00:00" endTime="2026-12-09T19:02:26.7781414+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0f61ec23-2fa2-4a8a-8e3d-0ed598ddd3e8" />
+    <UnitTestResult executionId="847db015-1d07-43ae-af21-a0f846420ecc" testId="f92bee77-910b-6f7f-d745-6eb0bc241012" testName="LoginBindingsSubmitOnEnterAndReportSession" computerName="testhost" duration="00:00:00.0561810" startTime="2026-12-09T19:02:28.9568398+00:00" endTime="2026-12-09T19:02:29.0130203+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="847db015-1d07-43ae-af21-a0f846420ecc" />
+    <UnitTestResult executionId="d70020ca-cba9-4543-97ed-288abded0041" testId="16156417-602f-eef5-bd0e-965f74167c6a" testName="GroupAlphaAppliesAfterOverlay" computerName="testhost" duration="00:00:00.0045000" startTime="2026-12-09T19:02:28.6135683+00:00" endTime="2026-12-09T19:02:28.6180680+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d70020ca-cba9-4543-97ed-288abded0041" />
+    <UnitTestResult executionId="c583f711-9a0f-4487-b72e-eac4870a16ec" testId="c392e3af-188e-a7ac-1a53-5015791edb99" testName="TwoToneAlphaIsPreserved" computerName="testhost" duration="00:00:00.0034620" startTime="2026-12-09T19:02:28.6223116+00:00" endTime="2026-12-09T19:02:28.6257734+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c583f711-9a0f-4487-b72e-eac4870a16ec" />
+    <UnitTestResult executionId="5314f420-a5d4-428b-a1ad-9a6ca9523f38" testId="86490cd3-09d3-3839-a41f-819504c94d3d" testName="LogoShrinksOnLowScreenAndRestores" computerName="testhost" duration="00:00:00.0436620" startTime="2026-12-09T19:02:29.0803422+00:00" endTime="2026-12-09T19:02:29.1240042+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5314f420-a5d4-428b-a1ad-9a6ca9523f38" />
+    <UnitTestResult executionId="9b2adecd-7b41-4730-9459-635394854ee1" testId="101c9334-a326-1c0e-0300-d5c5766d2c3e" testName="AppIconsMapsLegacyAndMaterialNames" computerName="testhost" duration="00:00:00.0049810" startTime="2026-12-09T19:02:27.7649026+00:00" endTime="2026-12-09T19:02:27.7698833+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9b2adecd-7b41-4730-9459-635394854ee1" />
+    <UnitTestResult executionId="5068a988-d37e-4ae5-8c54-00cec23e77cb" testId="fc152446-8024-72ad-aba8-b966a1af551d" testName="LessonActionsAreHiddenWithoutServerModule" computerName="testhost" duration="00:00:00.0047750" startTime="2026-12-09T19:02:28.6658188+00:00" endTime="2026-12-09T19:02:28.6705937+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5068a988-d37e-4ae5-8c54-00cec23e77cb" />
+    <UnitTestResult executionId="0ca68fd4-fe24-4a27-a53d-34612bc08141" testId="845ae91a-8239-34fb-2d45-d12789898755" testName="OutgoingMessageShowsPendingThenDeliveredState" computerName="testhost" duration="00:00:00.7936420" startTime="2026-12-09T19:02:26.7832059+00:00" endTime="2026-12-09T19:02:27.5768469+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0ca68fd4-fe24-4a27-a53d-34612bc08141" />
+    <UnitTestResult executionId="b9210d9testhost" testId="e3a90b08-e056-9933-739a-179086ecad28" testName="AppearanceEditorSavesTrimmedNameAndSelectedColor" computerName="testhost" duration="00:00:01.0804879" startTime="2026-12-09T19:02:24.9210679+00:00" endTime="2026-12-09T19:02:26.0015168+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b9210d9testhost" />
+    <UnitTestResult executionId="8f24a52testhost" testId="8a039239-6501-7738-1526-c75d774247b2" testName="MenuIconFollowsItemTextColor" computerName="testhost" duration="00:00:00.0037150" startTime="2026-12-09T19:02:26.7786326+00:00" endTime="2026-12-09T19:02:26.7823468+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8f24a52testhost" />
+    <UnitTestResult executionId="048c6efd-d192-4faa-aaad-e6c108f61f69" testId="e4024bb6-1813-a7cc-24ed-d3706df3dbf4" testName="CircleFillIsNotStrokeAndOutlineHoleStaysTransparent" computerName="testhost" duration="00:00:00.0082320" startTime="2026-12-09T19:02:28.6052762+00:00" endTime="2026-12-09T19:02:28.6135079+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="048c6efd-d192-4faa-aaad-e6c108f61f69" />
+    <UnitTestResult executionId="235fad50-89c3-4ca4-8473-a37221c4737a" testId="d9b106eb-7409-0a22-62f9-f3c0425a3392" testName="WorkspaceLayoutAdaptsToWidthAndKeepsPanelSizes" computerName="testhost" duration="00:00:00.1856260" startTime="2026-12-09T19:02:30.0031235+00:00" endTime="2026-12-09T19:02:30.1887495+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="235fad50-89c3-4ca4-8473-a37221c4737a" />
+    <UnitTestResult executionId="37f5797a-15b0-4edc-aace-396fba25b51c" testId="1e2748d8-ccff-b412-0075-be1691a5983c" testName="MaterialIconsAndEmojisStayPlainTextInMessages" computerName="testhost" duration="00:00:00.0060010" startTime="2026-12-09T19:02:29.3049891+00:00" endTime="2026-12-09T19:02:29.3109895+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="37f5797a-15b0-4edc-aace-396fba25b51c" />
+    <UnitTestResult executionId="633ba42d-e3de-444d-b93a-2493cbaa72e9" testId="9f25b688-ab71-b666-6377-4300638382d3" testName="CodePreviewPreservesSourceLines" computerName="testhost" duration="00:00:00.0074100" startTime="2026-12-09T19:02:29.2884503+00:00" endTime="2026-12-09T19:02:29.2958594+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="633ba42d-e3de-444d-b93a-2493cbaa72e9" />
+    <UnitTestResult executionId="4043401testhost" testId="2dbe457f-e015-af99-a215-610e133f40b9" testName="LessonDateSuggestsNumeratorAndManualChoiceSticks" computerName="testhost" duration="00:00:00.1180350" startTime="2026-12-09T19:02:28.6714812+00:00" endTime="2026-12-09T19:02:28.7895154+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4043401testhost" />
+    <UnitTestResult executionId="31d82409-c316-48fb-a641-358c365e6ff6" testId="a7fcdca1-20a9-d6a4-8e1e-9c67d7c7bdbf" testName="CopyButtonSitsNextToLanguageLabel" computerName="testhost" duration="00:00:00.0039340" startTime="2026-12-09T19:02:29.2959055+00:00" endTime="2026-12-09T19:02:29.2998397+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="31d82409-c316-48fb-a641-358c365e6ff6" />
+    <UnitTestResult executionId="03b62851-081e-48df-8124-5d9045eeeaea" testId="4e3e445a-c7ctesthost" testName="LoginButtonAdaptsToNarrowAndWideScreens" computerName="testhost" duration="00:00:00.0672230" startTime="2026-12-09T19:02:29.0130709+00:00" endTime="2026-12-09T19:02:29.0802931+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="03b62851-081e-48df-8124-5d9045eeeaea" />
+    <UnitTestResult executionId="04ca74c5-6ae3-441c-b622-3aaec0fa0236" testId="9a1a6f61-d703-05dc-65f8-b88d870f5294" testName="RevokingSessionRequiresTwoStepConfirmation" computerName="testhost" duration="00:00:00.0288710" startTime="2026-12-09T19:02:27.5929175+00:00" endTime="2026-12-09T19:02:27.6217881+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="04ca74c5-6ae3-441c-b622-3aaec0fa0236" />
+    <UnitTestResult executionId="92ba685testhost" testId="5f1e6675-019e-d64e-a44d-54243628384f" testName="CallTilesShowAvatarCameraPrioritySwapExpansionAndCameraOff" computerName="testhost" duration="00:00:00.1027380" startTime="2026-12-09T19:02:26.0044088+00:00" endTime="2026-12-09T19:02:26.1071460+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="92ba685testhost" />
+    <UnitTestResult executionId="619872c2-cf0testhost" testId="c7c333atesthost" testName="PasswordVisibilityKeepsTextFocusAndTogglesBack" computerName="testhost" duration="00:00:00.0467420" startTime="2026-12-09T19:02:29.1240610+00:00" endTime="2026-12-09T19:02:29.1708023+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="619872c2-cf0testhost" />
+    <UnitTestResult executionId="907380df-0ce3-40b3-89f7-d1eb3dcdb7f2" testId="b942bc65-54bd-35e1-3eb1-e38892f8e2ae" testName="RegistrationAvailabilityFollowsServerPolicy" computerName="testhost" duration="00:00:00.0449170" startTime="2026-12-09T19:02:29.1708402+00:00" endTime="2026-12-09T19:02:29.2157570+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="907380df-0ce3-40b3-89f7-d1eb3dcdb7f2" />
+    <UnitTestResult executionId="ec38df3a-edd0-4b86-bd23-f8f3ff2b8a2b" testId="1f5632b2-c32d-cca2-3a4d-66dee665bae3" testName="DocumentationMarkdownKeepsItalicsChecklistAndNavigation" computerName="testhost" duration="00:00:00.1416340" startTime="2026-12-09T19:02:27.6228500+00:00" endTime="2026-12-09T19:02:27.7644827+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ec38df3a-edd0-4b86-bd23-f8f3ff2b8a2b" />
+    <UnitTestResult executionId="ddb7e0d4-0df5-4189-8a5d-e9e3e0024e3e" testId="38b66bbd-a1de-ed77-71db-89122fdeea80" testName="SwitchingChatsDoesNotLetSlowHistoryOverwriteCurrent" computerName="testhost" duration="00:00:00.0148820" startTime="2026-12-09T19:02:27.5769297+00:00" endTime="2026-12-09T19:02:27.5918113+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ddb7e0d4-0df5-4189-8a5d-e9e3e0024e3e" />
+    <UnitTestResult executionId="3d656763-a8dtesthost" testId="70a169cb-58bb-69e7-4153-0bd1675f47f2" testName="ExportScreensAndVerifyInputsFitWidth" computerName="testhost" duration="00:00:00.5918170" startTime="2026-12-09T19:02:29.3780328+00:00" endTime="2026-12-09T19:02:29.9698497+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3d656763-a8dtesthost" />
+    <UnitTestResult executionId="d1f8c1e1-7751-43f9-846e-9edcaa4c6b6d" testId="5b95012f-c536-0f67-9b9f-dfda83e438ad" testName="SettingsCommandsAreBoundAndRotationUpdatesModel" computerName="testhost" duration="00:00:00.0429930" startTime="2026-12-09T19:02:29.3112425+00:00" endTime="2026-12-09T19:02:29.3542352+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d1f8c1e1-7751-43f9-846e-9edcaa4c6b6d" />
+    <UnitTestResult executionId="b5e30d71-f449-4824-85a6-4ebb95524204" testId="4fda7fb8-0a29-bfdc-1d3c-b2fdc1c04a36" testName="CallControlAndMessageActionsAreKeyboardAccessibleInBothThemes" computerName="testhost" duration="00:00:00.0387780" startTime="2026-12-09T19:02:28.6266662+00:00" endTime="2026-12-09T19:02:28.6654436+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b5e30d71-f449-4824-85a6-4ebb95524204" />
+    <UnitTestResult executionId="1d5f1ae6-aec0-4e79-b941-6fd28faf26a8" testId="4ea013d6-78a2-d16b-6515-dd00e846d4ce" testName="SavedAccountCommandIsBound" computerName="testhost" duration="00:00:00.0432580" startTime="2026-12-09T19:02:29.2446329+00:00" endTime="2026-12-09T19:02:29.2879019+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1d5f1ae6-aec0-4e79-b941-6fd28faf26a8" />
+    <UnitTestResult executionId="250e1dd9-31e5-4b0e-8302-1791d5e7b000" testId="3313e79d-09aa-86c0-9561-064e7909ba16" testName="SidebarSectionsKeepStableHeadingAndCollapsedSearch" computerName="testhost" duration="00:00:00.0313610" startTime="2026-12-09T19:02:29.9706662+00:00" endTime="2026-12-09T19:02:30.0020267+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="250e1dd9-31e5-4b0e-8302-1791d5e7b000" />
+    <UnitTestResult executionId="19e18bc3-db11-4639-abd9-1d4a6109fbde" testId="d901b73e-3121-2cf3-baff-5204e38759d0" testName="CustomPaletteIsAppliedToLoginButton" computerName="testhost" duration="00:00:00.0957559" startTime="2026-12-09T19:02:28.8610321+00:00" endTime="2026-12-09T19:02:28.9567875+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="19e18bc3-db11-4639-abd9-1d4a6109fbde" />
+    <UnitTestResult executionId="f09a37atesthost" testId="faf1a7be-fa16-d4aa-3baf-b245a3dfe1b9" testName="RegistrationFormFollowsServerPasswordMinimum" computerName="testhost" duration="00:00:00.0287610" startTime="2026-12-09T19:02:29.2157987+00:00" endTime="2026-12-09T19:02:29.2445588+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f09a37atesthost">
+      <Output>
+        <ErrorInfo>
+          <Message>Multiple failures or warnings in test:
+  1)   ДЕФЕКТ: пароль из 7 символов принимается формой, а сервер требует не менее 8.
+Assert.That(MessengerView.RegistrationError("valid.name-1", "1234567"), Is.Not.Null)
+  Expected: not null
+  But was:  null
+
+     at Q.Sock.Tests.UI.LoginViewTests.RegistrationFormFollowsServerPasswordMinimum() in /qsock/Tests/UI/LoginViewTests.cs:line 246
+
+  2)   ДЕФЕКТ: пароль из 7 символов принимается формой, а сервер требует не менее 8.
+Assert.That(MessengerView.RegistrationError("valid.name-1", "1234567"), Is.Not.Null)
+  Expected: not null
+  But was:  null
+
+     at Q.Sock.Tests.UI.LoginViewTests.RegistrationFormFollowsServerPasswordMinimum() in /qsock/Tests/UI/LoginViewTests.cs:line 246
+
+</Message>
+          <StackTrace>
+1)    at Q.Sock.Tests.UI.LoginViewTests.RegistrationFormFollowsServerPasswordMinimum() in /qsock/Tests/UI/LoginViewTests.cs:line 246
+
+2)    at Q.Sock.Tests.UI.LoginViewTests.RegistrationFormFollowsServerPasswordMinimum() in /qsock/Tests/UI/LoginViewTests.cs:line 246
+
+</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="070fbb89-1404-4643-9f20-05fe32903419" testId="0e832d5f-5439-1f1c-c8be-62bd6582a2bf" testName="LessonLinkActionPassesLessonId" computerName="testhost" duration="00:00:00.0050920" startTime="2026-12-09T19:02:29.2998774+00:00" endTime="2026-12-09T19:02:29.3049690+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="070fbb89-1404-4643-9f20-05fe32903419" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="DocumentationMarkdownKeepsItalicsChecklistAndNavigation" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="1f5632b2-c32d-cca2-3a4d-66dee665bae3">
+      <Execution id="ec38df3a-edd0-4b86-bd23-f8f3ff2b8a2b" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.DocumentationUiTests" name="DocumentationMarkdownKeepsItalicsChecklistAndNavigation" />
+    </UnitTest>
+    <UnitTest name="GroupAlphaAppliesAfterOverlay" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="16156417-602f-eef5-bd0e-965f74167c6a">
+      <Execution id="d70020ca-cba9-4543-97ed-288abded0041" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.IconTests" name="GroupAlphaAppliesAfterOverlay" />
+    </UnitTest>
+    <UnitTest name="LessonActionsAreHiddenWithoutServerModule" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="fc152446-8024-72ad-aba8-b966a1af551d">
+      <Execution id="5068a988-d37e-4ae5-8c54-00cec23e77cb" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LessonPlanningTests" name="LessonActionsAreHiddenWithoutServerModule" />
+    </UnitTest>
+    <UnitTest name="MaterialIconsAndEmojisStayPlainTextInMessages" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="1e2748d8-ccff-b412-0075-be1691a5983c">
+      <Execution id="37f5797a-15b0-4edc-aace-396fba25b51c" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.MarkdownTests" name="MaterialIconsAndEmojisStayPlainTextInMessages" />
+    </UnitTest>
+    <UnitTest name="AppIconsMapsLegacyAndMaterialNames" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="101c9334-a326-1c0e-0300-d5c5766d2c3e">
+      <Execution id="9b2adecd-7b41-4730-9459-635394854ee1" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.IconTests" name="AppIconsMapsLegacyAndMaterialNames" />
+    </UnitTest>
+    <UnitTest name="SavedAccountCommandIsBound" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="4ea013d6-78a2-d16b-6515-dd00e846d4ce">
+      <Execution id="1d5f1ae6-aec0-4e79-b941-6fd28faf26a8" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="SavedAccountCommandIsBound" />
+    </UnitTest>
+    <UnitTest name="LoginButtonAdaptsToNarrowAndWideScreens" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="4e3e445a-c7ctesthost">
+      <Execution id="03b62851-081e-48df-8124-5d9045eeeaea" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="LoginButtonAdaptsToNarrowAndWideScreens" />
+    </UnitTest>
+    <UnitTest name="CircleFillIsNotStrokeAndOutlineHoleStaysTransparent" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="e4024bb6-1813-a7cc-24ed-d3706df3dbf4">
+      <Execution id="048c6efd-d192-4faa-aaad-e6c108f61f69" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.IconTests" name="CircleFillIsNotStrokeAndOutlineHoleStaysTransparent" />
+    </UnitTest>
+    <UnitTest name="RegistrationAvailabilityFollowsServerPolicy" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="b942bc65-54bd-35e1-3eb1-e38892f8e2ae">
+      <Execution id="907380df-0ce3-40b3-89f7-d1eb3dcdb7f2" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="RegistrationAvailabilityFollowsServerPolicy" />
+    </UnitTest>
+    <UnitTest name="RegistrationFormFollowsServerPasswordMinimum" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="faf1a7be-fa16-d4aa-3baf-b245a3dfe1b9">
+      <Execution id="f09a37atesthost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="RegistrationFormFollowsServerPasswordMinimum" />
+    </UnitTest>
+    <UnitTest name="LogoShrinksOnLowScreenAndRestores" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="86490cd3-09d3-3839-a41f-819504c94d3d">
+      <Execution id="5314f420-a5d4-428b-a1ad-9a6ca9523f38" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="LogoShrinksOnLowScreenAndRestores" />
+    </UnitTest>
+    <UnitTest name="LessonDateSuggestsNumeratorAndManualChoiceSticks" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="2dbe457f-e015-af99-a215-610e133f40b9">
+      <Execution id="4043401testhost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LessonPlanningTests" name="LessonDateSuggestsNumeratorAndManualChoiceSticks" />
+    </UnitTest>
+    <UnitTest name="CustomPaletteIsAppliedToLoginButton" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="d901b73e-3121-2cf3-baff-5204e38759d0">
+      <Execution id="19e18bc3-db11-4639-abd9-1d4a6109fbde" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="CustomPaletteIsAppliedToLoginButton" />
+    </UnitTest>
+    <UnitTest name="OutgoingMessageShowsPendingThenDeliveredState" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="845ae91a-8239-34fb-2d45-d12789898755">
+      <Execution id="0ca68fd4-fe24-4a27-a53d-34612bc08141" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.ConversationTests" name="OutgoingMessageShowsPendingThenDeliveredState" />
+    </UnitTest>
+    <UnitTest name="CopyButtonSitsNextToLanguageLabel" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="a7fcdca1-20a9-d6a4-8e1e-9c67d7c7bdbf">
+      <Execution id="31d82409-c316-48fb-a641-358c365e6ff6" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.MarkdownTests" name="CopyButtonSitsNextToLanguageLabel" />
+    </UnitTest>
+    <UnitTest name="SidebarSectionsKeepStableHeadingAndCollapsedSearch" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="3313e79d-09aa-86c0-9561-064e7909ba16">
+      <Execution id="250e1dd9-31e5-4b0e-8302-1791d5e7b000" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.WorkspaceViewTests" name="SidebarSectionsKeepStableHeadingAndCollapsedSearch" />
+    </UnitTest>
+    <UnitTest name="RevokingSessionRequiresTwoStepConfirmation" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="9a1a6f61-d703-05dc-65f8-b88d870f5294">
+      <Execution id="04ca74c5-6ae3-441c-b622-3aaec0fa0236" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.DeviceSessionTests" name="RevokingSessionRequiresTwoStepConfirmation" />
+    </UnitTest>
+    <UnitTest name="PasswordVisibilityKeepsTextFocusAndTogglesBack" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="c7c333atesthost">
+      <Execution id="619872c2-cf0testhost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="PasswordVisibilityKeepsTextFocusAndTogglesBack" />
+    </UnitTest>
+    <UnitTest name="CatalogContainsAllMuiIconsAndEveryGeometryIsReadable" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="3b4f5f69-f520-9e7d-43e2-5a515f3eae00">
+      <Execution id="a0ede6a9-a99e-4c8c-a2ce-eeb726c1c822" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.IconTests" name="CatalogContainsAllMuiIconsAndEveryGeometryIsReadable" />
+    </UnitTest>
+    <UnitTest name="SettingsCommandsAreBoundAndRotationUpdatesModel" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="5b95012f-c536-0f67-9b9f-dfda83e438ad">
+      <Execution id="d1f8c1e1-7751-43f9-846e-9edcaa4c6b6d" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.SettingsViewTests" name="SettingsCommandsAreBoundAndRotationUpdatesModel" />
+    </UnitTest>
+    <UnitTest name="SwitchingChatsDoesNotLetSlowHistoryOverwriteCurrent" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="38b66bbd-a1de-ed77-71db-89122fdeea80">
+      <Execution id="ddb7e0d4-0df5-4189-8a5d-e9e3e0024e3e" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.ConversationTests" name="SwitchingChatsDoesNotLetSlowHistoryOverwriteCurrent" />
+    </UnitTest>
+    <UnitTest name="ExportScreensAndVerifyInputsFitWidth" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="70a169cb-58bb-69e7-4153-0bd1675f47f2">
+      <Execution id="3d656763-a8dtesthost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.UiCaptureTests" name="ExportScreensAndVerifyInputsFitWidth" />
+    </UnitTest>
+    <UnitTest name="AppearanceEditorSavesTrimmedNameAndSelectedColor" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="e3a90b08-e056-9933-739a-179086ecad28">
+      <Execution id="b9210d9testhost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.AppearanceViewTests" name="AppearanceEditorSavesTrimmedNameAndSelectedColor" />
+    </UnitTest>
+    <UnitTest name="TwoToneAlphaIsPreserved" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="c392e3af-188e-a7ac-1a53-5015791edb99">
+      <Execution id="c583f711-9a0f-4487-b72e-eac4870a16ec" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.IconTests" name="TwoToneAlphaIsPreserved" />
+    </UnitTest>
+    <UnitTest name="ExportMaterialIconGallery" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="470fd3a9-35e7-1498-5e23-fc63e5319407">
+      <Execution id="dd1f6a52-abba-4629-9aef-096c56a142d7" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.UiCaptureTests" name="ExportMaterialIconGallery" />
+    </UnitTest>
+    <UnitTest name="LessonLinkActionPassesLessonId" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="0e832d5f-5439-1f1c-c8be-62bd6582a2bf">
+      <Execution id="070fbb89-1404-4643-9f20-05fe32903419" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.MarkdownTests" name="LessonLinkActionPassesLessonId" />
+    </UnitTest>
+    <UnitTest name="BrowserLoginHidesServerSelection" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="9526908f-321b-65ed-6b12-fe5389bd9d08">
+      <Execution id="34a15c4f-fd97-4ed3-912a-164a0587f5a1" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="BrowserLoginHidesServerSelection" />
+    </UnitTest>
+    <UnitTest name="SvgTransformPreservesIconScale" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="85007b2b-1500-d787-6912-be6940825489">
+      <Execution id="caf7b691-6927-405c-8ff4-ca706e90ff59" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.IconTests" name="SvgTransformPreservesIconScale" />
+    </UnitTest>
+    <UnitTest name="LongPressOpensMenuAndShortTapDoesNot" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="3d279969-6aae-8b58-dcc1-fcaa19d0ba97">
+      <Execution id="0f61ec23-2fa2-4a8a-8e3d-0ed598ddd3e8" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.ContextMenuTests" name="LongPressOpensMenuAndShortTapDoesNot" />
+    </UnitTest>
+    <UnitTest name="CallTilesShowAvatarCameraPrioritySwapExpansionAndCameraOff" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="5f1e6675-019e-d64e-a44d-54243628384f">
+      <Execution id="92ba685testhost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.CallTileTests" name="CallTilesShowAvatarCameraPrioritySwapExpansionAndCameraOff" />
+    </UnitTest>
+    <UnitTest name="MenuIconFollowsItemTextColor" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="8a039239-6501-7738-1526-c75d774247b2">
+      <Execution id="8f24a52testhost" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.ContextMenuTests" name="MenuIconFollowsItemTextColor" />
+    </UnitTest>
+    <UnitTest name="CallControlAndMessageActionsAreKeyboardAccessibleInBothThemes" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="4fda7fb8-0a29-bfdc-1d3c-b2fdc1c04a36">
+      <Execution id="b5e30d71-f449-4824-85a6-4ebb95524204" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.KeyboardFocusTests" name="CallControlAndMessageActionsAreKeyboardAccessibleInBothThemes" />
+    </UnitTest>
+    <UnitTest name="CodePreviewPreservesSourceLines" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="9f25b688-ab71-b666-6377-4300638382d3">
+      <Execution id="633ba42d-e3de-444d-b93a-2493cbaa72e9" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.MarkdownTests" name="CodePreviewPreservesSourceLines" />
+    </UnitTest>
+    <UnitTest name="LoginBindingsSubmitOnEnterAndReportSession" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="f92bee77-910b-6f7f-d745-6eb0bc241012">
+      <Execution id="847db015-1d07-43ae-af21-a0f846420ecc" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.LoginViewTests" name="LoginBindingsSubmitOnEnterAndReportSession" />
+    </UnitTest>
+    <UnitTest name="WorkspaceLayoutAdaptsToWidthAndKeepsPanelSizes" storage="/qsock/tests/ui/bin/debug/net10.0/q.sock.tests.ui.dll" id="d9b106eb-7409-0a22-62f9-f3c0425a3392">
+      <Execution id="235fad50-89c3-4ca4-8473-a37221c4737a" />
+      <TestMethod codeBase="/qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll" adapterTypeName="executor://nunit3testexecutor/" className="Q.Sock.Tests.UI.WorkspaceViewTests" name="WorkspaceLayoutAdaptsToWidthAndKeepsPanelSizes" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="85007b2b-1500-d787-6912-be6940825489" executionId="caf7b691-6927-405c-8ff4-ca706e90ff59" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9526908f-321b-65ed-6b12-fe5389bd9d08" executionId="34a15c4f-fd97-4ed3-912a-164a0587f5a1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3b4f5f69-f520-9e7d-43e2-5a515f3eae00" executionId="a0ede6a9-a99e-4c8c-a2ce-eeb726c1c822" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="470fd3a9-35e7-1498-5e23-fc63e5319407" executionId="dd1f6a52-abba-4629-9aef-096c56a142d7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3d279969-6aae-8b58-dcc1-fcaa19d0ba97" executionId="0f61ec23-2fa2-4a8a-8e3d-0ed598ddd3e8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f92bee77-910b-6f7f-d745-6eb0bc241012" executionId="847db015-1d07-43ae-af21-a0f846420ecc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="16156417-602f-eef5-bd0e-965f74167c6a" executionId="d70020ca-cba9-4543-97ed-288abded0041" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c392e3af-188e-a7ac-1a53-5015791edb99" executionId="c583f711-9a0f-4487-b72e-eac4870a16ec" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="86490cd3-09d3-3839-a41f-819504c94d3d" executionId="5314f420-a5d4-428b-a1ad-9a6ca9523f38" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="101c9334-a326-1c0e-0300-d5c5766d2c3e" executionId="9b2adecd-7b41-4730-9459-635394854ee1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fc152446-8024-72ad-aba8-b966a1af551d" executionId="5068a988-d37e-4ae5-8c54-00cec23e77cb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="845ae91a-8239-34fb-2d45-d12789898755" executionId="0ca68fd4-fe24-4a27-a53d-34612bc08141" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e3a90b08-e056-9933-739a-179086ecad28" executionId="b9210d9testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8a039239-6501-7738-1526-c75d774247b2" executionId="8f24a52testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e4024bb6-1813-a7cc-24ed-d3706df3dbf4" executionId="048c6efd-d192-4faa-aaad-e6c108f61f69" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d9b106eb-7409-0a22-62f9-f3c0425a3392" executionId="235fad50-89c3-4ca4-8473-a37221c4737a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1e2748d8-ccff-b412-0075-be1691a5983c" executionId="37f5797a-15b0-4edc-aace-396fba25b51c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9f25b688-ab71-b666-6377-4300638382d3" executionId="633ba42d-e3de-444d-b93a-2493cbaa72e9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2dbe457f-e015-af99-a215-610e133f40b9" executionId="4043401testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a7fcdca1-20a9-d6a4-8e1e-9c67d7c7bdbf" executionId="31d82409-c316-48fb-a641-358c365e6ff6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4e3e445a-c7ctesthost" executionId="03b62851-081e-48df-8124-5d9045eeeaea" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9a1a6f61-d703-05dc-65f8-b88d870f5294" executionId="04ca74c5-6ae3-441c-b622-3aaec0fa0236" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5f1e6675-019e-d64e-a44d-54243628384f" executionId="92ba685testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c7c333atesthost" executionId="619872c2-cf0testhost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b942bc65-54bd-35e1-3eb1-e38892f8e2ae" executionId="907380df-0ce3-40b3-89f7-d1eb3dcdb7f2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1f5632b2-c32d-cca2-3a4d-66dee665bae3" executionId="ec38df3a-edd0-4b86-bd23-f8f3ff2b8a2b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="38b66bbd-a1de-ed77-71db-89122fdeea80" executionId="ddb7e0d4-0df5-4189-8a5d-e9e3e0024e3e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="70a169cb-58bb-69e7-4153-0bd1675f47f2" executionId="3d656763-a8dtesthost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5b95012f-c536-0f67-9b9f-dfda83e438ad" executionId="d1f8c1e1-7751-43f9-846e-9edcaa4c6b6d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4fda7fb8-0a29-bfdc-1d3c-b2fdc1c04a36" executionId="b5e30d71-f449-4824-85a6-4ebb95524204" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4ea013d6-78a2-d16b-6515-dd00e846d4ce" executionId="1d5f1ae6-aec0-4e79-b941-6fd28faf26a8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3313e79d-09aa-86c0-9561-064e7909ba16" executionId="250e1dd9-31e5-4b0e-8302-1791d5e7b000" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d901b73e-3121-2cf3-baff-5204e38759d0" executionId="19e18bc3-db11-4639-abd9-1d4a6109fbde" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="faf1a7be-fa16-d4aa-3baf-b245a3dfe1b9" executionId="f09a37atesthost" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0e832d5f-5439-1f1c-c8be-62bd6582a2bf" executionId="070fbb89-1404-4643-9f20-05fe32903419" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="35" executed="35" passed="34" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>NUnit Adapter 6.4.0.0: Test execution started
+Running all tests in /qsock/Tests/UI/bin/Debug/net10.0/Q.Sock.Tests.UI.dll
+   NUnit3TestExecutor discovered 35 of 35 NUnit test cases using Current Discovery mode, Non-Explicit run
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

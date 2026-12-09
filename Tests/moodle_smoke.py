@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -113,18 +114,28 @@ def course_audience():
     request(route + "/calls", "POST", dict(selection, excludedUserIds=[first_id]), teacher_token, expected=400)
 
     if os.environ.get("QSOCK_TEST_DOTNET"):
-        subprocess.run(
-            [os.environ["QSOCK_TEST_DOTNET"], "Tests/Signaling/bin/Debug/net10.0/Q.Sock.Tests.Signaling.dll",
-             "--course-audience", SERVER],
-            input=json.dumps({
-                "teacher": teacher["auth"], "invited": first["auth"], "excluded": second["auth"],
-                "route": (route + "/calls").lstrip("/"),
-                "cases": [
-                    {"request": selection},
-                    {"request": {"groups": [{"key": "id:101"}, {"key": "id:102"}], "excludedUserIds": [second_id]}},
-                ],
-            }), text=True, check=True, timeout=30
-        )
+        # Вход для проверки адресных приглашений передаётся временным JSON-файлом
+        # (QSOCK_COURSE_AUDIENCE_FILE) вместо прежней передачи через stdin.
+        descriptor, audience_file = tempfile.mkstemp(prefix="qsock-course-audience-", suffix=".json")
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                json.dump({
+                    "teacher": teacher["auth"], "invited": first["auth"], "excluded": second["auth"],
+                    "route": (route + "/calls").lstrip("/"),
+                    "cases": [
+                        {"request": selection},
+                        {"request": {"groups": [{"key": "id:101"}, {"key": "id:102"}], "excludedUserIds": [second_id]}},
+                    ],
+                }, handle, ensure_ascii=False)
+            subprocess.run(
+                [os.environ["QSOCK_TEST_DOTNET"], "test", "Tests/Signaling/Signaling.csproj",
+                 "--no-build", "--nologo", "--filter", "FullyQualifiedName~CourseAudience"],
+                env=dict(os.environ, QSOCK_COURSE_AUDIENCE_FILE=audience_file,
+                         QSOCK_TEST_URL=SERVER),
+                check=True, timeout=120,
+            )
+        finally:
+            os.unlink(audience_file)
     request(f"{role_route}/{role['id']}", "DELETE", token=teacher_token, expected=204)
     room_members = request(f"/api/chats/{teacher['chatId']}/members", token=student_token)
     assert [role["name"] for row in room_members if row["userId"] == first_id for role in row["roles"]] == ["Лаборант"]
