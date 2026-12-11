@@ -196,7 +196,6 @@ app.UseAuthorization();
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
-    await LegacyDatabaseUpgrade.PrepareAsync(dbContext);
     await dbContext.Database.MigrateAsync();
     await DatabaseBootstrap.Initialize(scope.ServiceProvider);
 }

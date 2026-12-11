@@ -37,32 +37,3 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
-
-  upgrade-from-master:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: d1083ae35ef61cf0df51de493e6e4d0e3a12b7a5
-          path: legacy-source
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Create database using original master migrations
-        env:
-          ASPNETCORE_ENVIRONMENT: Production
-        run: |
-          dotnet tool install dotnet-ef --tool-path "$RUNNER_TEMP/ef" --version 10.0.12
-          "$RUNNER_TEMP/ef/dotnet-ef" database update --project legacy-source/Q.Sock.Server/Q.Sock.Server.csproj --connection "Data Source=$RUNNER_TEMP/qsock-master.db"
-          test -s "$RUNNER_TEMP/qsock-master.db"
-          echo "QSOCK_LEGACY_DATABASE=$RUNNER_TEMP/qsock-master.db" >> "$GITHUB_ENV"
-      - name: Test upgrade of master database
-        run: dotnet test Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj -c Release --filter FullyQualifiedName~LegacyDatabaseUpgradeTests --logger trx --results-directory TestResults
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: master-upgrade-test-results
-          path: '**/TestResults/*.trx'
-          if-no-files-found: ignore

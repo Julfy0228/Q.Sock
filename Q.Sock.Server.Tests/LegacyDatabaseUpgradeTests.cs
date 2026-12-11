@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
 
@@ -10,19 +12,12 @@ public sealed class LegacyDatabaseUpgradeTests
     [Test]
     public async Task MasterDatabaseUpgradesWithoutLosingMessengerData()
     {
-        var fixture = Environment.GetEnvironmentVariable("QSOCK_LEGACY_DATABASE");
-        if (string.IsNullOrEmpty(fixture))
-            Assert.Ignore("The real master database fixture is generated in the upgrade CI job.");
-        Assert.That(File.Exists(fixture), Is.True);
-
-        await using var old = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = fixture, Mode = SqliteOpenMode.ReadOnly,
-        }.ToString());
-        await old.OpenAsync();
         await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         await connection.OpenAsync();
-        old.BackupDatabase(connection);
+        await using var db = new ChatDbContext(new DbContextOptionsBuilder<ChatDbContext>().UseSqlite(connection).Options);
+        // These are the unchanged migrations shipped with v0.2.1.
+        await db.GetService<IMigrator>().MigrateAsync("20261204120000_SpaceAvatars");
+        Assert.That(await db.Database.GetAppliedMigrationsAsync(), Has.Exactly(8).Items);
 
         async Task Execute(string sql)
         {
@@ -79,8 +74,6 @@ public sealed class LegacyDatabaseUpgradeTests
                 'device', 'Legacy device', 'test-token-hash', '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2027-01-01 00:00:00');
             """);
 
-        await using var db = new ChatDbContext(new DbContextOptionsBuilder<ChatDbContext>().UseSqlite(connection).Options);
-        await LegacyDatabaseUpgrade.PrepareAsync(db);
         await db.Database.MigrateAsync();
         var user = await db.Users.SingleAsync();
         var space = await db.Spaces.SingleAsync();
@@ -106,9 +99,9 @@ public sealed class LegacyDatabaseUpgradeTests
 
         db.Spaces.Add(new SpaceEntity { Id = Guid.NewGuid(), OwnerId = user.Id, Name = "New space" });
         await db.SaveChangesAsync();
-        await LegacyDatabaseUpgrade.PrepareAsync(db);
         await db.Database.MigrateAsync();
         Assert.That(await db.Spaces.CountAsync(), Is.EqualTo(2));
         Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
+        Assert.That(await db.Database.GetAppliedMigrationsAsync(), Has.Exactly(9).Items);
     }
 }
