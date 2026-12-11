@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Version>0.3.0</Version>
+    <Version Condition="'$(QSockServerVersion)' != ''">$(QSockServerVersion)</Version>
     <Nullable>enable</Nullable>
     <UserSecretsId>Q.Sock.Server</UserSecretsId>
     <ImplicitUsings>enable</ImplicitUsings>

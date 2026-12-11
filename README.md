@@ -15,6 +15,8 @@ node --experimental-default-type=module --test tests/module-ui.test.mjs
 
 GitHub Actions публикует сервер по тегам `server/v*`, а `Q.Sock.Shared.dll` — по тегам `shared/v*`.
 Shared не публикуется в NuGet. Для внешнего плагина используется DLL совместимой версии.
+Версия Shared задаётся в его `.csproj` и должна совпадать с тегом `shared/v*`, чтобы серверная и отдельно опубликованная сборки имели одинаковую версию. Имя DLL остаётся `Q.Sock.Shared.dll`.
+Ветка next при изменении release workflow, проектов или установщиков собирает проверочные архивы для обеих ОС без публикации релиза. Ручной запуск Publish components также не публикует релизы без соответствующего тега.
 
 Для локальной сборки Linux:
 
@@ -28,8 +30,8 @@ dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r linux-x64 --self
 
 | Архив | Содержимое |
 | --- | --- |
-| `qsock-server-win-x64.zip` | Сервер, рантайм .NET и install.ps1 |
-| `qsock-server-linux-x64.zip` | Сервер, рантайм .NET и install.sh |
+| `Q.Sock.Server-0.3.0-win-x64.zip` | Сервер, рантайм .NET и install.ps1 |
+| `Q.Sock.Server-0.3.0-linux-x64.zip` | Сервер, рантайм .NET и install.sh |
 
 ## Установка
 
