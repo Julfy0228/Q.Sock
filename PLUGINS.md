@@ -45,7 +45,7 @@ Hello/
 
 Для сложного плагина добавьте `Services/`, `Data/`, `Migrations/`, `Resources/` и отдельный проект тестов. Исходники основного репозитория не нужны для сборки DLL.
 
-Возьмите совместимую `Q.Sock.Shared.dll` из [релизов Q.Sock](https://github.com/Julfy0228/Q.Sock/releases) с тегом `shared/v*` (не из произвольного latest-релиза сервера). Пока соответствующий Shared-релиз не опубликован, можно собрать DLL из нужного коммита `next`. Не храните скачанную DLL в Git; фиксируйте версию Shared в конфигурации CI или документации. Пример `Hello.csproj`:
+Возьмите совместимую `Q.Sock.Shared.dll` из [релизов Q.Sock](https://github.com/Julfy0228/Q.Sock/releases) с тегом `shared/v*` (не из произвольного latest-релиза сервера). Не храните скачанную DLL в Git; фиксируйте версию Shared в конфигурации CI или документации. Пример `Hello.csproj`:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
