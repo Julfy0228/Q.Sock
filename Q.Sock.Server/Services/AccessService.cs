@@ -6,19 +6,6 @@ using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Services;
 
-public sealed class ApiException(int status, string message) : Exception(message)
-{
-    public int Status { get; } = status;
-}
-
-public static class PrincipalExtensions
-{
-    public static Guid UserId(this ClaimsPrincipal user) =>
-        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
-            ? id
-            : throw new ApiException(401, "Требуется вход.");
-}
-
 public sealed class AccessService(ChatDbContext db)
 {
     public async Task<UserEntity> User(Guid id) =>

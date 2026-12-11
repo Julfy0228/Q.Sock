@@ -1,4 +1,4 @@
-namespace Q.Sock.Server.Services;
+namespace Q.Sock.Shared.Plugins;
 
 public interface ISpaceCreationPolicy
 {
