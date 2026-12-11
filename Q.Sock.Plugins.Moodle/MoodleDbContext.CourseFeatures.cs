@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Entities;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
@@ -22,9 +21,9 @@ internal sealed partial class MoodleDbContext
             entity.HasKey(lesson => lesson.Id);
             entity.HasIndex(lesson => new { lesson.RoomId, lesson.StartsAtUtc });
             entity.HasIndex(lesson => new { lesson.ReminderSent, lesson.StartsAtUtc });
-            entity.HasOne<ChatEntity>().WithMany().HasForeignKey(lesson => lesson.RoomId)
+            entity.HasOne<PluginChatRow>().WithMany().HasForeignKey(lesson => lesson.RoomId)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<UserEntity>().WithMany().HasForeignKey(lesson => lesson.OrganizerId)
+            entity.HasOne<PluginUserRow>().WithMany().HasForeignKey(lesson => lesson.OrganizerId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<MoodleStudentPolicy>().HasKey(policy => policy.SiteId);

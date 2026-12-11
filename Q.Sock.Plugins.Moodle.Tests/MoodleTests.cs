@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
-using Q.Sock.Server.Entities;
 using Q.Sock.Server.Modules.Moodle;
 using Q.Sock.Server.Services;
 
@@ -19,7 +18,7 @@ public sealed class MoodleTests : ServerFixture
 
     private MoodleCourseSync Sync => new(Db, Options, Messenger, NullLogger<MoodleCourseSync>.Instance);
     private MoodleLaunchService Launch => new(Db, Options, clock, Messenger, NullLogger<MoodleLaunchService>.Instance);
-    private MoodleFeatureService Features => new(Db, Options, new AccessService(Db), clock);
+    private MoodleFeatureService Features => new(Db, Options, new AccessService(Server), clock);
 
     [Test]
     public async Task AssignsSubgroupAndRespectsAudienceExclusionAfterMoodleSync()
@@ -139,12 +138,13 @@ public sealed class MoodleTests : ServerFixture
         var channel = await Db.Chats.SingleAsync();
         var teacher = await User("11");
         var student = await User("22");
+        var persistedTeacher = await Server.Users.AsNoTracking().SingleAsync(user => user.Id == teacher.Id);
         Assert.Multiple(() =>
         {
             Assert.That(teacher.Id, Is.Not.EqualTo(local.Id));
             Assert.That(teacher.UserName, Does.StartWith("moodle"));
             Assert.That(teacher.IsAdmin, Is.False);
-            Assert.That(teacher.PasswordHash, Is.Null);
+            Assert.That(persistedTeacher.PasswordHash, Is.Null);
             Assert.That(channel.SpaceId, Is.EqualTo(space.Id));
         });
         Assert.That((await Db.SpaceMembers.FindAsync(space.Id, teacher.Id))!.Role, Is.EqualTo("moderator"));
@@ -226,7 +226,7 @@ public sealed class MoodleTests : ServerFixture
         Fails(403, () => Launch.Issue(Activity("22"), default));
     }
 
-    private Task<UserEntity> User(string externalId) =>
+    private Task<PluginUserRow> User(string externalId) =>
         (from user in Db.Users join identity in Db.MoodleIdentities on user.Id equals identity.UserId
          where identity.ExternalId == externalId select user).SingleAsync();
 

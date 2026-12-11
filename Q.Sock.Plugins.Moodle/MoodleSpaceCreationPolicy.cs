@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules.Moodle;
 

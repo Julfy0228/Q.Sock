@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Entities;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
@@ -52,7 +51,7 @@ internal sealed class MoodleFeatureService(
             participant.Active && participant.CanConnect
          select participant).AnyAsync(token);
 
-    private IQueryable<ChatEntity> RoomQuery(MoodleCourse course, Guid user) =>
+    private IQueryable<PluginChatRow> RoomQuery(MoodleCourse course, Guid user) =>
         from activity in db.MoodleActivities
         join room in db.Chats on activity.RoomId equals room.Id
         join participant in db.ChatParticipants on room.Id equals participant.ChatId

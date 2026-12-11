@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Q.Sock.Server.Entities;
 using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Modules.Moodle;
@@ -45,7 +44,7 @@ internal sealed class MoodleReminderService(IServiceScopeFactory scopes, MoodleO
         var notices = new List<(Guid ChatId, NewChatMessageInfo Message)>();
         foreach (var row in pending)
         {
-            var message = new MessageEntity
+            var message = new PluginMessageRow
             {
                 Id = Guid.NewGuid(), SenderId = row.OwnerId, ChatId = row.Id, SentAt = now, IsSystem = true,
                 Text = $"Скоро занятие «{row.lesson.Title}».",

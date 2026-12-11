@@ -3,8 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Data;
-using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules.Moodle;
 

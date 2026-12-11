@@ -2,8 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Data;
-using Q.Sock.Server.Entities;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
@@ -52,7 +50,7 @@ internal sealed class MoodleLaunchService(
         return code;
     }
 
-    internal async Task<(UserEntity User, Guid RoomId)> Redeem(string? code, CancellationToken token)
+    internal async Task<(PluginUserRow User, Guid RoomId)> Redeem(string? code, CancellationToken token)
     {
         if (code is not { Length: 43 } ||
             !code.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
@@ -79,7 +77,7 @@ internal sealed class MoodleLaunchService(
         return (user, launch.RoomId);
     }
 
-    private async Task<(ChatEntity Room, bool Changed, bool Created)> EnsureRoom(
+    private async Task<(PluginChatRow Room, bool Changed, bool Created)> EnsureRoom(
         MoodleCourse course, string activityId, string name, CancellationToken token)
     {
         var mapping = await db.MoodleActivities.FindAsync([options.SiteId, course.ExternalId, activityId], token);
@@ -122,9 +120,9 @@ internal sealed class MoodleLaunchService(
         return (existing, changed, false);
     }
 
-    private ChatEntity NewChat(SpaceEntity space, string type, string name)
+    private PluginChatRow NewChat(PluginSpaceRow space, string type, string name)
     {
-        var chat = new ChatEntity { Id = Guid.NewGuid(), OwnerId = space.OwnerId, SpaceId = space.Id, Name = name, Type = type };
+        var chat = new PluginChatRow { Id = Guid.NewGuid(), OwnerId = space.OwnerId, SpaceId = space.Id, Name = name, Type = type };
         db.Chats.Add(chat);
         return chat;
     }
@@ -134,7 +132,7 @@ internal sealed class MoodleLaunchService(
         var members = await db.SpaceMembers.AsNoTracking().Where(member => member.SpaceId == spaceId && member.Active)
             .ToArrayAsync(token);
         foreach (var chatId in chatIds)
-            db.ChatParticipants.AddRange(members.Select(member => new ChatParticipantEntity
+            db.ChatParticipants.AddRange(members.Select(member => new PluginChatParticipantRow
             {
                 ChatId = chatId,
                 UserId = member.UserId,

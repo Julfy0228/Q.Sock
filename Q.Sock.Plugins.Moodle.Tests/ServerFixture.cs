@@ -3,7 +3,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Q.Sock.Server.Data;
-using Q.Sock.Server.Entities;
 using Q.Sock.Server.Hubs;
 using Q.Sock.Server.Modules.Moodle;
 using Q.Sock.Server.Services;
@@ -17,6 +16,7 @@ public abstract class ServerFixture
     private MoodleDbContext moodle = null!;
 
     internal MoodleDbContext Db => moodle;
+    protected ChatDbContext Server => server;
     protected MessengerService Messenger { get; private set; } = null!;
 
     [SetUp]
@@ -53,9 +53,9 @@ public abstract class ServerFixture
         await connection.DisposeAsync();
     }
 
-    protected async Task<UserEntity> AddUser(string name, bool admin = false)
+    protected async Task<PluginUserRow> AddUser(string name, bool admin = false)
     {
-        var user = new UserEntity
+        var user = new PluginUserRow
         {
             Id = Guid.NewGuid(), UserName = name, NormalizedUserName = name.ToUpperInvariant(),
             DisplayName = name, IsAdmin = admin,

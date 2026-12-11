@@ -6,7 +6,12 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <ProjectReference Include="../Q.Sock.Server/Q.Sock.Server.csproj" Private="false" />
+    <ProjectReference Include="../Q.Sock.Shared/Q.Sock.Shared.csproj" Private="false" Condition="'$(QSockSharedDll)' == ''" />
+    <Reference Include="Q.Sock.Shared" Condition="'$(QSockSharedDll)' != ''">
+      <HintPath>$(QSockSharedDll)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Hosting" />
     <Using Include="Microsoft.AspNetCore.Http" />

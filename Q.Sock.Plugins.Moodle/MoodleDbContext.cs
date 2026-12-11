@@ -1,11 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Data;
-using Q.Sock.Server.Entities;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
 internal sealed partial class MoodleDbContext(DbContextOptions<MoodleDbContext> options)
-    : ChatDbContext(options)
+    : DbContext(options)
 {
     internal const string MigrationsHistory = "__QsockMoodleMigrations";
 
@@ -39,9 +37,7 @@ internal sealed partial class MoodleDbContext(DbContextOptions<MoodleDbContext> 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        foreach (var entity in builder.Model.GetEntityTypes())
-            if (entity.ClrType.Assembly != typeof(MoodleDbContext).Assembly && entity.GetTableName() != null)
-                entity.SetIsTableExcludedFromMigrations(true);
+        ConfigureHostTables(builder);
 
         ConfigureMoodle(builder);
         ConfigureCourseFeatures(builder);
@@ -55,21 +51,21 @@ internal sealed partial class MoodleDbContext(DbContextOptions<MoodleDbContext> 
         {
             entity.ToTable("MoodleIdentities", table => table.ExcludeFromMigrations(false));
             entity.HasKey(identity => new { identity.SiteId, identity.ExternalId });
-            entity.HasOne<UserEntity>().WithMany().HasForeignKey(identity => identity.UserId)
+            entity.HasOne<PluginUserRow>().WithMany().HasForeignKey(identity => identity.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<MoodleCourse>(entity =>
         {
             entity.ToTable("MoodleCourses", table => table.ExcludeFromMigrations(false));
             entity.HasKey(course => new { course.SiteId, course.ExternalId });
-            entity.HasOne<SpaceEntity>().WithMany().HasForeignKey(course => course.SpaceId)
+            entity.HasOne<PluginSpaceRow>().WithMany().HasForeignKey(course => course.SpaceId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<MoodleEnrollment>(entity =>
         {
             entity.ToTable("MoodleEnrollments", table => table.ExcludeFromMigrations(false));
             entity.HasKey(enrollment => new { enrollment.SpaceId, enrollment.UserId });
-            entity.HasOne<SpaceMemberEntity>().WithOne().HasForeignKey<MoodleEnrollment>(enrollment =>
+            entity.HasOne<PluginSpaceMemberRow>().WithOne().HasForeignKey<MoodleEnrollment>(enrollment =>
                 new { enrollment.SpaceId, enrollment.UserId }).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<MoodleActivity>(entity =>
@@ -78,7 +74,7 @@ internal sealed partial class MoodleDbContext(DbContextOptions<MoodleDbContext> 
             entity.HasKey(activity => new { activity.SiteId, activity.CourseId, activity.ExternalId });
             entity.HasOne<MoodleCourse>().WithMany().HasForeignKey(activity =>
                 new { activity.SiteId, ExternalId = activity.CourseId }).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<ChatEntity>().WithMany().HasForeignKey(activity => activity.RoomId)
+            entity.HasOne<PluginChatRow>().WithMany().HasForeignKey(activity => activity.RoomId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<MoodleRequestNonce>(entity =>
@@ -92,9 +88,9 @@ internal sealed partial class MoodleDbContext(DbContextOptions<MoodleDbContext> 
             entity.ToTable("MoodleLaunchCodes", table => table.ExcludeFromMigrations(false));
             entity.HasKey(code => code.Hash);
             entity.HasIndex(code => code.ExpiresAtUtc);
-            entity.HasOne<ChatEntity>().WithMany().HasForeignKey(code => code.RoomId)
+            entity.HasOne<PluginChatRow>().WithMany().HasForeignKey(code => code.RoomId)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<SpaceMemberEntity>().WithMany().HasForeignKey(code =>
+            entity.HasOne<PluginSpaceMemberRow>().WithMany().HasForeignKey(code =>
                 new { code.SpaceId, code.UserId }).OnDelete(DeleteBehavior.Cascade);
         });
     }

@@ -1,5 +1,4 @@
 using System.Net.Mail;
-using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules.Moodle;
 

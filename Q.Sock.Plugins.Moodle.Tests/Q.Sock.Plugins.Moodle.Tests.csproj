@@ -12,6 +12,7 @@
     <PackageReference Include="NUnit" Version="4.4.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <ProjectReference Include="../Q.Sock.Plugins.Moodle/Q.Sock.Plugins.Moodle.csproj" />
+    <ProjectReference Include="../Q.Sock.Server/Q.Sock.Server.csproj" />
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 </Project>

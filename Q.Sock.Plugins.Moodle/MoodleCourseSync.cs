@@ -1,6 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Data;
-using Q.Sock.Server.Entities;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
@@ -24,8 +22,8 @@ internal sealed class MoodleCourseSync(
             return;
 
         var changed = new HashSet<Guid>();
-        SpaceEntity space;
-        ChatEntity[] chats;
+        PluginSpaceRow space;
+        PluginChatRow[] chats;
         if (mapping is null)
         {
             var principal = await db.MoodleIdentities.FindAsync([options.SiteId, "0"], token);
@@ -110,7 +108,7 @@ internal sealed class MoodleCourseSync(
         return id;
     }
 
-    private async Task ReconcileEnrollment(Guid spaceId, ChatEntity[] chats, Dictionary<Guid, string> desired,
+    private async Task ReconcileEnrollment(Guid spaceId, PluginChatRow[] chats, Dictionary<Guid, string> desired,
         HashSet<Guid> changed, CancellationToken token)
     {
         var previous = await db.MoodleEnrollments.Where(row => row.SpaceId == spaceId)

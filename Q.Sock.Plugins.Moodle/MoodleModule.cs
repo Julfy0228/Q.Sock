@@ -1,6 +1,5 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Q.Sock.Server.Data;
 using Q.Sock.Shared.Plugins;
 
 namespace Q.Sock.Server.Modules.Moodle;
@@ -31,7 +30,7 @@ public sealed partial class MoodleModule : ServerModule
         services.AddSingleton(new MoodleOptions(configuration["SiteId"]!, secret));
         services.AddSingleton(TimeProvider.System);
         services.AddDbContext<MoodleDbContext>((provider, options) => options.UseSqlite(
-            provider.GetRequiredService<ChatDbContext>().Database.GetDbConnection(),
+            provider.GetRequiredService<IPluginDatabase>().Connection,
             sqlite => sqlite.MigrationsHistoryTable(MoodleDbContext.MigrationsHistory)));
         services.AddScoped<MoodleRequests>();
         services.AddScoped<MoodleCourseSync>();
