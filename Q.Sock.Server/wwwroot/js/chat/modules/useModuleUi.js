@@ -1,31 +1,41 @@
 import { api } from "../chat-api.js";
-import { allowed, isGuid, list, moduleApi, moduleEntries } from "./module-contract.js";
+import { allowed, isGuid, list, moduleApi, moduleEntries, modulePatches, composeSlot, composeControl, allowedPatch } from "./module-contract.js";
 
 export function useModuleUi(context) {
     const entries = Vue.shallowRef([]);
     const active = Vue.shallowRef([]);
+    const patches = Vue.shallowRef([]);
+    const activePatches = Vue.shallowRef([]);
     let catalogue = null;
 
     async function load() {
         if (catalogue) return catalogue;
         catalogue = api("modules").then(data => {
             entries.value = moduleEntries(data);
-        }).catch(() => { entries.value = []; }).finally(() => { catalogue = null; });
+            patches.value = modulePatches(data, entries.value);
+        }).catch(() => { entries.value = []; patches.value = []; }).finally(() => { catalogue = null; });
         return catalogue;
     }
 
-    Vue.watch(() => [entries.value, context.value.spaceId, context.value.chatId], async (_, __, onCleanup) => {
+    Vue.watch(() => [entries.value, patches.value, context.value.spaceId, context.value.chatId], async (_, __, onCleanup) => {
         const scope = context.value;
         const controller = new AbortController();
         onCleanup(() => controller.abort());
         active.value = [];
+        activePatches.value = [];
         const resolved = await Promise.all(entries.value.map(async entry =>
             await allowed(entry, scope, controller.signal) ? entry : null));
-        if (!controller.signal.aborted) active.value = resolved.filter(Boolean);
+        const visible = resolved.filter(Boolean);
+        const permitted = await Promise.all(patches.value.map(async patch =>
+            await allowedPatch(patch, scope, controller.signal, visible) ? patch : null));
+        if (!controller.signal.aborted) {
+            active.value = visible;
+            activePatches.value = permitted.filter(Boolean);
+        }
     }, { immediate: true });
 
     function at(location) {
-        return active.value.filter(entry => entry.location === location);
+        return composeSlot(location, active.value, activePatches.value);
     }
 
     async function callAudience(scope) {
@@ -34,7 +44,9 @@ export function useModuleUi(context) {
         return null;
     }
 
-    return { at, load, callAudience };
+    function control(target, defaults) { return composeControl(target, defaults, activePatches.value); }
+
+    return { at, load, callAudience, control };
 }
 
 export async function memberDecorations(entries, context, signal) {

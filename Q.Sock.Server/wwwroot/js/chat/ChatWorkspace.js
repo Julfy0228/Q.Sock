@@ -23,6 +23,7 @@ import CallConnection from "./call/CallConnection.js";
 import { useCall } from "./call/useCall.js";
 import { useNotificationSounds } from "./useNotificationSounds.js";
 import ModuleOpenButtons from "./modules/ModuleOpenButtons.js";
+import ModuleControl from "./modules/ModuleControl.js";
 import ModuleScreen from "./modules/ModuleScreen.js";
 import { memberDecorations, useModuleUi } from "./modules/useModuleUi.js";
 
@@ -36,7 +37,7 @@ const nameOf = user => user?.displayName || user?.name || user?.userName || "";
 const chatIcon = chat => ({ channel: "TagOutlined", room: "VolumeUpOutlined", group: "GroupOutlined", direct: "PersonOutlineOutlined" })[chat?.type];
 
 export default {
-    components: { ChatAvatar, CallRecipients, AdminPanel, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen },
+    components: { ChatAvatar, CallRecipients, AdminPanel, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
     setup() {
         const me = Vue.ref(null);
         const profileId = Vue.ref(null);
@@ -728,8 +729,8 @@ export default {
             </div>
           </div>
           <icon-button icon="AddOutlined" label="Добавить пространство" @click="openDialog('space')"></icon-button>
-          <icon-button icon="CallOutlined" label="Активные звонки" :active="sidebarPage === 'calls'"
-            @click="sidebarPage = 'calls'; mobileChat = false; scheduleRefresh()"></icon-button>
+          <module-control :ui="moduleUi" target="workspace.active-calls" icon="CallOutlined" label="Активные звонки" :active="sidebarPage === 'calls'"
+            @activate="sidebarPage = 'calls'; mobileChat = false; scheduleRefresh()" @open="openModule"></module-control>
           <icon-button v-if="me.isAdmin" icon="AdminPanelSettingsOutlined" label="Панель администратора"
             @click="openDialog('admin')"></icon-button>
           <module-open-buttons :screens="moduleUi.at('sidebar')" @open="openModule"></module-open-buttons>
@@ -833,8 +834,8 @@ export default {
               <icon-button v-if="!showCall && !selected.spaceId" icon="VideocamOutlined" label="Видеозвонок" :disabled="media.connecting" @click="startCall(selected, true)"></icon-button>
               <icon-button v-if="showCall" icon="RemoveOutlined" label="Свернуть звонок" @click="minimizeCall"></icon-button>
               <icon-button v-if="thread" ref="pinsTrigger" icon="PushPinOutlined" label="Закреплённые" :active="right === 'pins'" @click="togglePanel('pins')"></icon-button>
-              <icon-button v-if="!selected.spaceId" icon="GroupAddOutlined" label="Новый групповой чат с участниками" @click="newChat('group', true)"></icon-button>
-              <icon-button v-if="selected.canManage && selected.type !== 'direct'" icon="EditOutlined" label="Настройки чата" @click="openDialog('details', selected.type)"></icon-button>
+              <module-control v-if="!selected.spaceId" :ui="moduleUi" target="chat.new-group" icon="GroupAddOutlined" label="Новый групповой чат с участниками" @activate="newChat('group', true)" @open="openModule"></module-control>
+              <module-control v-if="selected.canManage && selected.type !== 'direct'" :ui="moduleUi" target="chat.details" icon="EditOutlined" label="Настройки чата" @activate="openDialog('details', selected.type)" @open="openModule"></module-control>
               <module-open-buttons :screens="moduleUi.at('chat')" menu @open="openModule"></module-open-buttons>
               
               <icon-button v-if="thread && !selected.directUserId" icon="PeopleOutlineOutlined" label="Участники"

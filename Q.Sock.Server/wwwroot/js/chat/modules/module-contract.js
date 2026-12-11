@@ -2,7 +2,7 @@ import { api } from "../chat-api.js";
 
 const moduleIdPattern = /^[a-z][a-z0-9-]{0,62}$/;
 const guidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const locations = new Set(["sidebar", "settings", "space", "chat", "participants", "call-audience"]);
+const locations = new Set(["sidebar", "settings", "space", "chat", "participants", "call-audience", "none"]);
 const kinds = new Set(["list", "form", "member-decorations", "call-audience"]);
 const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const textField = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
@@ -41,7 +41,7 @@ export function moduleEntries(manifests) {
     return list(manifests).flatMap(manifest => {
         if (manifest?.schemaVersion !== 1 || typeof manifest.id !== "string" || !moduleIdPattern.test(manifest.id))
             return [];
-        return list(manifest.screens).filter(screen => typeof screen?.id === "string" && typeof screen.title === "string"
+        return list(manifest.screens).filter(screen => typeof screen?.id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(screen.id) && typeof screen.title === "string"
             && typeof screen.dataUrl === "string" && kinds.has(screen.kind) && locations.has(screen.location || "sidebar"))
             .map(screen => ({ ...screen, key: manifest.id + "/" + screen.id, moduleId: manifest.id,
                 location: screen.location || "sidebar", icon: screen.icon || "ExtensionOutlined" }));
@@ -87,4 +87,78 @@ export function fieldVisible(field, values) {
     if (!field.visibleWhenField) return true;
     const accepted = field.visibleWhenValues ?? [field.visibleWhenValue];
     return accepted.includes(String(values[field.visibleWhenField]));
+}
+
+const slots = new Map([
+    ["workspace.sidebar", "sidebar"], ["space.toolbar", "space"],
+    ["chat.toolbar", "chat"], ["settings.sections", "settings"]
+]);
+const controls = new Set(["workspace.active-calls", "chat.new-group", "chat.details"]);
+const label = value => typeof value === "string" && value.trim().length > 0 && value.length <= 160;
+const icon = value => typeof value === "string" && /^[A-Za-z0-9_]{1,80}$/.test(value);
+
+export function modulePatches(manifests, entries) {
+    const byKey = new Map(entries.map(entry => [entry.key, entry]));
+    const result = [];
+    for (const manifest of list(manifests)) {
+        if (manifest?.schemaVersion !== 1 || typeof manifest.id !== "string" || !moduleIdPattern.test(manifest.id)) continue;
+        for (const patch of list(manifest.patches).slice(0, 100)) {
+            if (!patch || typeof patch.target !== "string") continue;
+            const location = slots.get(patch.target);
+            const isControl = controls.has(patch.target);
+            if (!(location && ["append", "prepend"].includes(patch.operation) ||
+                isControl && ["hide", "update", "replace"].includes(patch.operation))) continue;
+            const needsScreen = ["append", "prepend", "replace"].includes(patch.operation);
+            const screen = needsScreen ? byKey.get(manifest.id + "/" + patch.screenId) : null;
+            if (needsScreen && (!screen || !["list", "form"].includes(screen.kind))) continue;
+            if (patch.availabilityUrl != null && typeof patch.availabilityUrl !== "string") continue;
+            result.push({
+                moduleId: manifest.id, target: patch.target, location,
+                operation: patch.operation, screen,
+                title: label(patch.title) ? patch.title : undefined,
+                icon: icon(patch.icon) ? patch.icon : undefined,
+                availabilityUrl: patch.availabilityUrl
+            });
+        }
+    }
+    return result;
+}
+
+export function composeSlot(location, entries, patches) {
+    const original = entries.filter(entry => entry.location === location);
+    const before = [], after = [];
+    const seen = new Set(original.map(entry => entry.key));
+    for (const patch of patches) {
+        if (patch.location !== location || !patch.screen || seen.has(patch.screen.key)) continue;
+        seen.add(patch.screen.key);
+        const entry = { ...patch.screen, title: patch.title ?? patch.screen.title,
+            icon: patch.icon ?? patch.screen.icon };
+        (patch.operation === "prepend" ? before : after).push(entry);
+    }
+    return [...before, ...original, ...after];
+}
+
+export function composeControl(target, defaults, patches) {
+    const result = { ...defaults, visible: true, replacement: null };
+    // First applicable plugin wins for this built-in control, in catalogue order.
+    const patch = patches.find(item => item.target === target);
+    if (!patch) return result;
+    if (patch.operation === "hide") result.visible = false;
+    if (patch.operation === "replace") {
+        result.replacement = patch.screen;
+        result.title = patch.screen.title;
+        result.icon = patch.screen.icon;
+    }
+    if (patch.title !== undefined) result.title = patch.title;
+    if (patch.icon !== undefined) result.icon = patch.icon;
+    return result;
+}
+
+export async function allowedPatch(patch, context, signal, activeEntries) {
+    if (patch.screen && !activeEntries.some(entry => entry.key === patch.screen.key)) return false;
+    if (!patch.availabilityUrl) return patch.availabilityUrl !== "";
+    try {
+        const result = await moduleApi(patch.moduleId, patch.availabilityUrl, context, { signal });
+        return result === true || result?.allowed === true;
+    } catch { return false; }
 }

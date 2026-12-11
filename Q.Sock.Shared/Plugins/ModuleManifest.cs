@@ -1,6 +1,6 @@
 namespace Q.Sock.Shared.Plugins;
 
-public sealed record ModuleManifest(string Id, string Title, int SchemaVersion, ModuleScreen[] Screens);
+public sealed record ModuleManifest(string Id, string Title, int SchemaVersion, ModuleScreen[] Screens, UiPatch[]? Patches = null);
 
 public sealed record ModuleScreen(
     string Id,
