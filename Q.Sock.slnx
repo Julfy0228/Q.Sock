@@ -2,16 +2,10 @@
   <Folder Name="/Solution Items/">
     <File Path="install.ps1" />
     <File Path="install.sh" />
-  </Folder>
-  <Folder Name="/Tools/">
-    <File Path="Tools/compress.ps1" />
-  </Folder>
-  <Folder Name="/Tools/Build/">
-    <File Path="Tools/Build/Build.ps1" />
+    <File Path="README.md" />
+    <File Path="PLUGINS.md" />
   </Folder>
   <Project Path="Q.Sock.Server/Q.Sock.Server.csproj" />
   <Project Path="Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj" />
   <Project Path="Q.Sock.Shared/Q.Sock.Shared.csproj" />
-  <Project Path="Q.Sock.Plugins.Moodle/Q.Sock.Plugins.Moodle.csproj" />
-  <Project Path="Q.Sock.Plugins.Moodle.Tests/Q.Sock.Plugins.Moodle.Tests.csproj" />
 </Solution>

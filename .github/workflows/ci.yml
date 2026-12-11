@@ -31,19 +31,6 @@ jobs:
       - run: dotnet restore Q.Sock.slnx
       - run: dotnet build Q.Sock.slnx -c Release --no-restore
       - run: dotnet test Q.Sock.slnx -c Release --no-build --no-restore --logger trx --results-directory TestResults
-      - name: Build Moodle using only the compiled Shared DLL
-        shell: pwsh
-        run: |
-          $stage = Join-Path $env:RUNNER_TEMP 'standalone-moodle'
-          New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item Q.Sock.Plugins.Moodle (Join-Path $stage 'plugin') -Recurse
-          Remove-Item (Join-Path $stage 'plugin/bin'), (Join-Path $stage 'plugin/obj') -Recurse -Force -ErrorAction SilentlyContinue
-          $shared = (Resolve-Path Q.Sock.Shared/bin/Release/net10.0/Q.Sock.Shared.dll).Path
-          dotnet build (Join-Path $stage 'plugin/Q.Sock.Plugins.Moodle.csproj') -c Release "-p:QSockSharedDll=$shared" -o (Join-Path $stage 'output')
-          if ($LASTEXITCODE -ne 0) { throw 'Standalone plugin build failed' }
-          $env:QSOCK_EXTERNAL_PLUGIN = Join-Path $stage 'output/Q.Sock.Plugins.Moodle.dll'
-          dotnet test Q.Sock.Plugins.Moodle.Tests/Q.Sock.Plugins.Moodle.Tests.csproj -c Release --no-build --no-restore --filter FullyQualifiedName~MoodlePluginLoadingTests
-          if ($LASTEXITCODE -ne 0) { throw 'External plugin load failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

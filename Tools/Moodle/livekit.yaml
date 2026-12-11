@@ -1,9 +1,0 @@
-port: 7880
-bind_addresses: ["0.0.0.0"]
-rtc:
-  tcp_port: 17881
-  udp_port: 17882
-  use_external_ip: false
-  node_ip: 127.0.0.1
-keys:
-  qsocktest: qsock-livekit-fixture-for-local-use-only
