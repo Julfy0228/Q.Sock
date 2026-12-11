@@ -1,0 +1,13 @@
+@page "/chats"
+@{
+    ViewData["Title"] = "Чаты";
+    ViewData["Workspace"] = true;
+}
+
+<div class="workspace-root" data-profile-rules="@Q.Sock.Server.Services.AuthValidation.RegistrationJson">
+    <chat-workspace></chat-workspace>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/Pages/Chats.cshtml.js" asp-append-version="true"></script>
+}

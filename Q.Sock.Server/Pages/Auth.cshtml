@@ -1,0 +1,175 @@
+@page
+@using Q.Sock.Server.Services
+@{
+    ViewData["Title"] = "Авторизация";
+    ViewData["AuthPage"] = true;
+}
+
+<div class="auth-page" v-cloak v-show="$auth.ready"
+     data-login-rules="@AuthValidation.LoginJson"
+     data-registration-rules="@AuthValidation.RegistrationJson">
+    <div class="card auth-card" v-resize-transition="$auth.ready ? $auth.isRegister : null">
+
+        <div class="auth-brand">
+            <qsock-logo :size="64"></qsock-logo>
+            <span>.Sock</span>
+        </div>
+
+        <template v-if="$auth.ready">
+            <div class="auth-header">
+                <h1>
+                    {{ $auth.isRegister ? 'Регистрация' : 'Вход' }}
+                </h1>
+
+                <p class="text-muted">
+                    {{ $auth.isRegister
+                        ? 'Создайте свой аккаунт'
+                        : 'Войдите в свой аккаунт' }}
+                </p>
+            </div>
+
+            <form :key="$auth.isRegister" class="form auth-mode-form" method="post" :aria-busy="$auth.busy" v-on:submit.prevent="$auth.submit()">
+
+                <div class="field">
+                    <label class="field-label" for="login">
+                        Логин
+                    </label>
+
+                    <input-shell icon="PersonOutlineOutlined">
+
+                        <input class="input"
+                               id="login"
+                               name="login"
+                               type="text"
+                               autocomplete="username"
+                               autocapitalize="none"
+                               spellcheck="false"
+                               v-model.trim="$auth.login"
+                               :aria-invalid="$auth.message?.invalidCredentials ? 'true' : null"
+                               :aria-describedby="$auth.message?.invalidCredentials ? 'auth-feedback' : null"
+                               v-on:input="$auth.clearCredentialError(); if ($auth.isRegister && !$auth.nameTouched) $auth.displayName = $event.target.value.trim()"
+                               v-bind="$auth.rules.userName"
+                               :placeholder="$auth.isRegister
+                                   ? 'Придумайте логин'
+                                   : 'Введите логин'" />
+                    </input-shell>
+                </div>
+
+                <div class="field" v-if="$auth.isRegister">
+                    <label class="field-label" for="display-name">Отображаемое имя</label>
+                    <input-shell icon="BadgeOutlined">
+                        <input class="input" id="display-name" name="displayName" autocomplete="nickname"
+                               v-on:input="$auth.nameTouched = true" v-model.trim="$auth.displayName" v-bind="$auth.rules.displayName"
+                               placeholder="Как вас будут видеть другие" />
+                    </input-shell>
+                </div>
+
+                <div class="field">
+                    <label class="field-label" for="password">
+                        Пароль
+                    </label>
+
+                    <input-shell icon="LockOutlined" class="password-field">
+
+                        <input class="input"
+                               id="password"
+                               name="password"
+                               v-model="$auth.password"
+                               :aria-invalid="$auth.message?.invalidCredentials ? 'true' : null"
+                               :aria-describedby="$auth.message?.invalidCredentials ? 'auth-feedback' : null"
+                               v-on:input="$auth.clearCredentialError()"
+                               v-bind="$auth.rules.password"
+                               :type="$auth.showPassword
+                                   ? 'text'
+                                   : 'password'"
+                               :autocomplete="$auth.isRegister
+                                   ? 'new-password'
+                                   : 'current-password'"
+                               :placeholder="$auth.isRegister
+                                   ? 'Придумайте пароль'
+                                   : 'Введите пароль'" />
+
+                        <button class="password-toggle"
+                                type="button"
+                                :aria-label="$auth.showPassword
+                                    ? 'Скрыть пароль'
+                                    : 'Показать пароль'"
+                                v-on:click="$auth.showPassword = !$auth.showPassword">
+
+                            <material-icon aria-hidden="true"
+                                :name="$auth.showPassword
+                                    ? 'VisibilityOffOutlined'
+                                    : 'VisibilityOutlined'"
+                                :size="20">
+                            </material-icon>
+
+                        </button>
+                    </input-shell>
+                </div>
+
+                <div class="field" v-if="$auth.isRegister">
+                    <label class="field-label" for="confirm-password">
+                        Повторите пароль
+                    </label>
+
+                    <input-shell icon="LockOutlined">
+
+                        <input class="input"
+                               id="confirm-password"
+                               name="confirmPassword"
+                               :type="$auth.showPassword
+                                   ? 'text'
+                                   : 'password'"
+                               autocomplete="new-password"
+                               v-model="$auth.confirmPassword"
+                               v-bind="$auth.rules.password"
+                               placeholder="Повторите пароль" />
+                    </input-shell>
+                </div>
+
+                <p v-if="$auth.message" id="auth-feedback" class="feedback" :data-kind="$auth.message.kind"
+                   :role="$auth.message.kind === 'error' ? 'alert' : 'status'">{{ $auth.message.text }}</p>
+
+                <label class="checkbox-row" v-if="!$auth.isRegister">
+                    <input class="checkbox"
+                           type="checkbox"
+                           v-model="$auth.rememberMe" />
+
+                    Запомнить меня
+                </label>
+
+                <button class="btn btn-primary w-full" type="submit" :disabled="$auth.busy">
+                    <material-icon :name="$auth.isRegister ? 'PersonAddOutlined' : 'LoginOutlined'"
+                                   :size="20" aria-hidden="true"></material-icon>
+                    {{ $auth.isRegister
+                        ? 'Зарегистрироваться'
+                        : 'Войти' }}
+                </button>
+
+            </form>
+
+            <div class="auth-footer" v-if="$auth.canRegister">
+                <span class="text-muted">
+                    {{ $auth.isRegister
+                        ? 'Уже есть аккаунт?'
+                        : 'Нет аккаунта?' }}
+                </span>
+
+                <a class="auth-switch"
+                   :href="$auth.isRegister ? '/login' : '/register'"
+                   v-on:click="$auth.switchMode($event)">
+                    <material-icon :name="$auth.isRegister ? 'LoginOutlined' : 'PersonAddOutlined'"
+                                   :size="16" aria-hidden="true"></material-icon>
+                    {{ $auth.isRegister
+                        ? 'Войти'
+                        : 'Зарегистрироваться' }}
+                </a>
+            </div>
+        </template>
+
+    </div>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/Pages/Auth.cshtml.js" asp-append-version="true"></script>
+}

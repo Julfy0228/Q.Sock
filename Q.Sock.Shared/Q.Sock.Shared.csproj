@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="Resources\Fonts\Inter\InterVariable-Italic.ttf" />
+    <None Remove="Resources\Fonts\Inter\InterVariable.ttf" />
+    <None Remove="Resources\MaterialIcons\material-icons.json.br" />
+    <None Remove="Resources\Themes\dark.json" />
+    <None Remove="Resources\Themes\light.json" />
+    <None Remove="Resources\Themes\midnight.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Fonts\Inter\InterVariable-Italic.ttf" />
+    <EmbeddedResource Include="Resources\Fonts\Inter\InterVariable.ttf" />
+    <EmbeddedResource Include="Resources\logo.svg">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\MaterialIcons\material-icons.json.br" />
+    <EmbeddedResource Include="Resources\Audio\*.wav" />
+    <EmbeddedResource Include="Resources\notification-icon.png" />
+    <EmbeddedResource Include="Resources\Themes\dark.json" />
+    <EmbeddedResource Include="Resources\Themes\light.json" />
+    <EmbeddedResource Include="Resources\Themes\midnight.json" />
+  </ItemGroup>
+
+</Project>

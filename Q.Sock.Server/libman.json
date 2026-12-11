@@ -1,0 +1,15 @@
+{
+  "version": "3.0",
+  "defaultProvider": "unpkg",
+  "libraries": [
+    {
+      "library": "vue@3.5.47",
+      "destination": "wwwroot/lib/vue/",
+      "files": [
+        "LICENSE",
+        "dist/vue.global.js",
+        "dist/vue.global.prod.js"
+      ]
+    }
+  ]
+}

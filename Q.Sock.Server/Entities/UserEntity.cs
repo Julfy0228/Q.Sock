@@ -1,0 +1,17 @@
+using Microsoft.AspNetCore.Identity;
+
+namespace Q.Sock.Server.Entities;
+
+public sealed class UserEntity : IdentityUser<Guid>
+{
+    public DateTime? RegisteredAtUtc { get; set; } = DateTime.UtcNow;
+    public string? BannerColor { get; set; }
+    public Guid? BannerImageVersion { get; set; }
+    public Guid? AvatarVersion { get; set; }
+    public byte[]? AvatarData { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string CustomStatus { get; set; } = "";
+    public bool IsAdmin { get; set; }
+    public bool IsSuspended { get; set; }
+    public string UniversityLogin { get; set; } = "";
+}

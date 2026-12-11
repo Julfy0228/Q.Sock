@@ -1,0 +1,143 @@
+import AudioControls from "./AudioControls.js";
+import CallAvatar from "./CallAvatar.js";
+import ScreenShareAudioControls from "./ScreenShareAudioControls.js";
+import { shareFrameRates, shareQualities } from "./useCall.js";
+import IconButton from "../../components/IconButton.js";
+import SelectField from "../../components/SelectField.js";
+import TrackVideo from "./TrackVideo.js";
+
+export default {
+    components: { AudioControls, CallAvatar, IconButton, ScreenShareAudioControls, SelectField, TrackVideo },
+    props: { people: Array, media: Object, profiles: Object, me: Object },
+    setup(props) {
+        const stage = Vue.ref(null);
+        const grid = Vue.ref(null);
+        const area = Vue.shallowRef({width:0,height:0});
+        const expanded = Vue.ref(null);
+        const expandedId = Vue.computed(() => props.people.some(person => person.id === expanded.value) ? expanded.value : null);
+        const activeTile = Vue.ref(null);
+        const swaps = Vue.reactive({});
+        const hideMini = Vue.reactive({});
+        const settings = Vue.ref(null);
+        const gridLayout = Vue.computed(() => {
+            if (expandedId.value) return {};
+            const {width, height} = area.value;
+            const count = props.people.length;
+            let fit = {columns:1, size:0};
+            for (let columns = 1; columns <= count; columns++) {
+                const rows = Math.ceil(count / columns);
+                const size = Math.floor(Math.min((width-8*(columns-1))/columns,
+                    (height-8*(rows-1))/rows*1.6));
+                if (size > fit.size) fit = { columns, size };
+            }
+            return fit.size > 0 ? {gridTemplateColumns:"repeat(" + fit.columns + "," + fit.size + "px)"} : {};
+        });
+        let observer;
+        const idle = Vue.ref(false);
+        let timer;
+        function wake() {
+            idle.value = false;
+            clearTimeout(timer);
+            timer = setTimeout(() => idle.value = true, 2200);
+        }
+        function toggleTile(id) {
+            expanded.value = expandedId.value === id ? null : id;
+            activeTile.value = id;
+            settings.value = null;
+            wake();
+        }
+        function closeTileOverlay(event) {
+            if (settings.value) settings.value = null;
+            else if (expandedId.value) toggleTile(expandedId.value);
+            else return;
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        function nameOf(person) {
+            return person.local ? props.me.displayName || props.me.userName : props.profiles[person.userId]?.name || person.name;
+        }
+        Vue.onMounted(() => {
+            document.addEventListener("fullscreenchange", wake);
+            observer = new ResizeObserver(([entry]) => { area.value = entry.contentRect; });
+            observer.observe(grid.value);
+            wake();
+        });
+        Vue.onUnmounted(() => { clearTimeout(timer); observer?.disconnect(); document.removeEventListener("fullscreenchange",wake); });
+        function fullscreen() {
+            if (document.fullscreenElement) void document.exitFullscreen();
+            else if (stage.value?.requestFullscreen) void stage.value.requestFullscreen().catch(() => {});
+        }
+        return { stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
+            settings, fullscreen, idle, wake, toggleTile, closeTileOverlay, nameOf };
+    },
+    template: `<section class="call-stage" ref="stage" :class="{idle}" @pointermove="wake" @pointerdown="wake"
+        @focusin="wake" @keydown="wake" @keydown.esc="closeTileOverlay">
+        <div ref="grid" class="call-grid" :style="gridLayout" :class="{ 'call-expanded': !!expandedId }">
+            <article v-for="person in people" v-show="!expandedId || expandedId === person.id" :key="person.id"
+                class="call-tile" :class="{ 'call-speaking': person.speaking && !person.muted,
+                    'call-tile-media': person.camera.attach || person.screen.attach,
+                    'call-tile-awake': !idle && activeTile === person.id }"
+                @pointermove="activeTile = person.id" @pointerdown="activeTile = person.id"
+                @contextmenu.prevent="!person.local && (settings = settings === person.id ? null : person.id)">
+                <track-video v-if="person.screen.attach || person.camera.attach"
+                    :track="person.screen.attach && (!swaps[person.id] || !person.camera.attach) ? person.screen : person.camera"></track-video>
+                <call-avatar v-else :id="person.userId"
+                    :name="nameOf(person)"
+                    :version="person.local ? me.avatarVersion : profiles[person.userId]?.avatarVersion"></call-avatar>
+                <button type="button" class="call-tile-target" :aria-label="'Развернуть или свернуть карточку: ' + nameOf(person)"
+                    :aria-pressed="expandedId === person.id" @click="toggleTile(person.id)"></button>
+                <div v-if="person.screen.attach && person.camera.attach && !hideMini[person.id]" class="call-mini"><button type="button"
+                    aria-label="Поменять камеру и демонстрацию местами" @click="swaps[person.id] = !swaps[person.id]">
+                    <track-video :track="swaps[person.id] ? person.screen : person.camera"></track-video></button><icon-button class="mini-hide" icon="RemoveOutlined" label="Скрыть миниатюру" @click="hideMini[person.id] = true"></icon-button></div>
+                <div class="call-tile-tools">
+                    <icon-button v-if="person.screen.attach && person.camera.attach && hideMini[person.id]" icon="PictureInPictureAltOutlined"
+                        :label="hideMini[person.id] ? 'Показать миниатюру' : 'Скрыть миниатюру'" @click="hideMini[person.id] = !hideMini[person.id]"></icon-button>
+                    <icon-button v-if="!person.local" icon="MoreVertOutlined" :label="media.active?.canModerateAudio ? 'Настройки участника' : 'Громкость участника'"
+                        @click="settings = settings === person.id ? null : person.id"></icon-button>
+                </div>
+                <div v-if="settings === person.id" class="chat-flyout call-volume">
+                    <label v-for="[kind, label] in [['voice','Голос'], ['screen','Демонстрация']]" :key="kind">{{ label }}
+                        <input type="range" min="0" max="100" :value="media.volume(person.userId, kind)"
+                            @input="media.setVolume(person.userId, kind, Number($event.target.value))">
+                        {{ media.volume(person.userId, kind) }}%</label>
+                    <div v-if="media.active?.canModerateAudio" class="call-moderation">
+                        <button v-if="!person.soundLocked" type="button" class="chat-list-row" :class="{ 'chat-danger': !person.microphoneLocked }"
+                            :disabled="media.busy.has('moderate:' + person.userId)"
+                            @click="media.moderateAudio(person.userId, person.microphoneLocked ? 'allow-mic' : 'mute')">
+                            <material-icon :name="person.microphoneLocked ? 'MicOutlined' : 'MicOffOutlined'" :size="18"></material-icon>
+                            {{ person.microphoneLocked ? 'Разрешить микрофон' : 'Отключить микрофон' }}
+                        </button>
+                        <button type="button" class="chat-list-row" :class="{ 'chat-danger': !person.soundLocked }"
+                            :disabled="media.busy.has('moderate:' + person.userId)"
+                            @click="media.moderateAudio(person.userId, person.soundLocked ? 'allow-sound' : 'deafen')">
+                            <material-icon :name="person.soundLocked ? 'HeadsetOutlined' : 'HeadsetOffOutlined'" :size="18"></material-icon>
+                            {{ person.soundLocked ? 'Разрешить звук' : 'Отключить звук' }}
+                        </button>
+                    </div>
+                </div>
+                <div class="call-tile-name"><strong>{{ nameOf(person) }}</strong>
+                    <material-icon v-if="person.deaf || person.muted" :name="person.deaf ? 'HeadsetOffOutlined' : 'MicOffOutlined'" :size="16"
+                        :class="{ 'chat-danger': person.deaf ? person.soundLocked : person.microphoneLocked }"
+                        :title="person.soundLocked ? 'Звук отключён модератором' : person.microphoneLocked && !person.deaf ? 'Микрофон отключён модератором' : null"></material-icon>
+                    <material-icon v-if="person.camera.attach" name="VideocamOutlined" :size="16"></material-icon>
+                    <material-icon v-if="person.screen.attach" name="ScreenShareOutlined" :size="16"></material-icon>
+                </div>
+            </article>
+        </div>
+        <div class="call-controls">
+            <audio-controls :media="media"></audio-controls>
+            <icon-button :icon="media.camera ? 'VideocamOutlined' : 'VideocamOffOutlined'" label="Камера" :active="media.camera" :disabled="media.busy.has('camera')" @click="media.toggle('camera')"></icon-button>
+            <icon-button icon="ScreenShareOutlined" label="Демонстрация экрана" :active="media.screen" :disabled="media.busy.has('screen')" @click="media.toggle('screen')"></icon-button>
+            <screen-share-audio-controls :media="media"></screen-share-audio-controls>
+            <select-field class="share-quality" compact label="Качество демонстрации" :model-value="media.quality" @update:model-value="media.setShareOption('quality', $event)">
+                <option v-for="height in shareQualities" :key="height" :value="String(height)">{{height}}p</option>
+            </select-field>
+            <select-field class="share-quality share-frame-rate" compact label="Частота кадров демонстрации"
+                :model-value="media.frameRate" @update:model-value="media.setShareOption('frameRate', $event)">
+                <option v-for="fps in shareFrameRates" :key="fps" :value="String(fps)">{{fps}} FPS</option>
+            </select-field>
+            <icon-button icon="FullscreenOutlined" label="Полноэкранный режим" @click="fullscreen"></icon-button>
+            <icon-button icon="CallEndOutlined" label="Отключиться" danger @click="media.leave()"></icon-button>
+        </div>
+    </section>`
+};

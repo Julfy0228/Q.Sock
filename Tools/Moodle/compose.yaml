@@ -1,0 +1,115 @@
+name: qsock-moodle-test
+
+services:
+  db:
+    image: mariadb:11.4
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_DATABASE: moodle
+      MARIADB_USER: moodle
+      MARIADB_PASSWORD: fixture-moodle-database
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  tls:
+    image: qsock-moodle-test-php
+    build:
+      context: .
+      dockerfile: Moodle.Dockerfile
+      additional_contexts:
+        moodle-src: https://github.com/moodle/moodle.git#refs/tags/v4.5.17
+        qsock-plugins: ../../integrations/moodle
+    command: ["/bin/sh", "/opt/qsock/create-tls.sh"]
+    volumes:
+      - tls:/tls
+
+  moodle:
+    image: qsock-moodle-test-php
+    depends_on:
+      db:
+        condition: service_healthy
+      tls:
+        condition: service_completed_successfully
+    command: ["/bin/sh", "/opt/qsock/start-moodle.sh"]
+    ports:
+      - "127.0.0.1:18091:80"
+    volumes:
+      - moodle:/var/moodledata
+      - tls:/tls:ro
+    networks:
+      default: {}
+      moodle-https: {}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost/login/index.php"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  server:
+    image: qsock-moodle-test-server
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Server.Dockerfile
+      additional_contexts:
+        qsock-release: ${QSOCK_LINUX_SERVER:-../../artifacts/moodle-test/server}
+        qsock-server-plugin: ${QSOCK_MOODLE_PLUGIN:-../../artifacts/moodle-test/Plugins}
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      Logging__LogLevel__Microsoft: Warning
+      State__Directory: /var/qsock/state
+      Storage__Directory: /var/qsock/storage
+      Modules__server-info__Enabled: "true"
+      Modules__moodle__SiteId: qsock-test
+      Modules__moodle__SharedSecret: qsock-moodle-fixture-for-local-use-only
+      LiveKit__Url: wss://localhost:17880
+      LiveKit__ServiceUrl: http://livekit:7880
+      LiveKit__ApiKey: qsocktest
+      LiveKit__ApiSecret: qsock-livekit-fixture-for-local-use-only
+    volumes:
+      - server:/var/qsock
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit.yaml"]
+    ports:
+      - "127.0.0.1:17881:17881/tcp"
+      - "127.0.0.1:17882:17882/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+
+  proxy:
+    image: caddy:2-alpine
+    depends_on:
+      tls:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:17246:17246"
+      - "127.0.0.1:17880:17880"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/tls:ro
+    networks:
+      default: {}
+      moodle-https:
+        aliases: [qsock]
+
+networks:
+  moodle-https:
+    internal: true
+    ipam:
+      config:
+        # Reserved for documentation and confined to this stand.
+        - subnet: 192.0.2.0/28
+
+volumes:
+  db:
+  moodle:
+  server:
+  tls:

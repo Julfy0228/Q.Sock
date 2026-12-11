@@ -1,0 +1,134 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Q.Sock.Server.Data;
+using Q.Sock.Server.Entities;
+using Q.Sock.Shared.Models;
+
+namespace Q.Sock.Server.Services;
+
+public sealed class ApiException(int status, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
+public static class PrincipalExtensions
+{
+    public static Guid UserId(this ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            ? id
+            : throw new ApiException(401, "Требуется вход.");
+}
+
+public sealed class AccessService(ChatDbContext db)
+{
+    public async Task<UserEntity> User(Guid id) =>
+        await db.Users.FindAsync(id) is { IsSuspended: false } u
+            ? u
+            : throw new ApiException(403, "Аккаунт недоступен.");
+
+    public async Task Admin(Guid id)
+    {
+        if (!(await User(id)).IsAdmin)
+            throw new ApiException(403, "Только администратор сервера.");
+    }
+
+    public async Task<ChatParticipantEntity> Chat(Guid chatId, Guid userId, bool write = false)
+    {
+        await User(userId);
+        var p = await db.ChatParticipants.FindAsync(chatId, userId);
+        if (p is not { Active: true })
+            throw new ApiException(403, "Нет доступа к чату.");
+        if (write && !p.CanWrite)
+            throw new ApiException(403, "Отправка сообщений ограничена модератором.");
+        return p;
+    }
+
+    public async Task<ChatEntity> ManageChat(Guid chatId, Guid userId)
+    {
+        var p = await Chat(chatId, userId);
+        var chat =
+            await db.Chats.FindAsync(chatId) ?? throw new ApiException(404, "Чат не найден.");
+        if (p.Role is not ("owner" or "moderator") && !(await User(userId)).IsAdmin &&
+            (chat.SpaceId is not Guid spaceId || !await SpaceManagers(userId).ContainsAsync(spaceId)))
+            throw new ApiException(403, "Недостаточно прав.");
+        return chat;
+    }
+
+    public async Task<bool> CanModerateMessages(Guid chatId, Guid userId)
+    {
+        var participant = await Chat(chatId, userId);
+        var chat = await db.Chats.FindAsync(chatId);
+        if (chat?.Type == "direct")
+            return false;
+        if (participant.Role is "owner" or "moderator" || (await User(userId)).IsAdmin)
+            return true;
+        return chat?.SpaceId is Guid spaceId && await SpaceManagers(userId).ContainsAsync(spaceId);
+    }
+
+    public async Task<SpaceEntity> ManageSpace(Guid spaceId, Guid userId)
+    {
+        var space =
+            await db.Spaces.FindAsync(spaceId)
+            ?? throw new ApiException(404, "Пространство не найдено.");
+        var user = await User(userId);
+        var allowed = user.IsAdmin
+            ? await db.SpaceMembers.AnyAsync(member => member.SpaceId == spaceId && member.UserId == userId && member.Active)
+            : await SpaceManagers(userId).ContainsAsync(spaceId);
+        if (!allowed)
+            throw new ApiException(403, "Недостаточно прав.");
+        return space;
+    }
+
+    public IQueryable<Guid> SpaceManagers(Guid userId, bool includeModerators = true) =>
+        db.SpaceMembers.Where(member => member.UserId == userId && member.Active &&
+            (member.Role == "owner" || includeModerators && member.Role == "moderator" ||
+                db.SpaceRoleAssignments.Any(assignment => assignment.SpaceId == member.SpaceId &&
+                    assignment.UserId == userId && db.SpaceRoles.Any(role => role.SpaceId == member.SpaceId &&
+                        role.Id == assignment.RoleId && role.CanAdminister))))
+            .Select(member => member.SpaceId);
+
+    public async Task<bool> HasSpaceOwnerAuthority(SpaceEntity space, Guid userId) =>
+        (await User(userId)).IsAdmin || space.OwnerId == userId;
+
+    public async Task EnsureSpaceMemberManagement(SpaceEntity space, Guid actor, Guid target, bool grantsModerator = false)
+    {
+        if (space.OwnerId == target || target == actor)
+            throw new ApiException(403, "Нельзя менять владельца или собственные права.");
+        var globalAdmin = (await User(actor)).IsAdmin;
+        if (!globalAdmin && await db.Users.AnyAsync(user => user.Id == target && user.IsAdmin))
+            throw new ApiException(403, "Нельзя ограничить администратора сервера.");
+        if (!globalAdmin && space.OwnerId != actor &&
+            (grantsModerator || !await SpaceManagers(actor, includeModerators: false).ContainsAsync(space.Id) ||
+                await SpaceManagers(target).ContainsAsync(space.Id)))
+            throw new ApiException(403, "Недостаточно прав для управления этим участником.");
+    }
+
+    public async Task EnsureSpaceChatTarget(ChatEntity chat, Guid actor, Guid target)
+    {
+        if (chat.SpaceId is not Guid spaceId || (await User(actor)).IsAdmin)
+            return;
+        var owner = await db.Spaces.Where(space => space.Id == spaceId)
+            .Select(space => space.OwnerId).SingleAsync();
+        if (target == owner || await db.Users.AnyAsync(user => user.Id == target && user.IsAdmin)
+            || actor != owner && await SpaceManagers(target).ContainsAsync(spaceId))
+            throw new ApiException(403, "Недостаточно прав для управления этим участником.");
+    }
+
+    public async Task<ServerPolicy> Policy() =>
+        await db.Settings.FindAsync("policy") is { } row
+            ? System.Text.Json.JsonSerializer.Deserialize<ServerPolicy>(row.Json) ?? new()
+            : new();
+
+    public void Audit(Guid? actor, string action, object target) =>
+        db.AuditLog.Add(
+            new()
+            {
+                ActorId = actor,
+                Action = action,
+                Target = target.ToString() ?? "",
+            }
+        );
+
+    public static string Pair(Guid a, Guid b) =>
+        string.Join(":", new[] { a.ToString("N"), b.ToString("N") }.Order(StringComparer.Ordinal));
+}

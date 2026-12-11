@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <script src="~/js/services/themes.js" asp-append-version="true"></script>
+    <style>
+        :root { background-color: var(--background, Canvas); }
+        :root[data-theme="dark"] { color-scheme: dark; }
+        [v-cloak] { display: none !important; }
+    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Q.Sock - @ViewData["Title"]</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/Q.Sock.Server.styles.css" asp-append-version="true" />
+    <link rel="icon" type="image/png" sizes="192x192" href="~/resources/notification-icon.png" asp-append-version="true" />
+</head>
+<body>
+    <div id="app" v-cloak>
+        @if (ViewData["Workspace"] is not true)
+        {
+        <div class="theme-picker" v-show="@(ViewData["AuthPage"] is true ? "$auth.ready" : "true")">
+            <help-button></help-button><theme-field palette></theme-field>
+        </div>
+
+        }
+
+        @if (ViewData["Workspace"] is true)
+        {
+            @RenderBody()
+        }
+        else
+        {
+            <main>
+                @RenderBody()
+            </main>
+        }
+    </div>
+
+    <environment include="Development">
+        <script src="~/lib/vue/dist/vue.global.js" asp-append-version="true"></script>
+    </environment>
+
+    <environment exclude="Development">
+        <script src="~/lib/vue/dist/vue.global.prod.js" asp-append-version="true"></script>
+    </environment>
+
+    @await RenderSectionAsync("Scripts", required: false)
+
+    <script type="module" src="~/js/site.js" asp-append-version="true"></script>
+</body>
+</html>
