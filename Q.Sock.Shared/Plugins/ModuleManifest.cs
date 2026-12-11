@@ -1,4 +1,4 @@
-namespace Q.Sock.Shared.Models.Modules;
+namespace Q.Sock.Shared.Plugins;
 
 public sealed record ModuleManifest(string Id, string Title, int SchemaVersion, ModuleScreen[] Screens);
 

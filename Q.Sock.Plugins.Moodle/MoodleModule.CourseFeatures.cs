@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Q.Sock.Server.Services;
-using Q.Sock.Shared.Models.Modules;
+using Q.Sock.Shared.Plugins;
 
 namespace Q.Sock.Server.Modules.Moodle;
 

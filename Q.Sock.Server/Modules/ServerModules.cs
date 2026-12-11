@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
-using Q.Sock.Shared.Models.Modules;
+using Q.Sock.Shared.Plugins;
 
 namespace Q.Sock.Server.Modules;
 

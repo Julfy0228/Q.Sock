@@ -65,7 +65,7 @@ public sealed class MoodlePluginLoadingTests
         try
         {
             var pluginDirectory = Directory.CreateDirectory(Path.Combine(fixture, "Plugins")).FullName;
-            var library = typeof(Q.Sock.Shared.Models.Modules.ModuleManifest).Assembly.Location;
+            var library = typeof(Q.Sock.Shared.Plugins.ModuleManifest).Assembly.Location;
             File.Copy(library, Path.Combine(pluginDirectory, Path.GetFileName(library)));
             var builder = WebApplication.CreateBuilder();
             builder.Configuration["Plugins:Directory"] = pluginDirectory;
