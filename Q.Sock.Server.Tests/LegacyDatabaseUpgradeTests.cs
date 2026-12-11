@@ -1,0 +1,114 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Q.Sock.Server.Data;
+using Q.Sock.Server.Entities;
+
+namespace Q.Sock.Server.Tests;
+
+public sealed class LegacyDatabaseUpgradeTests
+{
+    [Test]
+    public async Task MasterDatabaseUpgradesWithoutLosingMessengerData()
+    {
+        var fixture = Environment.GetEnvironmentVariable("QSOCK_LEGACY_DATABASE");
+        if (string.IsNullOrEmpty(fixture))
+            Assert.Ignore("The real master database fixture is generated in the upgrade CI job.");
+        Assert.That(File.Exists(fixture), Is.True);
+
+        await using var old = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = fixture, Mode = SqliteOpenMode.ReadOnly,
+        }.ToString());
+        await old.OpenAsync();
+        await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+        await connection.OpenAsync();
+        old.BackupDatabase(connection);
+
+        async Task Execute(string sql)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync();
+        }
+        async Task<long> Count(string sql)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return Convert.ToInt64(await command.ExecuteScalarAsync());
+        }
+
+        await Execute("""
+            INSERT INTO AspNetUsers (Id, UserName, NormalizedUserName, DisplayName, PasswordHash, IsAdmin,
+                IsStudent, IsSuspended, UniversityLogin, EmailConfirmed, PhoneNumberConfirmed,
+                TwoFactorEnabled, LockoutEnabled, AccessFailedCount, AvatarData)
+            VALUES ('11111111-1111-4111-8111-111111111111', 'LegacyUser', 'LEGACYUSER', 'Legacy',
+                'test-hash', 1, 1, 0, 'old-login', 0, 0, 0, 0, 0, X'010203');
+            INSERT INTO Guilds (Id, OwnerId, Name, Managed, DeletionRequested, AvatarData)
+            VALUES ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111',
+                'Legacy space', 1, 0, X'0405');
+            INSERT INTO GuildMembers (GuildId, UserId, Role, GroupsJson, Active)
+            VALUES ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111',
+                'owner', '["group"]', 1);
+            INSERT INTO SpaceRoles (GuildId, Id, Name, SeparateSection, Position)
+            VALUES ('22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', 'Role', 1, 0);
+            INSERT INTO SpaceRoleAssignments (GuildId, UserId, RoleId)
+            VALUES ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111',
+                '33333333-3333-4333-8333-333333333333');
+            INSERT INTO Chats (Id, GuildId, OwnerId, Name, Type, Managed)
+            VALUES ('44444444-4444-4444-8444-444444444444', '22222222-2222-4222-8222-222222222222',
+                '11111111-1111-4111-8111-111111111111', 'Channel', 'channel', 1);
+            INSERT INTO ChatParticipants (ChatId, UserId, Role, CanWrite, CanSpeak, CanConnect, CanShare, Active)
+            VALUES ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111',
+                'owner', 1, 1, 1, 1, 1);
+            INSERT INTO Messages (Id, SenderId, Text, SentAt, ChatId)
+            VALUES ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111',
+                'Original message', '2026-12-01 10:00:00+00:00', '44444444-4444-4444-8444-444444444444');
+            INSERT INTO Attachments (Id, ChatId, UploadedBy, MessageId, Name, ContentType, StorageKey, Size)
+            VALUES ('66666666-6666-4666-8666-666666666666', '44444444-4444-4444-8444-444444444444',
+                '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
+                'image.png', 'image/png', 'legacy-file', 123);
+            INSERT INTO MessageReceipts (MessageId, UserId, ReadAtUtc)
+            VALUES ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', '2026-12-01 10:01:00');
+            INSERT INTO Calls (Id, ChatId, OrganizerId, Title, Status, CreatedAtUtc, StartsAtUtc, DurationMinutes,
+                Reminder, ReminderSent, MaterialsJson, CalendarPublished)
+            VALUES ('77777777-7777-4777-8777-777777777777', '44444444-4444-4444-8444-444444444444',
+                '11111111-1111-4111-8111-111111111111', 'Lesson', 'scheduled', '2026-12-01 10:00:00',
+                '2026-12-05 10:00:00', 90, 1, 0, '[]', 1);
+            INSERT INTO DeviceSessions (Id, UserId, DeviceId, DeviceName, RefreshTokenHash, CreatedAtUtc, LastActivityAtUtc, ExpiresAtUtc)
+            VALUES ('88888888-8888-4888-8888-888888888888', '11111111-1111-4111-8111-111111111111',
+                'device', 'Legacy device', 'test-token-hash', '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2027-01-01 00:00:00');
+            """);
+
+        await using var db = new ChatDbContext(new DbContextOptionsBuilder<ChatDbContext>().UseSqlite(connection).Options);
+        await LegacyDatabaseUpgrade.PrepareAsync(db);
+        await db.Database.MigrateAsync();
+        var user = await db.Users.SingleAsync();
+        var space = await db.Spaces.SingleAsync();
+        var chat = await db.Chats.SingleAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(user.UserName, Is.EqualTo("legacyuser"));
+            Assert.That(user.PasswordHash, Is.EqualTo("test-hash"));
+            Assert.That(user.AvatarData, Is.EqualTo(new byte[] { 1, 2, 3 }));
+            Assert.That(space.Name, Is.EqualTo("Legacy space"));
+            Assert.That(space.AvatarData, Is.EqualTo(new byte[] { 4, 5 }));
+            Assert.That(chat.SpaceId, Is.EqualTo(space.Id));
+        });
+        Assert.That((await db.Messages.SingleAsync()).Text, Is.EqualTo("Original message"));
+        Assert.That((await db.Attachments.SingleAsync()).StorageKey, Is.EqualTo("legacy-file"));
+        Assert.That((await db.Attachments.SingleAsync()).Kind, Is.EqualTo("image"));
+        Assert.That(await db.MessageReceipts.CountAsync(), Is.EqualTo(1));
+        Assert.That(await db.SpaceRoleAssignments.CountAsync(), Is.EqualTo(1));
+        Assert.That(await db.DeviceSessions.CountAsync(), Is.EqualTo(1));
+        Assert.That(await Count("SELECT COUNT(*) FROM LegacyCallSchedule WHERE DurationMinutes=90 AND Title='Lesson'"), Is.EqualTo(1));
+        Assert.That(await Count("SELECT COUNT(*) FROM LegacySpaceMemberGroups WHERE GroupsJson='[\"group\"]'"), Is.EqualTo(1));
+        Assert.That(await Count("SELECT COUNT(*) FROM pragma_foreign_key_check"), Is.Zero);
+
+        db.Spaces.Add(new SpaceEntity { Id = Guid.NewGuid(), OwnerId = user.Id, Name = "New space" });
+        await db.SaveChangesAsync();
+        await LegacyDatabaseUpgrade.PrepareAsync(db);
+        await db.Database.MigrateAsync();
+        Assert.That(await db.Spaces.CountAsync(), Is.EqualTo(2));
+        Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
+    }
+}
