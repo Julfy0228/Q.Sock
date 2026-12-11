@@ -1,0 +1,81 @@
+name: Publish Server 0.3.0 preview
+on:
+  push:
+    branches: [next]
+    paths: ['.github/workflows/server-030-preview.yml']
+permissions:
+  contents: read
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            installer: install.sh
+          - os: windows-latest
+            rid: win-x64
+            installer: install.ps1
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-default-type=module --test tests/module-ui.test.mjs
+      - run: dotnet test Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj -c Release
+      - name: Publish and package server
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (dotnet msbuild Q.Sock.Server/Q.Sock.Server.csproj -getProperty:Version).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve server version' }
+          if ($env:GITHUB_REF -like 'refs/tags/server/v*') { $version = $env:GITHUB_REF_NAME.Substring(8) }
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') { throw 'Invalid server version' }
+          dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r '${{ matrix.rid }}' --self-contained true "-p:QSockServerVersion=$version" -o package/server
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+          Copy-Item '${{ matrix.installer }}' package/
+          Copy-Item LICENSE.txt package/
+          $archive = "Q.Sock.Server-$version-${{ matrix.rid }}.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path package).Path, (Join-Path $PWD $archive))
+          [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $PWD $archive), (Join-Path $PWD 'verify-package'))
+          if ('${{ matrix.rid }}' -eq 'linux-x64') {
+            bash -n verify-package/install.sh
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid installer' }
+            bash verify-package/install.sh --check
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid Linux payload' }
+          } else {
+            & ./verify-package/install.ps1 -Check
+          }
+          if (-not (Test-Path verify-package/server/Q.Sock.Shared.dll -PathType Leaf)) { throw 'Missing Shared DLL' }
+          "archive=$archive" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.rid }}
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+  release-server:
+    needs: server
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: server-*
+          merge-multiple: true
+          path: artifacts
+      - name: Publish server 0.3.0 preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create server/v0.3.0 artifacts/*.zip --target "$GITHUB_SHA" --title "Q.Sock Server 0.3.0" --prerelease --latest=false --notes "Preview from next. Browser client, LiveKit calls, external plugins. Back up the v0.2.1 database and configuration before upgrading. Existing Debian installations must preserve /etc/qsock.env and their systemd service. LiveKit is required for calls."
+          gh release view server/v0.3.0 --json tagName,isPrerelease,assets --jq '{tag:.tagName,prerelease:.isPrerelease,assets:[.assets[].name]}'
