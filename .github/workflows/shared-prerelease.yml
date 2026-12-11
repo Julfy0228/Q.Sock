@@ -1,0 +1,17 @@
+name: Mark Shared 0.1.0 as prerelease
+on:
+  push:
+    branches: [next]
+    paths: ['.github/workflows/shared-prerelease.yml']
+permissions:
+  contents: write
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update existing release metadata only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit shared/v0.1.0 --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
+          gh release view shared/v0.1.0 --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets --jq '{tag: .tagName, prerelease: .isPrerelease, assets: [.assets[].name]}'
