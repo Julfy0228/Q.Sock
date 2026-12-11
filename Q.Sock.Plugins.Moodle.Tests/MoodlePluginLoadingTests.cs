@@ -20,7 +20,8 @@ public sealed class MoodlePluginLoadingTests
         {
             var plugins = Path.Combine(fixture, "Plugins");
             var pluginDirectory = Directory.CreateDirectory(subdirectory ? Path.Combine(plugins, "integration") : plugins).FullName;
-            File.Copy(typeof(MoodleModule).Assembly.Location, Path.Combine(pluginDirectory, "Q.Sock.Moodle.dll"));
+            File.Copy(Environment.GetEnvironmentVariable("QSOCK_EXTERNAL_PLUGIN") ?? typeof(MoodleModule).Assembly.Location,
+                Path.Combine(pluginDirectory, "Q.Sock.Moodle.dll"));
 
             var builder = WebApplication.CreateBuilder();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -47,6 +48,8 @@ public sealed class MoodlePluginLoadingTests
 
             Assert.That(loaded, Is.Not.Null);
             Assert.That(loaded!.Manifest.Id, Is.EqualTo("moodle"));
+            Assert.That(loaded.GetType().Assembly.GetReferencedAssemblies().Select(name => name.Name),
+                Does.Not.Contain("Q.Sock.Server"));
             Assert.That(AssemblyLoadContext.GetLoadContext(loaded.GetType().Assembly),
                 Is.Not.EqualTo(AssemblyLoadContext.Default));
         }

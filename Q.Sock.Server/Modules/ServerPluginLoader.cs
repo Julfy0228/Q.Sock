@@ -66,7 +66,7 @@ public static partial class ServerModules
         protected override Assembly? Load(AssemblyName name)
         {
             // These assemblies supply the types exchanged by the host and the plugins.
-            if (name.Name is "Q.Sock.Server" or "Q.Sock.Shared" or "Microsoft.Data.Sqlite" ||
+            if (name.Name is "Q.Sock.Shared" or "Microsoft.Data.Sqlite" ||
                 name.Name?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true)
                 return Default.LoadFromAssemblyName(name);
             return resolver.ResolveAssemblyToPath(name) is { } path ? LoadFromAssemblyPath(path) : null;

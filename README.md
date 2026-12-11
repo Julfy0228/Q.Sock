@@ -2,6 +2,10 @@
 
 ## Сборка релиза
 
+GitHub Actions публикует сервер по тегам `server/v*`, а `Q.Sock.Shared.dll` — по тегам `shared/v*`.
+Shared не публикуется в NuGet. Для внешнего плагина используется DLL совместимой версии.
+
+
 Из корня репозитория запусти с .NET 10 SDK и PowerShell 7.2+:
 
 ```powershell
@@ -33,6 +37,19 @@ Windows запускает Q.Sock через планировщик задач, 
 Для установки через скрипты это `%ProgramData%\Q.Sock\Plugins` или `/etc/qsock/Plugins`.
 При запуске без отдельного `instance.json` папка `Plugins` лежит рядом с сервером.
 Путь можно указать в `Plugins:Directory`. При обновлении замени прежнюю DLL и перезапусти Q.Sock.
+
+## Разработка внешних плагинов
+
+Контракты расположены в `Q.Sock.Shared.Plugins`. Плагин не должен ссылаться на `Q.Sock.Server.dll`.
+Для сборки Moodle только с готовой DLL:
+
+```powershell
+dotnet build Q.Sock.Plugins.Moodle/Q.Sock.Plugins.Moodle.csproj -c Release -p:QSockSharedDll=/absolute/path/Q.Sock.Shared.dll
+```
+
+Сервер и плагин должны использовать совместимые версии Shared и EF Core. Плагины выполняются внутри
+процесса сервера и являются доверенным кодом, а не изолированной песочницей. Moodle использует
+свою MariaDB; серверный модуль использует таблицы SQLite Q.Sock через `IPluginDatabase`.
 
 ## Установка на существующий Moodle
 
