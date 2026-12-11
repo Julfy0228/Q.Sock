@@ -1,8 +1,6 @@
 using System.Text;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Data;
-using Q.Sock.Server.Services;
 using Q.Sock.Shared.Plugins;
 
 namespace Q.Sock.Server.Modules.Moodle;
@@ -69,8 +67,8 @@ public sealed partial class MoodleModule : ServerModule
 
     static partial void MapCourseFeatures(RouteGroupBuilder routes);
 
-    private static async Task<IResult> Redeem(HttpContext context, MoodleLaunchService launches, JwtTokenService tokens,
-        IDataProtectionProvider protection, IConfiguration configuration, IWebHostEnvironment environment)
+    private static async Task<IResult> Redeem(HttpContext context, MoodleLaunchService launches, IPluginAuthentication<HttpContext> authentication,
+        IWebHostEnvironment environment)
     {
         context.Response.Headers.CacheControl = "no-store";
         var (user, roomId) = await launches.Redeem(context.Request.Query["code"], context.RequestAborted);
@@ -87,8 +85,7 @@ public sealed partial class MoodleModule : ServerModule
                 MaxAge = TimeSpan.FromDays(365),
             });
         }
-        var session = await tokens.CreateSessionAsync(user, deviceId, "Веб-браузер · Moodle");
-        BrowserSessionCookie.Write(context, protection, configuration, environment, session, rememberMe: false);
+        await authentication.CreateBrowserSessionAsync(context, user.Id, deviceId, "Веб-браузер · Moodle");
         return Results.LocalRedirect($"/chats?id={roomId:D}");
     }
 }

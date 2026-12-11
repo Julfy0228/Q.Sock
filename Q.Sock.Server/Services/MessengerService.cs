@@ -14,8 +14,14 @@ public sealed partial class MessengerService(
     AccessService access,
     IHubContext<ChatHub> hub,
     UserPresence presence
-)
+) : IPluginMessenger
 {
+    Task IPluginMessenger.NotifySpaceMembershipChanged(Guid spaceId, Guid[] affectedUsers) =>
+        NotifySpaceMembershipChanged(spaceId, affectedUsers);
+
+    Task IPluginMessenger.NotifyMessage(Guid chatId, NewChatMessageInfo message) =>
+        NotifyChat(chatId, "message", message);
+
     public Task NotifySections(Guid spaceId) => NotifySpace(spaceId, "sections");
 
     public Task NotifySpaceRoles(Guid spaceId) => NotifySpace(spaceId, "space-roles");

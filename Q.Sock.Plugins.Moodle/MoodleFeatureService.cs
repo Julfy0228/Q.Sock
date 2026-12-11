@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Entities;
-using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
@@ -12,7 +11,7 @@ internal sealed record MoodleAudienceRequest(string[]? Groups, Guid[]? ExcludedU
 internal sealed record MoodlePolicyRequest(bool AllowSpaceCreation);
 
 internal sealed class MoodleFeatureService(
-    MoodleDbContext db, MoodleOptions options, AccessService access, TimeProvider clock)
+    MoodleDbContext db, MoodleOptions options, IPluginAccess access, TimeProvider clock)
 {
     private IQueryable<MoodleCourse> AvailableCourses(Guid user) =>
         db.MoodleCourses.Where(course => course.SiteId == options.SiteId &&
@@ -34,7 +33,7 @@ internal sealed class MoodleFeatureService(
 
     internal async Task<bool> CanManage(Guid? spaceId, Guid user, CancellationToken token) =>
         spaceId is Guid id && await IsCourse(id, user, token)
-        && ((await access.User(user)).IsAdmin || await access.SpaceManagers(user).ContainsAsync(id, token));
+        && await access.CanManageSpace(id, user, token);
 
     internal async Task<Guid?> SpaceForChat(Guid chatId, CancellationToken token) =>
         await db.Chats.AsNoTracking().Where(chat => chat.Id == chatId).Select(chat => chat.SpaceId).FirstOrDefaultAsync(token);
@@ -73,10 +72,10 @@ internal sealed class MoodleFeatureService(
     internal async Task<int> Plan(Guid spaceId, Guid user, MoodleLessonRequest request, CancellationToken token)
     {
         var course = await Course(spaceId, user, token);
-        await access.ManageSpace(spaceId, user);
+        await access.RequireSpaceManagement(spaceId, user);
         if (!await RoomQuery(course, user).AnyAsync(room => room.Id == request.ActivityId, token))
             throw new ApiException(400, "Выберите голосовую комнату этого курса.");
-        await access.ManageChat(request.ActivityId, user);
+        await access.RequireChatManagement(request.ActivityId, user);
         var title = request.Title?.Trim();
         if (title is null || title.Length is < 1 or > 100)
             throw new ApiException(400, "Название занятия должно содержать от 1 до 100 символов.");
@@ -139,7 +138,7 @@ internal sealed class MoodleFeatureService(
 
     internal async Task Assign(Guid spaceId, Guid user, MoodleSubgroupRequest request, CancellationToken token)
     {
-        await access.ManageSpace(spaceId, user);
+        await access.RequireSpaceManagement(spaceId, user);
         var subgroup = request.Subgroup switch
         {
             "1" => 1,
@@ -164,8 +163,8 @@ internal sealed class MoodleFeatureService(
     internal async Task<GroupRow[]> RoomAudience(Guid spaceId, Guid roomId, Guid user, CancellationToken token)
     {
         var course = await Course(spaceId, user, token);
-        await access.ManageSpace(spaceId, user);
-        var room = await access.ManageChat(roomId, user);
+        await access.RequireSpaceManagement(spaceId, user);
+        var room = await access.RequireChatManagement(roomId, user);
         if (room.Type != "room" || room.SpaceId != spaceId || !await HasRoom(course.SpaceId, roomId, user, token))
             throw new ApiException(404, "Учебная комната недоступна.");
         var valid = (await db.ChatParticipants.AsNoTracking()
@@ -206,7 +205,7 @@ internal sealed class MoodleFeatureService(
 
     internal async Task SetPolicy(Guid actor, bool allowed, CancellationToken token)
     {
-        await access.Admin(actor);
+        await access.RequireAdmin(actor);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         if (await db.MoodleStudentPolicies.FindAsync([options.SiteId], token) is not { } policy)
         {

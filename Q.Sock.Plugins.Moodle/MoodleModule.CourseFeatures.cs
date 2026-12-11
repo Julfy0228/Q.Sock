@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Q.Sock.Server.Services;
 using Q.Sock.Shared.Plugins;
 
 namespace Q.Sock.Server.Modules.Moodle;
@@ -87,7 +86,7 @@ public sealed partial class MoodleModule
         chat.MapGet("/can-call", CanCall);
         chat.MapGet("/audience", Audience);
         chat.MapPost("/calls", async (Guid chatId, MoodleAudienceRequest request, HttpContext context,
-            MoodleFeatureService features, CallService calls, CancellationToken token) =>
+            MoodleFeatureService features, IPluginCalls calls, CancellationToken token) =>
         {
             var user = context.User.UserId();
             var spaceId = await ChatSpace(chatId, features, token);
@@ -96,8 +95,8 @@ public sealed partial class MoodleModule
             return new ModuleActionResult(CallId: call.Id);
         });
 
-        routes.MapGet("/policy/available", async (HttpContext context, AccessService access) =>
-            (await access.User(context.User.UserId())).IsAdmin);
+        routes.MapGet("/policy/available", async (HttpContext context, IPluginAccess access) =>
+            await access.IsAdmin(context.User.UserId()));
         routes.MapGet("/policy", PolicyForm);
         routes.MapPut("/policy", async (MoodlePolicyRequest request, HttpContext context, MoodleFeatureService features,
             CancellationToken token) =>
@@ -156,9 +155,9 @@ public sealed partial class MoodleModule
     }
 
     private static async Task<ModuleScreenData> ChatLessons(Guid chatId, HttpContext context,
-        MoodleFeatureService features, AccessService access, CancellationToken token)
+        MoodleFeatureService features, IPluginAccess access, CancellationToken token)
     {
-        await access.Chat(chatId, context.User.UserId());
+        await access.RequireChat(chatId, context.User.UserId());
         return await SpaceLessons(await ChatSpace(chatId, features, token), context, features, token);
     }
 
@@ -170,11 +169,11 @@ public sealed partial class MoodleModule
     }
 
     private static async Task<ModuleScreenData> PlanForm(Guid spaceId, HttpContext context,
-        MoodleFeatureService features, AccessService access, TimeProvider clock, CancellationToken token)
+        MoodleFeatureService features, IPluginAccess access, TimeProvider clock, CancellationToken token)
     {
         var user = context.User.UserId();
         var course = await features.Course(spaceId, user, token);
-        await access.ManageSpace(spaceId, user);
+        await access.RequireSpaceManagement(spaceId, user);
         var rooms = await features.Rooms(course, user, token);
         string[] repeating = ["numerator", "denominator"];
         return new(Title: "Запланировать занятие", Kind: "form",
@@ -227,10 +226,10 @@ public sealed partial class MoodleModule
     }
 
     private static async Task<ModuleScreenData> Subgroups(Guid spaceId, HttpContext context,
-        MoodleFeatureService features, AccessService access, CancellationToken token)
+        MoodleFeatureService features, IPluginAccess access, CancellationToken token)
     {
         var user = context.User.UserId();
-        await access.ManageSpace(spaceId, user);
+        await access.RequireSpaceManagement(spaceId, user);
         var rows = await features.Groups(spaceId, user, token);
         return new(Title: "Подгруппы курса", Kind: "list",
             Items: rows.Where(row => row.Role == "member").GroupBy(row => (row.GroupId, row.GroupName))
@@ -240,10 +239,10 @@ public sealed partial class MoodleModule
     }
 
     private static async Task<ModuleScreenData> SubgroupForm(Guid spaceId, string groupId, HttpContext context,
-        MoodleFeatureService features, AccessService access, CancellationToken token)
+        MoodleFeatureService features, IPluginAccess access, CancellationToken token)
     {
         var user = context.User.UserId();
-        await access.ManageSpace(spaceId, user);
+        await access.RequireSpaceManagement(spaceId, user);
         var rows = (await features.Groups(spaceId, user, token))
             .Where(row => row.GroupId == groupId && row.Role == "member").ToArray();
         if (rows.Length == 0)
@@ -283,9 +282,9 @@ public sealed partial class MoodleModule
     }
 
     private static async Task<ModuleScreenData> PolicyForm(HttpContext context, MoodleFeatureService features,
-        AccessService access, CancellationToken token)
+        IPluginAccess access, CancellationToken token)
     {
-        await access.Admin(context.User.UserId());
+        await access.RequireAdmin(context.User.UserId());
         return new(Title: "Права студентов", Kind: "form",
             Fields: [new("allowSpaceCreation", "Студенты могут создавать свои пространства", "checkbox")],
             Values: new() { ["allowSpaceCreation"] = await features.GetPolicy(token) },

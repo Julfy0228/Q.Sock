@@ -96,6 +96,10 @@ builder
     .AddEntityFrameworkStores<ChatDbContext>()
     .AddSignInManager();
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<IPluginAccess>(services => services.GetRequiredService<AccessService>());
+builder.Services.AddScoped<IPluginMessenger>(services => services.GetRequiredService<MessengerService>());
+builder.Services.AddScoped<IPluginCalls>(services => services.GetRequiredService<CallService>());
+builder.Services.AddScoped<IPluginAuthentication<HttpContext>, PluginAuthentication>();
 
 var jwt = builder.Configuration.GetSection("Jwt");
 builder

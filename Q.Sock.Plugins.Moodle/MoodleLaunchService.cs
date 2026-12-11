@@ -4,12 +4,11 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
-using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
 internal sealed class MoodleLaunchService(
-    MoodleDbContext db, MoodleOptions options, TimeProvider clock, MessengerService messenger,
+    MoodleDbContext db, MoodleOptions options, TimeProvider clock, IPluginMessenger messenger,
     ILogger<MoodleLaunchService> logger)
 {
     internal async Task<string> Issue(MoodleLaunch request, CancellationToken token)

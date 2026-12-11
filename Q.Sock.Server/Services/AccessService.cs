@@ -6,8 +6,25 @@ using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Services;
 
-public sealed class AccessService(ChatDbContext db)
+public sealed class AccessService(ChatDbContext db) : IPluginAccess
 {
+    async Task<bool> IPluginAccess.IsAdmin(Guid userId) => (await User(userId)).IsAdmin;
+
+    async Task<bool> IPluginAccess.CanManageSpace(Guid spaceId, Guid userId, CancellationToken token) =>
+        (await User(userId)).IsAdmin || await SpaceManagers(userId).ContainsAsync(spaceId, token);
+
+    Task IPluginAccess.RequireAdmin(Guid userId) => Admin(userId);
+
+    async Task IPluginAccess.RequireChat(Guid chatId, Guid userId) => await Chat(chatId, userId);
+
+    async Task IPluginAccess.RequireSpaceManagement(Guid spaceId, Guid userId) => await ManageSpace(spaceId, userId);
+
+    async Task<PluginChat> IPluginAccess.RequireChatManagement(Guid chatId, Guid userId)
+    {
+        var chat = await ManageChat(chatId, userId);
+        return new(chat.Id, chat.SpaceId, chat.Type);
+    }
+
     public async Task<UserEntity> User(Guid id) =>
         await db.Users.FindAsync(id) is { IsSuspended: false } u
             ? u

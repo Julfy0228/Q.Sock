@@ -40,7 +40,7 @@ public sealed class CallService(
     IHubContext<ChatHub> hub,
     CallPresence presence,
     LiveKitService media
-)
+) : IPluginCalls
 {
     public async Task<CallEntity> Get(Guid id, Guid user)
     {

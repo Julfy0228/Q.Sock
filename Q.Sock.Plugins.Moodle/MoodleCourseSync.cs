@@ -1,14 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
-using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules.Moodle;
 
 internal sealed class MoodleCourseSync(
     MoodleDbContext db,
     MoodleOptions options,
-    MessengerService messenger,
+    IPluginMessenger messenger,
     ILogger<MoodleCourseSync> logger)
 {
     internal async Task Sync(MoodleSync request, CancellationToken token)

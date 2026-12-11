@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Q.Sock.Server.Entities;
-using Q.Sock.Server.Services;
 using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Modules.Moodle;
@@ -28,7 +27,7 @@ internal sealed class MoodleReminderService(IServiceScopeFactory scopes, MoodleO
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MoodleDbContext>();
-        var messenger = scope.ServiceProvider.GetRequiredService<MessengerService>();
+        var messenger = scope.ServiceProvider.GetRequiredService<IPluginMessenger>();
         var now = clock.GetUtcNow().UtcDateTime;
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         var pending = await (from lesson in db.MoodleLessons
@@ -63,6 +62,6 @@ internal sealed class MoodleReminderService(IServiceScopeFactory scopes, MoodleO
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         foreach (var notice in notices)
-            await messenger.NotifyChat(notice.ChatId, "message", notice.Message);
+            await messenger.NotifyMessage(notice.ChatId, notice.Message);
     }
 }
