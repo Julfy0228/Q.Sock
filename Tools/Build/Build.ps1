@@ -75,7 +75,7 @@ try {
                 '-o', (Join-Path $layout 'server')
             )
             $installer = if ($platform -eq 'win-x64') { 'install.ps1' } else { 'install.sh' }
-            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $installer) -Destination $layout
+            Copy-Item -LiteralPath (Join-Path $repository $installer) -Destination $layout
             Copy-Item -LiteralPath (Join-Path $repository 'LICENSE.txt') -Destination $layout
             $archive = "qsock-server-$platform.zip"
         }

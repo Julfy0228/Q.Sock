@@ -1,11 +1,13 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="install.ps1" />
+    <File Path="install.sh" />
+  </Folder>
   <Folder Name="/Tools/">
     <File Path="Tools/compress.ps1" />
   </Folder>
   <Folder Name="/Tools/Build/">
     <File Path="Tools/Build/Build.ps1" />
-    <File Path="Tools/Build/install.ps1" />
-    <File Path="Tools/Build/install.sh" />
   </Folder>
   <Project Path="Q.Sock.Server/Q.Sock.Server.csproj" />
   <Project Path="Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj" />
