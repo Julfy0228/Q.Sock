@@ -641,24 +641,35 @@ public sealed class MessengerController(
         Directory.CreateDirectory(dir);
         var attachmentKind = ClassifyAttachment(file, kind);
         var key = Guid.NewGuid().ToString("N");
-        await using (var output = System.IO.File.Create(Path.Combine(dir, key)))
+        // Stage outside the GUID namespace: cleanup never sees an in-progress upload.
+        var staged = Path.Combine(dir, key + ".upload");
+        try
         {
-            await file.CopyToAsync(output);
+            await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await file.CopyToAsync(output, HttpContext.RequestAborted);
+            using var storageLease = await StorageMutationGate.Enter(HttpContext.RequestAborted);
+            System.IO.File.Move(staged, Path.Combine(dir, key));
+            var entity = new AttachmentEntity
+            {
+                Id = Guid.NewGuid(),
+                ChatId = id,
+                UploadedBy = Me,
+                Name = Path.GetFileName(file.FileName),
+                ContentType = file.ContentType,
+                Kind = attachmentKind,
+                StorageKey = key,
+                Size = file.Length,
+            };
+            db.Attachments.Add(entity);
+            await db.SaveChangesAsync();
+            return MessengerService.FileDto(entity);
         }
-        var entity = new AttachmentEntity
+        finally
         {
-            Id = Guid.NewGuid(),
-            ChatId = id,
-            UploadedBy = Me,
-            Name = Path.GetFileName(file.FileName),
-            ContentType = file.ContentType,
-            Kind = attachmentKind,
-            StorageKey = key,
-            Size = file.Length,
-        };
-        db.Attachments.Add(entity);
-        await db.SaveChangesAsync();
-        return MessengerService.FileDto(entity);
+            try { System.IO.File.Delete(staged); }
+            catch (IOException) { logger.LogWarning("Could not remove temporary upload."); }
+            catch (UnauthorizedAccessException) { logger.LogWarning("Could not remove temporary upload."); }
+        }
     }
 
     [HttpGet("files/{id:guid}")]
