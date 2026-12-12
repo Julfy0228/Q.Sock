@@ -132,9 +132,11 @@ jobs:
           # A distributable archive must not contain local state, credentials or test fixtures.
           $serverRoot = (Resolve-Path verify-package/server).Path
           $forbidden = Get-ChildItem $serverRoot -Recurse -Force | Where-Object {
-            $relative = [IO.Path]::GetRelativePath($serverRoot, $_.FullName) -replace '\\', '/'
+            $relative = [IO.Path]::GetRelativePath($serverRoot, $_.FullName).Replace([char]92, [char]47)
             $relative -match '^(state|storage|Plugins)(/|$)' -or
-              (-not $_.PSIsContainer -and $_.Name -match '^(appsettings\.Local\.json|instance\.json|jwt\.key|.*\.(db|db-wal|db-shm|pfx|pem|key)|BrowserFixture.*\.dll)
+              (-not $_.PSIsContainer -and $_.Name -match '^(appsettings\.Local\.json|instance\.json|jwt\.key|.*\.(db|db-wal|db-shm|pfx|pem|key)|BrowserFixture.*\.dll)$')
+          }
+          if ($forbidden) { throw ('Unexpected local data in release: ' + (($forbidden | ForEach-Object { $_.Name }) -join ', ')) }
           "archive=$archive" >> $env:GITHUB_OUTPUT
       - name: Test full Linux maintenance lifecycle on disposable runner
         if: runner.os == 'Linux'
