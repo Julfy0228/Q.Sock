@@ -42,4 +42,38 @@ public sealed class AdminSpacesTests : ServerFixture
         await Admin(admin.Id).RenameChannel(b,channel.Id,new NamedRequest {Name="Correct"});
         Assert.That(channel.Name,Is.EqualTo("Correct"));
     }
+
+    [Test]
+    public async Task TransferOwnershipUpdatesSpaceAndChannelRolesAndProtectsNewOwner()
+    {
+        var owner = await AddUser("owner");
+        var admin = await AddUser("admin",admin:true);
+        var next = await AddUser("nextowner");
+        var outsider = await AddUser("outsider");
+        var blocked = await AddUser("blocked");
+        var id = CreatedId(await Spaces(owner.Id).Create(new NamedRequest {Name="Space"}));
+        var controller = Admin(admin.Id);
+        await controller.SetMember(id,next.Id,new("member"));
+        await controller.SetMember(id,blocked.Id,new("member"));
+        blocked.IsSuspended = true;
+        await Db.SaveChangesAsync();
+        var channel = await Db.Chats.SingleAsync(c => c.SpaceId == id);
+        Fails(403, () => Admin(next.Id).TransferOwner(id,new(next.Id)));
+        Fails(409, () => controller.TransferOwner(id,new(outsider.Id)));
+        Fails(403, () => controller.TransferOwner(id,new(blocked.Id)));
+        await controller.TransferOwner(id,new(next.Id));
+        Assert.That((await Db.Spaces.FindAsync(id))!.OwnerId,Is.EqualTo(next.Id));
+        Assert.That(channel.OwnerId,Is.EqualTo(next.Id));
+        Assert.That((await Db.SpaceMembers.FindAsync(id,owner.Id))!.Role,Is.EqualTo("member"));
+        Assert.That((await Db.SpaceMembers.FindAsync(id,next.Id))!.Role,Is.EqualTo("owner"));
+        Assert.That((await Db.ChatParticipants.FindAsync(channel.Id,next.Id))!.Role,Is.EqualTo("owner"));
+        Fails(409, () => controller.RemoveMember(id,next.Id));
+        await controller.TransferChannelOwner(id,channel.Id,new(owner.Id));
+        Assert.That(channel.OwnerId,Is.EqualTo(owner.Id));
+        Assert.That((await Db.ChatParticipants.FindAsync(channel.Id,owner.Id))!.Role,Is.EqualTo("owner"));
+        Assert.That((await Db.ChatParticipants.FindAsync(channel.Id,next.Id))!.Role,Is.EqualTo("moderator"));
+        Fails(409, () => controller.RemoveMember(id,owner.Id));
+        Assert.That(await Db.AuditLog.AnyAsync(a => a.Action == "space.owner.transfer"),Is.True);
+        Assert.That(await Db.AuditLog.AnyAsync(a => a.Action == "channel.owner.transfer"),Is.True);
+    }
 }
