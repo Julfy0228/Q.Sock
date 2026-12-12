@@ -1412,3 +1412,20 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
     .workspace-root ::deep .chat-hover-time {visibility:visible;}
     .workspace-root ::deep .voice-rate {min-height:28px;}
 }
+
+/* Direct voice calls have a single peer-focused stage instead of a group tile grid. */
+.workspace-root ::deep .direct-call-stage {background:radial-gradient(ellipse at 50% 30%,var(--surface),var(--background) 78%);}
+.workspace-root ::deep .direct-call-heading {display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;text-align:center;min-width:0;}
+.workspace-root ::deep .direct-call-heading h2 {margin:0;font-size:clamp(16px,2.4vw,25px);overflow-wrap:anywhere;}
+.workspace-root ::deep .direct-call-heading p {margin:4px 0 0;color:var(--muted);font-variant-numeric:tabular-nums;}
+.workspace-root ::deep .direct-call-voice .direct-call-heading {flex:1;flex-direction:column;gap:20px;min-height:0;}
+.workspace-root ::deep .direct-call-voice .call-controls {position:relative;opacity:1;pointer-events:auto;inset:auto;transform:none;}
+.workspace-root ::deep .direct-call-stage.idle.direct-call-voice .call-controls {opacity:1;pointer-events:auto;}
+.workspace-root ::deep .chat-incoming {width:min(380px,calc(100vw - 24px));box-sizing:border-box;gap:10px;padding:12px;}
+.workspace-root ::deep .incoming-name {flex:1;min-width:0;overflow-wrap:anywhere;}
+.workspace-root ::deep .incoming-accept {background:var(--success);color:var(--background);border-radius:50%;}
+@media(max-width:740px){
+    .workspace-root ::deep .direct-call-heading {padding:8px;}
+    .workspace-root ::deep .direct-call-voice .direct-call-heading {gap:12px;}
+    .workspace-root ::deep .chat-incoming {inset:calc(env(safe-area-inset-top) + 10px) 12px auto;}
+}

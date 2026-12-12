@@ -1,3 +1,5 @@
+import { directCallStatus } from "./call-state.js";
+import ChatAvatar from "../components/ChatAvatar.js";
 import AudioControls from "./AudioControls.js";
 import CallAvatar from "./CallAvatar.js";
 import ScreenShareAudioControls from "./ScreenShareAudioControls.js";
@@ -7,9 +9,20 @@ import SelectField from "../../components/SelectField.js";
 import TrackVideo from "./TrackVideo.js";
 
 export default {
-    components: { AudioControls, CallAvatar, IconButton, ScreenShareAudioControls, SelectField, TrackVideo },
+    components: { ChatAvatar, AudioControls, CallAvatar, IconButton, ScreenShareAudioControls, SelectField, TrackVideo },
     props: { people: Array, media: Object, profiles: Object, me: Object },
     setup(props) {
+        const direct = Vue.computed(()=>props.media.active?.chat?.type==="direct");
+        const peer = Vue.computed(()=>props.people.some(person=>!person.local));
+        const voiceOnly = Vue.computed(()=>direct.value&&!props.people.some(person=>person.camera?.attach||person.screen?.attach));
+        const answeredAt=Vue.ref(null), now=Vue.ref(Date.now());
+        // useCall owns the timestamp so minimizing the stage doesn't reset the elapsed time.
+        Vue.watch(()=>[props.media.active?.call.id,peer.value],([id,connected],previous)=>{
+            if(id!==previous?.[0]) answeredAt.value=props.media.answeredAt??null;
+            if(connected&&answeredAt.value==null)answeredAt.value=props.media.answeredAt??Date.now();
+        },{immediate:true});
+        const directStatus=Vue.computed(()=>directCallStatus(props.media.phase,peer.value,props.media.answeredAt??answeredAt.value,now.value));
+        let clock;
         const stage = Vue.ref(null);
         const grid = Vue.ref(null);
         const area = Vue.shallowRef({width:0,height:0});
@@ -20,7 +33,7 @@ export default {
         const hideMini = Vue.reactive({});
         const settings = Vue.ref(null);
         const gridLayout = Vue.computed(() => {
-            if (expandedId.value) return {};
+            if (expandedId.value || voiceOnly.value) return {};
             const {width, height} = area.value;
             const count = props.people.length;
             let fit = {columns:1, size:0};
@@ -60,19 +73,21 @@ export default {
             document.addEventListener("fullscreenchange", wake);
             observer = new ResizeObserver(([entry]) => { area.value = entry.contentRect; });
             observer.observe(grid.value);
+            clock=setInterval(()=>now.value=Date.now(),1000);
             wake();
         });
-        Vue.onUnmounted(() => { clearTimeout(timer); observer?.disconnect(); document.removeEventListener("fullscreenchange",wake); });
+        Vue.onUnmounted(() => { clearTimeout(timer); clearInterval(clock); observer?.disconnect(); document.removeEventListener("fullscreenchange",wake); });
         function fullscreen() {
             if (document.fullscreenElement) void document.exitFullscreen();
             else if (stage.value?.requestFullscreen) void stage.value.requestFullscreen().catch(() => {});
         }
-        return { stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
+        return { direct, voiceOnly, directStatus, stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
             settings, fullscreen, idle, wake, toggleTile, closeTileOverlay, nameOf };
     },
-    template: `<section class="call-stage" ref="stage" :class="{idle}" @pointermove="wake" @pointerdown="wake"
+    template: `<section class="call-stage" ref="stage" :class="{idle, 'direct-call-stage':direct, 'direct-call-voice':voiceOnly}" @pointermove="wake" @pointerdown="wake"
         @focusin="wake" @keydown="wake" @keydown.esc="closeTileOverlay">
-        <div ref="grid" class="call-grid" :style="gridLayout" :class="{ 'call-expanded': !!expandedId }">
+        <div v-if="direct" class="direct-call-heading" role="status"><chat-avatar :chat="media.active.chat" :size="voiceOnly?112:40" decorative></chat-avatar><div><h2>{{media.active.chat.name}}</h2><p>{{directStatus}}</p></div></div>
+        <div v-show="!voiceOnly" ref="grid" class="call-grid" :style="gridLayout" :class="{ 'call-expanded': !!expandedId }">
             <article v-for="person in people" v-show="!expandedId || expandedId === person.id" :key="person.id"
                 class="call-tile" :class="{ 'call-speaking': person.speaking && !person.muted,
                     'call-tile-media': person.camera.attach || person.screen.attach,
@@ -129,15 +144,15 @@ export default {
             <icon-button :icon="media.camera ? 'VideocamOutlined' : 'VideocamOffOutlined'" label="Камера" :active="media.camera" :disabled="media.busy.has('camera')" @click="media.toggle('camera')"></icon-button>
             <icon-button icon="ScreenShareOutlined" label="Демонстрация экрана" :active="media.screen" :disabled="media.busy.has('screen')" @click="media.toggle('screen')"></icon-button>
             <screen-share-audio-controls :media="media"></screen-share-audio-controls>
-            <select-field class="share-quality" compact label="Качество демонстрации" :model-value="media.quality" @update:model-value="media.setShareOption('quality', $event)">
+            <select-field v-if="media.screen" class="share-quality" compact label="Качество демонстрации" :model-value="media.quality" @update:model-value="media.setShareOption('quality', $event)">
                 <option v-for="height in shareQualities" :key="height" :value="String(height)">{{height}}p</option>
             </select-field>
-            <select-field class="share-quality share-frame-rate" compact label="Частота кадров демонстрации"
+            <select-field v-if="media.screen" class="share-quality share-frame-rate" compact label="Частота кадров демонстрации"
                 :model-value="media.frameRate" @update:model-value="media.setShareOption('frameRate', $event)">
                 <option v-for="fps in shareFrameRates" :key="fps" :value="String(fps)">{{fps}} FPS</option>
             </select-field>
             <icon-button icon="FullscreenOutlined" label="Полноэкранный режим" @click="fullscreen"></icon-button>
-            <icon-button icon="CallEndOutlined" label="Отключиться" danger @click="media.leave()"></icon-button>
+            <icon-button icon="CallEndOutlined" :label="direct?'Завершить звонок':'Отключиться'" danger :disabled="media.busy.has('hangup')" @click="media.hangup()"></icon-button>
         </div>
     </section>`
 };

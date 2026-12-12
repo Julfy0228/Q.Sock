@@ -544,6 +544,17 @@ export default {
 
         const callDraft = Vue.shallowRef(null);
         let audiencePending = false;
+        const incomingChat = Vue.computed(()=>chats.value.find(chat=>chat.id===incoming.value?.chatId));
+        async function declineIncoming() {
+            const call=incoming.value, chat=incomingChat.value;
+            incoming.value=null;
+            if(call&&chat?.type==="direct"){
+                try{await api("calls/"+call.id+"/end",{method:"POST"});}
+                catch(failure){error.value=failure.message;}
+                scheduleRefresh();
+            }
+        }
+
         async function startCall(chat, camera = false) {
             if (audiencePending) return;
             const activeCall = calls.value.find(item => item.chatId === chat.id && item.status === "live");
@@ -722,7 +733,7 @@ export default {
         return { mobileTabs, mobileLayout, activeMobileTab, filteredSpaces, openMobileTab, mobileProfilePage,
             moduleUi, moduleScreen, moduleTitle, moduleBusy, decorations, openModule, closeDialog, updatedModule, navigateModule,
             pinsOnPhone, pinsScreen, pinsTrigger, closeMobilePins, minimizeCall, commitSearch, forward, settingsPage, openAdmin, logout, profileId, openProfile, openSharedChat, sections, channelList, deleteTarget, confirmDelete, openChannel, refreshChannels, me, chats, spaces, selected, space, spaceId, thread, media, showCall, mobileChat, sidebarPage, listSearch,
-            listInput, listQuery, right, error, incoming, liveEvent, presence, roomPresence, participantsIn, callProfiles, activeCalls, members, sidebarChats,
+            listInput, listQuery, right, error, incoming, incomingChat, declineIncoming, liveEvent, presence, roomPresence, participantsIn, callProfiles, activeCalls, members, sidebarChats,
             channelGroups, dialog, draft, userQuery, people, dialogError, saving, forwarded, pins, jumpTo, hoverSpace,
             search, filterOpen, refreshParticipants, results, searched, searching, searchMore, threadTypists, pinsMore, pinsLoading, loadPins,
             nameOf, chatIcon, shortDate, timeLabel, pick, home, pickSpace, openListSearch, openDialog,
@@ -826,7 +837,7 @@ export default {
         <div class="chat-sidebar-bottom" :class="{ 'chat-mobile-call-dock': media.callChat }">
             <div v-if="media.callChat" class="chat-call-dock">
               <call-connection :media="media" @resume="resumeCall"></call-connection>
-              <icon-button icon="CallEndOutlined" :label="media.active ? 'Отключиться' : 'Закрыть состояние звонка'" danger :disabled="media.connecting" @click="media.leave()"></icon-button>
+              <icon-button icon="CallEndOutlined" :label="media.active ? 'Отключиться' : 'Закрыть состояние звонка'" danger :disabled="media.connecting" @click="media.hangup()"></icon-button>
               <div v-if="media.active"><icon-button :icon="media.camera ? 'VideocamOutlined' : 'VideocamOffOutlined'" label="Камера" :active="media.camera"
                 :disabled="media.busy.has('camera')" @click="media.toggle('camera')"></icon-button>
                 <icon-button icon="ScreenShareOutlined" label="Демонстрация экрана" :active="media.screen" :disabled="media.busy.has('screen')" @click="media.toggle('screen')"></icon-button></div>
@@ -924,9 +935,10 @@ export default {
             :chat="selected" :decorations="decorations" @changed="refreshParticipants"></participant-panel>
         </aside>
         <div v-if="incoming" class="chat-incoming card" role="status">
-          <div><b>Входящий звонок</b><small>{{ chats.find(chat => chat.id === incoming.chatId)?.name || incoming.title }}</small></div>
-          <icon-button icon="CallOutlined" label="Принять звонок" @click="join(chats.find(chat => chat.id === incoming.chatId), incoming)"></icon-button>
-          <icon-button icon="CallEndOutlined" label="Отклонить звонок" danger @click="incoming = null"></icon-button>
+          <chat-avatar v-if="incomingChat" :chat="incomingChat" :size="48" decorative></chat-avatar>
+          <div class="incoming-name"><small>Входящий звонок</small><b>{{ incomingChat?.name || incoming.title }}</b></div>
+          <icon-button icon="CallOutlined" label="Принять звонок" :disabled="!incomingChat||media.connecting" class="incoming-accept" @click="join(incomingChat, incoming)"></icon-button>
+          <icon-button icon="CallEndOutlined" label="Отклонить звонок" danger @click="declineIncoming"></icon-button>
         </div>
         <div v-if="dialog" class="chat-modal-backdrop" @click.self="closeDialog" @keydown.esc="closeDialog">
           <section v-resize-transition="dialog === 'new' ? draft.type : dialog" class="chat-modal card" :class="{ 'profile-window': dialog === 'profile', 'module-window': dialog === 'module' }" role="dialog" aria-modal="true" aria-labelledby="dialog-title">

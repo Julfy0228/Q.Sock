@@ -18,3 +18,17 @@ test("groups respect chronological, sender, day, unread and contextual boundarie
     assert.deepEqual(rows.map(x=>x.grouped),[false,true,false,false,false,false,false]);
     assert.equal(rows[4].unread,true);
 });
+
+import {participantUserId,directCallStatus} from "../Q.Sock.Server/wwwroot/js/chat/call/call-state.js";
+test("normalizes compact and canonical LiveKit user identities",()=>{
+    const id="aabbccdd-1234-5678-90ab-0123456789ab";
+    assert.equal(participantUserId(id.replaceAll("-","")+":session"),id);
+    assert.equal(participantUserId(id.toUpperCase()),id);
+    assert.equal(participantUserId("bad"),null);
+});
+test("private call distinguishes waiting, duration and reconnecting",()=>{
+    assert.equal(directCallStatus("connected",false,null,0),"Ожидание собеседника…");
+    assert.equal(directCallStatus("connected",true,0,65000),"1:05");
+    assert.equal(directCallStatus("connected",false,0,65000),"Собеседник отключился");
+    assert.equal(directCallStatus("reconnecting",true,0,65000),"Переподключение…");
+});

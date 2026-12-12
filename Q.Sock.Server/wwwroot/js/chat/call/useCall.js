@@ -1,3 +1,4 @@
+import { participantUserId } from "./call-state.js";
 import { api, loadScript } from "../chat-api.js";
 import { useAudioDevices } from "./useAudioDevices.js";
 import { createScreenAudioGain } from "./screenAudioGain.js";
@@ -15,7 +16,7 @@ const connectionBars = { excellent: 3, good: 2, poor: 1, lost: 0 };
 const shareResolution = (height, frameRate) => ({
     width: Math.round(Number(height) * 16 / 9), height: Number(height), frameRate: Number(frameRate)
 });
-const userId = person => person.identity.split(":")[0].replace(/^(........)(....)(....)(....)/, "$1-$2-$3-$4-");
+const userId = person => participantUserId(person.identity) ?? person.identity;
 
 function restrictionsOf(person, sdk) {
     const permissions = person.permissions;
@@ -41,6 +42,7 @@ export function useCall(error) {
     const camera = Vue.ref(false);
     const screen = Vue.ref(false);
     const connecting = Vue.ref(false);
+    const answeredAt = Vue.ref(null);
     const phase = Vue.ref(null);
     const ping = Vue.ref(null);
     const bars = Vue.ref(0);
@@ -109,6 +111,7 @@ export function useCall(error) {
                 camera: Vue.markRaw(trackOf(person, Source.Camera) || {}), screen: Vue.markRaw(trackOf(person, Source.ScreenShare) || {})
             };
         });
+        if (active.value?.chat.type === "direct" && room.remoteParticipants.size && answeredAt.value == null) answeredAt.value=Date.now();
         publishedMicrophone.value = self.isMicrophoneEnabled;
         camera.value = self.isCameraEnabled;
         screen.value = self.isScreenShareEnabled;
@@ -147,6 +150,7 @@ export function useCall(error) {
         }
         audio.clear();
         active.value = null;
+        answeredAt.value = null;
         people.value = [];
         publishedMicrophone.value = camera.value = screen.value = false;
         microphoneLocked.value = soundLocked.value = false;
@@ -160,6 +164,21 @@ export function useCall(error) {
         updateConnection(null);
         await client?.disconnect().catch(() => {});
         if (call) await api("calls/" + call.id + "/leave", { method: "POST" }).catch(() => {});
+    }
+
+    async function hangup() {
+        const current = active.value;
+        if (!current || current.chat.type !== "direct") return leave();
+        if (busy.has("hangup")) return;
+        busy.add("hangup");
+        try {
+            await api("calls/"+current.call.id+"/end",{method:"POST"});
+        } catch(failure) {
+            error.value = failure.message;
+        } finally {
+            if (active.value === current) await leave();
+            busy.delete("hangup");
+        }
     }
 
     async function setMicrophone(self, enabled) {
@@ -371,8 +390,8 @@ export function useCall(error) {
 
     Vue.onUnmounted(() => clearInterval(pingTimer));
     return {
-        ...preferences, active, callChat, phase, status, ping, bars, people, minimized,
+        ...preferences, active, callChat, answeredAt, phase, status, ping, bars, people, minimized,
         deaf, mic, microphoneLocked, soundLocked, camera, screen, busy, quality, frameRate,
-        setShareOption, setMicrophoneProcessing, setScreenAudio, setScreenAudioVolume, connecting, join, leave, toggle, volume, setVolume, moderateAudio
+        setShareOption, setMicrophoneProcessing, setScreenAudio, setScreenAudioVolume, connecting, join, leave, hangup, toggle, volume, setVolume, moderateAudio
     };
 }
