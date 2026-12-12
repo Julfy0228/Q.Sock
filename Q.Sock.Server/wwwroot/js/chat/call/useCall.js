@@ -34,7 +34,7 @@ function trackOf(person, source) {
     return publication.track;
 }
 
-export function useCall(error) {
+export function useCall(error, onParticipantLeft) {
     const active = Vue.shallowRef(null);
     const callChat = Vue.shallowRef(null);
     const people = Vue.ref([]);
@@ -221,11 +221,16 @@ export function useCall(error) {
             const client = new sdk.Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: preferences.microphoneConstraints() });
             room = client;
             const events = sdk.RoomEvent;
-            for (const event of [events.ParticipantConnected, events.ParticipantDisconnected, events.ActiveSpeakersChanged,
+            for (const event of [events.ParticipantConnected, events.ActiveSpeakersChanged,
                 events.TrackMuted, events.TrackUnmuted, events.LocalTrackPublished, events.LocalTrackUnpublished,
                 events.ParticipantAttributesChanged, events.ParticipantPermissionsChanged, events.TrackPublished, events.TrackUnpublished])
                 client.on(event, () => { if (room === client) sync(); });
 
+            client.on(events.ParticipantDisconnected, () => {
+                if (room !== client) return;
+                sync();
+                if (active.value && phase.value === "connected") void onParticipantLeft();
+            });
             client.on(events.ConnectionStateChanged, state => { if (room === client) updateConnection(state === "signalReconnecting" ? "reconnecting" : state); });
             client.on(events.ConnectionQualityChanged, measureConnection);
             client.on(events.TrackSubscribed, track => {

@@ -49,7 +49,7 @@ test("two browser sessions exchange, edit and receive media messages",async({pag
         await message(page,"First browser message").getByRole("button",{name:"Редактировать"}).click();
         await page.getByRole("textbox",{name:"Сообщение",exact:true}).fill("Edited browser message");
         await page.getByRole("button",{name:"Сохранить сообщение"}).click();
-        await expect(message(page,"Edited browser message")).toContainText("изменено");
+        await expect(message(page,"Edited browser message").getByRole("img", { name: "Изменено" })).toBeVisible();
         await expect(message(receiver,"Edited browser message")).toBeVisible();
 
         const gif=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");

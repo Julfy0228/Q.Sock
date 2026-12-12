@@ -6,7 +6,7 @@ using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Services;
 
-public sealed class AccessService(ChatDbContext db) : IPluginAccess
+public sealed class AccessService(ChatDbContext db, IConfiguration? configuration = null) : IPluginAccess
 {
     async Task<UserRole> IPluginAccess.GetUserRole(Guid userId) => (await User(userId)).Role;
 
@@ -120,8 +120,10 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
 
     public async Task<ServerPolicy> Policy() =>
         await db.Settings.FindAsync("policy") is { } row
-            ? System.Text.Json.JsonSerializer.Deserialize<ServerPolicy>(row.Json) ?? new()
-            : new();
+            ? System.Text.Json.JsonSerializer.Deserialize<ServerPolicy>(row.Json) ?? ConfiguredPolicy()
+            : ConfiguredPolicy();
+
+    private ServerPolicy ConfiguredPolicy() => configuration?.GetSection("Policy").Get<ServerPolicy>() ?? new();
 
     public void Audit(Guid? actor, string action, object target) =>
         db.AuditLog.Add(

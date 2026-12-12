@@ -39,4 +39,55 @@ public sealed class AdminAccountsTests : ServerFixture
             .Select(s => s.RevokedAtUtc).SingleAsync(), Is.Not.Null);
         Assert.That(await Db.AuditLog.AnyAsync(a => a.Action == "user.password.reset" && a.ActorId == admin.Id), Is.True);
     }
+
+    [Test]
+    public async Task AdminCanDeleteAnotherAccountAfterPromotingItsReplacement()
+    {
+        var oldAdmin = await AddUser("oldadmin", admin: true);
+        var replacement = await AddUser("replacement");
+        var originalSession = await Tokens.CreateSessionAsync(oldAdmin, "pc", "PC");
+
+        Fails(403, () => Admin(replacement.Id).Delete(oldAdmin.Id));
+        Fails(409, () => Admin(oldAdmin.Id).Delete(oldAdmin.Id));
+        await As(new AdminUsersController(Db, Access, Hub), oldAdmin.Id)
+            .UpdateAccess(replacement.Id, new(UserRole.Admin, false));
+        await Admin(replacement.Id).Delete(oldAdmin.Id);
+
+        Assert.That(await Db.Users.AnyAsync(user => user.Id == oldAdmin.Id), Is.False);
+        Assert.That(await Db.DeviceSessions.AnyAsync(session => session.Id == originalSession.SessionId), Is.False);
+        Assert.That(await Db.AuditLog.AnyAsync(row => row.Action == "user.delete" && row.ActorId == replacement.Id), Is.True);
+    }
+
+    [Test]
+    public async Task AccountDeletionPreservesOwnedSpaces()
+    {
+        var admin = await AddUser("admin", admin: true);
+        var owner = await AddUser("owner");
+        var spaceId = Guid.NewGuid();
+        Db.Spaces.Add(new() { Id = spaceId, Name = "Space to preserve", OwnerId = owner.Id });
+        await Db.SaveChangesAsync();
+
+        Fails(409, () => Admin(admin.Id).Delete(owner.Id));
+
+        Assert.That(await Db.Users.AnyAsync(user => user.Id == owner.Id), Is.True);
+        Assert.That(await Db.Spaces.AnyAsync(space => space.Id == spaceId && space.OwnerId == owner.Id), Is.True);
+        Assert.That(await Db.AuditLog.AnyAsync(row => row.Action == "user.delete"), Is.False);
+    }
+
+    [Test]
+    public async Task RegistrationAndUploadPolicyDefaultsComeFromConfiguration()
+    {
+        Configuration["Policy:RegistrationMode"] = "InviteOnly";
+        Configuration["Policy:MaxUploadMb"] = "40";
+
+        var configured = await Access.Policy();
+        Assert.That(configured.RegistrationMode, Is.EqualTo(RegistrationMode.InviteOnly));
+        Assert.That(configured.MaxUploadMb, Is.EqualTo(40));
+
+        Db.Settings.Add(new() { Id = "policy", Json = """{"RegistrationMode":0,"MaxUploadMb":20}""" });
+        await Db.SaveChangesAsync();
+        var saved = await Access.Policy();
+        Assert.That(saved.RegistrationMode, Is.EqualTo(RegistrationMode.Closed));
+        Assert.That(saved.MaxUploadMb, Is.EqualTo(20));
+    }
 }

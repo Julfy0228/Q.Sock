@@ -38,7 +38,7 @@ public abstract class ServerFixture
     protected Mock<IClientProxy> Client { get; private set; } = null!;
     protected IHubContext<ChatHub> Hub { get; private set; } = null!;
     protected UserPresence Presence { get; private set; } = null!;
-    protected AccessService Access => new(Db);
+    protected AccessService Access => new(Db, Configuration);
     protected MessengerService Messenger => new(Db, Access, Hub, Presence);
     protected JwtTokenService Tokens => new(Configuration, Users, Db, Hub);
 
@@ -155,7 +155,7 @@ public abstract class ServerFixture
         var db = provider.GetRequiredService<ChatDbContext>();
         var users = provider.GetRequiredService<UserManager<UserEntity>>();
         return As(new AuthController(users, provider.GetRequiredService<SignInManager<UserEntity>>(),
-            new JwtTokenService(Configuration, users, db, Hub), new AccessService(db),
+            new JwtTokenService(Configuration, users, db, Hub), new AccessService(db, Configuration),
             new EphemeralDataProtectionProvider(), Configuration, host, db), null);
     }
 

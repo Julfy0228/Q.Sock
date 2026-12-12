@@ -173,6 +173,27 @@ a {
         color: var(--muted);
     }
 
+input[type="password"]::-ms-reveal {
+    display: none;
+}
+
+.admin-account-dialog::backdrop {
+    background: #0008;
+}
+
+.admin-account-dialog .form + .form {
+    margin-block-start: var(--spacing-lg);
+    padding-block-start: var(--spacing-lg);
+    border-block-start: 1px solid var(--border);
+}
+
+.admin-account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    margin-block-start: var(--spacing-lg);
+}
+
 /* Select */
 
 .select-wrap {
@@ -388,6 +409,8 @@ a {
 }
 
 .user-avatar-image {
+    position: absolute;
+    inset: 0;
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
@@ -810,7 +833,10 @@ html:not(.keyboard-input) :is(input,textarea):focus { outline: none; box-shadow:
 }
 .avatar-palette-editor[open], .theme-transfer-dialog[open] { display: grid; gap: var(--spacing-md); }
 .avatar-palette-editor::backdrop, .theme-transfer-dialog::backdrop { background: #0008; }
-.avatar-palette-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--spacing-sm); }
+.avatar-palette-preset { display: grid; justify-items: start; text-align: start; }
+.avatar-palette-preset[aria-pressed="true"] { background: var(--surface-hover); }
+.avatar-palette-grid { display: grid; inline-size: 100%; gap: 3px; grid-template-columns: repeat(16, 1fr); }
+.avatar-palette-grid i { aspect-ratio: 1; border-radius: 50%; }
 .theme-transfer-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); }
 .theme-transfer-actions .btn { flex: 1 1 130px; }
 .theme-qr { display: block; width: min(100%, 340px); justify-self: center; border-radius: var(--radius-sm); }

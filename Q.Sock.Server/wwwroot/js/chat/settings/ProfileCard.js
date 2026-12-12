@@ -3,7 +3,7 @@ import EmojiField from "../emoji/EmojiField.js";
 import TextField from "../../components/TextField.js";
 import ColorPicker from "../../components/ColorPicker.js";
 import ImageCropInput from "../../components/ImageCropInput.js";
-import { useAvatarColor } from "../useAvatarColor.js";
+import { useProfileBanner } from "../useProfileBanner.js";
 import { api } from "../chat-api.js";
 
 export default {
@@ -13,8 +13,10 @@ export default {
     setup(props, { emit }) {
         const rules = JSON.parse(document.querySelector(".workspace-root").dataset.profileRules);
         const profile = Vue.ref(null), editing = Vue.ref(false), error = Vue.ref(""), saving = Vue.ref(false);
-        const autoColor = useAvatarColor(() => [profile.value?.id, profile.value?.avatarVersion]);
-        const banner = Vue.ref(null), bannerImage = Vue.ref(null);
+        const { color: autoColor, image: bannerImage } = useProfileBanner(() => profile.value, failure => {
+            error.value = failure.message;
+        });
+        const banner = Vue.ref(null);
         const login = Vue.ref(""), display = Vue.ref(""), status = Vue.ref("");
         Vue.watch(() => props.id, async (id, _, cleanup) => {
             let current = true;
@@ -25,24 +27,6 @@ export default {
                 if (current) profile.value = data;
             } catch (e) { if (current) error.value = e.message; }
         }, { immediate: true });
-        Vue.watch(() => [profile.value?.id, profile.value?.bannerImageVersion], async ([id, version], _, cleanup) => {
-            bannerImage.value = null;
-            if (!id || !version) return;
-            const controller = new AbortController();
-            let url;
-            cleanup(() => {
-                controller.abort();
-                if (url) URL.revokeObjectURL(url);
-            });
-            try {
-                const image = await api("avatars/banner/" + id + "/" + version, { blob: true, signal: controller.signal });
-                if (controller.signal.aborted) return;
-                url = URL.createObjectURL(image);
-                bannerImage.value = url;
-            } catch (failure) {
-                if (!controller.signal.aborted) error.value = failure.message;
-            }
-        });
         async function updateImage(file, isBanner = false) {
             if (saving.value) return;
             saving.value = true; error.value = "";

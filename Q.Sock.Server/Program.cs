@@ -50,6 +50,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AddPageRoute("/Auth", "login");
     options.Conventions.AddPageRoute("/Auth", "register");
     options.Conventions.AddPageRoute("/Auth", "profile");
+    options.Conventions.AddPageRoute("/Chats", "admin");
 });
 builder.Services.AddSharedResourceVersioning();
 builder.Services.AddControllers();

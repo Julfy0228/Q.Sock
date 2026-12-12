@@ -71,7 +71,7 @@ export default {
         return {rows,total,offset,limit,busy,error,status,label,maxUses,validHours,created,mode,state,dateLabel,refresh,page,create,copy,closeSecret,revoke};
     },
     template: `<section class="admin-section">
-        <div class="admin-heading"><h2>Приглашения</h2><button class="btn" :disabled="busy" @click="refresh">Обновить</button></div>
+        <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
         <p v-if="mode !== null && mode !== 2" class="text-muted">Сейчас регистрация не требует приглашений или закрыта. Включите режим «По приглашениям» в настройках сервера.</p>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>

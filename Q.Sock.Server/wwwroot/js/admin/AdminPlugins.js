@@ -44,7 +44,7 @@ export default {
         return {rows,diagnostics,selected,enabled,values,reset,busy,error,status,labels,select,load,save,screens,screen,context};
     },
     template:`<section class="admin-section">
-        <div class="admin-heading"><h2>Плагины</h2><button class="btn" :disabled="busy" @click="load">Обновить</button></div>
+        <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="load"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
         <p>Плагины устанавливаются из доверенных DLL. Настройки из панели применяются после перезапуска сервера.</p>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p><p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>
         <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Версия / автор</th><th>Состояние</th><th>Shared</th><th>Настройки</th></tr></thead><tbody>

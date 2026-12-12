@@ -113,7 +113,7 @@ export default {
             <material-icon name="ShareOutlined" :size="18"></material-icon>Поделиться
         </button>
         <button class="btn" type="button" @click="open('import')">
-            <material-icon name="UploadOutlined" :size="18"></material-icon>Импортировать
+            <material-icon name="DownloadOutlined" :size="18"></material-icon>Импортировать
         </button>
         <teleport to="body"><dialog class="card theme-transfer-dialog" ref="dialog" :aria-label="mode === 'share' ? 'Поделиться темой' : 'Импорт темы'"
             @click.self="dialog.close()" @close="stop">

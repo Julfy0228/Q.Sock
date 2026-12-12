@@ -1,6 +1,7 @@
 export default {
     props: { side: String },
-    setup(props) {
+    emits: ["collapse"],
+    setup(props, { emit }) {
         let start = 0, width = 0, root;
         const key = "qsock.panel." + props.side;
         const variable = props.side === "left" ? "--list-width" : "--inspector-width";
@@ -18,14 +19,21 @@ export default {
             start = event.clientX; width = handle.value.parentElement.offsetWidth;
             handle.value.setPointerCapture(event.pointerId);
         }
+        function draggedWidth(event) {
+            return width + (event.clientX - start) * (props.side === "left" ? 1 : -1);
+        }
         function move(event) {
-            if (handle.value.hasPointerCapture(event.pointerId))
-                apply(width + (event.clientX - start) * (props.side === "left" ? 1 : -1));
+            if (handle.value.hasPointerCapture(event.pointerId)) apply(draggedWidth(event));
         }
         function up(event) {
             if (!handle.value.hasPointerCapture(event.pointerId)) return;
             handle.value.releasePointerCapture(event.pointerId);
-            try { localStorage.setItem(key, handle.value.parentElement.offsetWidth); } catch {}
+            if (draggedWidth(event) < 145) {
+                apply(width);
+                emit("collapse");
+                return;
+            }
+            try { localStorage.setItem(key, apply(draggedWidth(event))); } catch {}
         }
         return { handle, down, move, up };
     },

@@ -42,7 +42,7 @@ export default {
         return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan,cleanup,cleanupResult};
     },
     template:`<section class="admin-section">
-        <div class="admin-heading"><h2>Хранилище</h2><button class="btn" :disabled="busy" @click="refresh">Обновить</button></div>
+        <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <div v-if="summary" class="admin-stats">
             <div><small>Вложения</small><strong>{{summary.total}}</strong></div>

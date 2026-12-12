@@ -1,33 +1,51 @@
 
-import ColorPicker from "../../components/ColorPicker.js";
+import { loadTheme } from "../../services/resources.js";
+
+const themeIds = ["light", "dark", "midnight"];
 
 export default {
-    components: { ColorPicker },
-    props: { modelValue: Array, previewColors: Object },
+    props: { modelValue: Array },
     emits: ["update:modelValue"],
     setup(props, {emit}) {
         const dialog = Vue.ref(null);
-        function update(index, color) {
-            const colors = [...props.modelValue];
-            colors[index] = color;
-            emit("update:modelValue", colors);
+        const presets = Vue.ref([]);
+        const error = Vue.ref("");
+        const selected = Vue.computed(() => presets.value.find(preset =>
+            preset.avatarColors.every((color, index) => color.toLowerCase() === props.modelValue[index]?.toLowerCase()))?.name);
+
+        async function open() {
+            dialog.value.showModal();
+            if (presets.value.length === themeIds.length) return;
+            const choices = await Promise.all(themeIds.map(loadTheme));
+            presets.value = choices.filter(Boolean);
+            error.value = choices.every(Boolean) ? "" : "Не удалось загрузить все палитры.";
         }
-        return { dialog, update };
+
+        function pick(preset) {
+            emit("update:modelValue", [...preset.avatarColors]);
+            dialog.value.close();
+        }
+
+        return { dialog, error, open, pick, presets, selected };
     },
-    template: `<button class="btn" type="button" @click="dialog.showModal()">
-        <material-icon name="AccountCircleOutlined" :size="18"></material-icon>Цвета аватаров
+    template: `<button class="btn" type="button" @click="open">
+        <material-icon name="AccountCircleOutlined" :size="18"></material-icon>Палитра аватаров
     </button>
-    <teleport to="body"><dialog class="card avatar-palette-editor" ref="dialog" aria-label="Цвета аватаров" @click.self="dialog.close()">
+    <teleport to="body"><dialog class="card avatar-palette-editor" ref="dialog" aria-label="Палитра аватаров" @click.self="dialog.close()">
         <div class="color-picker-head">
-            <strong>Цвета аватаров</strong>
+            <strong>Палитра аватаров</strong>
             <button type="button" class="color-picker-close" aria-label="Закрыть" @click="dialog.close()">
                 <material-icon name="CloseOutlined" :size="20"></material-icon>
             </button>
         </div>
-        <div class="avatar-palette-grid">
-            <color-picker v-for="(color, index) in modelValue" :key="index" :model-value="color" :label="'Цвет ' + (index + 1)"
-                :preview-colors="previewColors" color-key="avatar" @update:model-value="update(index, $event)"></color-picker>
-        </div>
+        <button v-for="preset in presets" :key="preset.name" class="btn avatar-palette-preset" type="button"
+            :aria-pressed="selected === preset.name" @click="pick(preset)">
+            {{ preset.name }}
+            <span class="avatar-palette-grid" aria-hidden="true">
+                <i v-for="(color, index) in preset.avatarColors" :key="index" :style="{ backgroundColor: color }"></i>
+            </span>
+        </button>
+        <p v-if="error" class="feedback" data-kind="error" role="alert">{{ error }}</p>
     </dialog></teleport>`
 };
 

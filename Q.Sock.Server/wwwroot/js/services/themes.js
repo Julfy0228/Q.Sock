@@ -100,6 +100,7 @@
             if (typeof color === "string" && hex.test(color)) root.style.setProperty("--" + key, color);
             else root.style.removeProperty("--" + key);
         }
+        window.dispatchEvent(new Event("qsock:theme"));
     }
 
     function paletteSettings(mode) {

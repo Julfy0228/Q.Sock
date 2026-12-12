@@ -37,7 +37,7 @@ export default {
         return {rows,total,offset,filter,busy,error,status,configured,limit,types,dateLabel,refresh,apply,page,end};
     },
     template:`<section class="admin-section">
-        <div class="admin-heading"><h2>Звонки</h2><button class="btn" :disabled="busy" @click="refresh">Обновить</button></div>
+        <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
         <p v-if="configured===false" class="text-muted">LiveKit не настроен. Завершение звонка изменит его состояние в базе.</p>
         <p class="text-muted">Только технические сведения. Содержимое звонков и имена участников не отображаются. Число подключённых берётся из последнего снимка медиасервера.</p>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>

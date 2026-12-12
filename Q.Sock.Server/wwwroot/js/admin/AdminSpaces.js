@@ -64,7 +64,6 @@ export default {
         return {roleDraft,editRole,saveRole,deleteRole,spaces,detail,busy,error,status,name,owner,search,candidates,candidate,memberRole,filter,visibleSpaces,eligible,roleLabel,open,close,rename,findUsers,add,changeMember,remove,assign,transfer,renameChannel,channelOwner,deleteSpace};
     },
     template:`<section class="admin-section">
-        <h2>Пространства</h2>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>
         <template v-if="!detail">

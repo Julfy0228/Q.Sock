@@ -1,6 +1,6 @@
 @page "/chats"
 @{
-    ViewData["Title"] = "Чаты";
+    ViewData["Title"] = PageContext.HttpContext.Request.Path.StartsWithSegments("/admin") ? "Администрирование" : "Чаты";
     ViewData["Workspace"] = true;
 }
 

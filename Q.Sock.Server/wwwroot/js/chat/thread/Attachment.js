@@ -1,9 +1,10 @@
 import { api } from "../chat-api.js";
 import IconButton from "../../components/IconButton.js";
 import VoicePlayer from "./VoicePlayer.js";
+import AttachmentFrame from "./AttachmentFrame.js";
 
 export default {
-    components: { IconButton, VoicePlayer },
+    components: { IconButton, VoicePlayer, AttachmentFrame },
     props: { file: Object },
     setup(props) {
         const url = Vue.ref(null);
@@ -42,21 +43,18 @@ export default {
         }
         return { url, failed, voiceBlob, download, size };
     },
-    template: `<div v-if="file.kind === 'voice' && !failed" class="chat-media-file">
-            <voice-player :src="url" :blob="voiceBlob" @failed="failed = true"></voice-player>
-            <icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button>
-        </div>
-        <div v-else-if="file.kind === 'music' && !failed" class="chat-media-file chat-media-music">
-            <material-icon name="MusicNoteOutlined" :size="23"></material-icon>
-            <div class="chat-file-content"><span :title="file.name">{{ file.name }}</span>
-                <audio :src="url || undefined" controls preload="metadata" :aria-label="file.name" @error="failed = true"></audio></div>
-            <icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button>
-        </div>
-        <div v-else class="chat-media-file"><icon-button class="chat-file-download" icon="DownloadOutlined" label="Скачать" @click="download"></icon-button>
+    template: `<attachment-frame class="chat-media-file" :class="{ 'chat-media-music': file.kind === 'music' && !failed }">
+        <voice-player v-if="file.kind === 'voice' && !failed" :src="url" :blob="voiceBlob" @failed="failed = true"></voice-player>
+        <template v-else>
+            <material-icon class="chat-file-glyph" :name="file.kind === 'music' && !failed ? 'MusicNoteOutlined' : 'InsertDriveFileOutlined'" :size="23"></material-icon>
             <div class="chat-file-content">
                 <span :title="file.name">{{ file.name }}</span>
-                <small v-if="failed" class="chat-danger" role="status">Файл недоступен</small>
+                <audio v-if="file.kind === 'music' && !failed" :src="url || undefined" controls preload="metadata"
+                    :aria-label="file.name" @error="failed = true"></audio>
+                <small v-else-if="failed" class="chat-danger" role="status">Файл недоступен</small>
                 <small v-else>{{ size(file.size) }}</small>
             </div>
-        </div>`
+        </template>
+        <template #actions><icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button></template>
+    </attachment-frame>`
 };

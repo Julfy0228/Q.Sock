@@ -13,7 +13,8 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
     await page.goto("/admin");
     await button(page,"Пользователи").click();
     await button(page,"Создать аккаунт").click();
-    const editor=page.locator(".admin-editor");
+    const editor=page.getByRole("dialog",{name:"Новый аккаунт"});
+    await expect(editor).toBeVisible();
     await editor.getByLabel("Логин",{exact:true}).fill("adminmanaged");
     await editor.getByLabel("Имя",{exact:true}).fill("Browser managed account");
     await editor.getByLabel("Пароль",{exact:true}).fill("browser managed password");
@@ -24,8 +25,10 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
     const userRow=row(page,"@adminmanaged");
     await expect(userRow).toContainText("Пользователь");
     await userRow.getByRole("button",{name:"Изменить"}).click();
-    await editor.getByLabel("Имя",{exact:true}).fill("Managed account updated");
-    await editor.getByRole("button",{name:"Сохранить профиль"}).click();
+    const profileEditor=page.locator("dialog.admin-editor[open]");
+    await expect(profileEditor).toHaveAccessibleName("Browser managed account");
+    await profileEditor.getByLabel("Имя",{exact:true}).fill("Managed account updated");
+    await profileEditor.getByRole("button",{name:"Сохранить профиль"}).click();
     await expect(userRow).toContainText("Managed account updated");
     const users=(await request(page,"admin/users?search=adminmanaged")).body.items;
     expect(users).toHaveLength(1);
@@ -43,10 +46,10 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
             const {token}=await import("/js/chat/chat-api.js");
             return token();
         });
-        await editor.getByLabel("Новый пароль",{exact:true}).fill("browser changed password");
-        await editor.getByRole("button",{name:"Сбросить пароль",exact:true}).click();
+        await profileEditor.getByLabel("Новый пароль",{exact:true}).fill("browser changed password");
+        await profileEditor.getByRole("button",{name:"Сбросить пароль",exact:true}).click();
         await expect(page.getByText("Пароль изменён.",{exact:true})).toBeVisible();
-        await expect(editor.getByLabel("Новый пароль",{exact:true})).toHaveValue("");
+        await expect(profileEditor.getByLabel("Новый пароль",{exact:true})).toHaveValue("");
         const revoked=await other.request.get("/api/me",{headers:{Authorization:"Bearer "+oldToken}});
         expect(revoked.status()).toBe(401);
         await peer.reload();
@@ -56,15 +59,29 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
             const {token}=await import("/js/chat/chat-api.js");
             return token();
         });
-        await editor.getByRole("checkbox",{name:"Заблокировать аккаунт"}).check();
-        await editor.getByRole("button",{name:"Сохранить права",exact:true}).click();
+        await profileEditor.getByRole("checkbox",{name:"Заблокировать аккаунт"}).check();
+        await profileEditor.getByRole("button",{name:"Сохранить права",exact:true}).click();
         await expect(userRow).toContainText("Заблокирован");
         const blocked=await other.request.get("/api/me",{headers:{Authorization:"Bearer "+currentToken}});
         expect(blocked.status()).toBe(401);
-        await editor.getByRole("checkbox",{name:"Заблокировать аккаунт"}).uncheck();
-        await editor.getByRole("button",{name:"Сохранить права",exact:true}).click();
+        await profileEditor.getByRole("checkbox",{name:"Заблокировать аккаунт"}).uncheck();
+        await profileEditor.getByRole("button",{name:"Сохранить права",exact:true}).click();
         await expect(userRow).toContainText("Активен");
     }finally{await other.close();}
+
+    await profileEditor.getByRole("button",{name:"Закрыть",exact:true}).click();
+    const discarded=await request(page,"admin/users","POST",{
+        userName:"unusedaccount",displayName:"Unused account",password:"Unused test password"
+    });
+    expect(discarded.status).toBe(201);
+    await page.getByRole("textbox",{name:"Поиск пользователей"}).fill("unusedaccount");
+    await button(page,"Найти").click();
+    await row(page,"@unusedaccount").getByRole("button",{name:"Изменить"}).click();
+    await profileEditor.getByRole("button",{name:"Удалить аккаунт",exact:true}).click();
+    await profileEditor.getByRole("button",{name:"Удалить",exact:true}).click();
+    await expect(profileEditor).toHaveCount(0);
+    await expect(page.getByText("Аккаунт удалён.",{exact:true})).toBeVisible();
+    expect((await request(page,"admin/users?search=unusedaccount")).body.items).toHaveLength(0);
 
     const space=await request(page,"spaces","POST",{name:"Browser admin space"});
     expect(space.status).toBeLessThan(300);
@@ -107,7 +124,7 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
     await expect(page.getByText("Кандидаты на очистку",{exact:true})).toBeVisible();
     await expect(button(page,"Удалить до 100 бесхозных файлов")).toBeDisabled();
     await button(page,"Журнал действий").click();
-    for(const action of ["user.create","user.profile.update","user.password.reset","user.access.update","space.role.create","space.role.assign","space.owner.transfer"]){
+    for(const action of ["user.create","user.profile.update","user.password.reset","user.access.update","user.delete","space.role.create","space.role.assign","space.owner.transfer"]){
         await expect(page.getByRole("cell",{name:action,exact:true}).first()).toBeVisible();
     }
     expect(errors).toEqual([]);

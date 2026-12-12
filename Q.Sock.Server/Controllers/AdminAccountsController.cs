@@ -87,6 +87,48 @@ public sealed class AdminAccountsController(ChatDbContext db, AccessService acce
         return NoContent();
     }
 
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        Guid[] sessions;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            await access.Admin(Me);
+            var user = await db.Users.FindAsync(id) ?? throw new ApiException(404, "Пользователь не найден.");
+            if (user.Role == UserRole.Admin && !user.IsSuspended &&
+                !await db.Users.AnyAsync(other => other.Id != id && other.Role == UserRole.Admin && !other.IsSuspended))
+                throw new ApiException(409, "Нельзя удалить последнего активного администратора.");
+
+            const string historyConflict = "У аккаунта есть связанные чаты, сообщения, вложения или звонки. Для сохранения истории его можно заблокировать.";
+            if (await db.Spaces.AnyAsync(space => space.OwnerId == id) ||
+                await db.Chats.AnyAsync(chat => chat.OwnerId == id) ||
+                await db.Messages.AnyAsync(message => message.SenderId == id) ||
+                await db.Attachments.AnyAsync(file => file.UploadedBy == id) ||
+                await db.Calls.AnyAsync(call => call.OrganizerId == id))
+                throw new ApiException(409, historyConflict);
+
+            sessions = await db.DeviceSessions.Where(session => session.UserId == id && session.RevokedAtUtc == null)
+                .Select(session => session.Id).ToArrayAsync();
+            try
+            {
+                Ensure(await manager.DeleteAsync(user));
+            }
+            catch (DbUpdateException error) when (error.InnerException is SqliteException
+                { SqliteExtendedErrorCode: 787 or 1811 })
+            {
+                throw new ApiException(409, historyConflict);
+            }
+
+            access.Audit(Me, "user.delete", id);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        if (sessions.Length > 0)
+            await hub.Clients.Groups(sessions.Select(ChatHub.SessionGroup).ToArray()).SendAsync("SessionRevoked");
+        return NoContent();
+    }
+
     private static RegisterRequest ValidateProfile(string login, string name)
     {
         var request = new RegisterRequest { UserName = login, DisplayName = name };

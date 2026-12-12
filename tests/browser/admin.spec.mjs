@@ -13,8 +13,13 @@ test("published client supports admin settings, one-use invitation and mobile wo
     const errors=[];
     page.on("pageerror",error=>errors.push(error.message));
     await login(page,"browseradmin","browser admin password");
-    await page.goto("/admin");
-    await expect(page.getByRole("heading",{name:"Обзор сервера"})).toBeVisible();
+    const adminButton = page.getByRole("button", { name: "Панель администратора", exact: true });
+    await expect(adminButton.locator("svg path").first()).toBeVisible();
+    await adminButton.click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.locator(".chat-sidebar .chat-admin-nav")).toBeVisible();
+    await expect(page.locator(".chat-main").getByRole("heading", { name: "Обзор сервера" })).toBeVisible();
+    await expect(page.locator(".theme-picker")).toHaveCount(0);
     await page.getByRole("button",{name:"Настройки",exact:true}).click();
     await page.getByLabel("Режим регистрации").selectOption("2");
     await page.getByRole("button",{name:"Сохранить",exact:true}).click();
@@ -61,15 +66,20 @@ test("published client supports admin settings, one-use invitation and mobile wo
     for(const [tab,heading] of [["Обзор","Обзор сервера"],["Пользователи","Пользователи"],["Настройки","Настройки"],["Хранилище","Хранилище"],["Резервные копии","Резервные копии"]]){
         const control=nav.getByRole("button",{name:tab,exact:true});
         await control.click();
-        await expect(control).toHaveAttribute("aria-current","page");
-        await expect(page.getByRole("heading",{name:heading,exact:true}).first()).toBeVisible();
+        await expect(nav).toBeHidden();
+        await expect(page.getByRole("heading",{name:heading,exact:true})).toBeVisible();
         await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+        await page.getByRole("button", { name: "К разделам администрирования", exact: true }).click();
+        await expect(control).toHaveAttribute("aria-current","page");
     }
     await nav.getByRole("button",{name:"Пользователи",exact:true}).click();
     await page.getByRole("button",{name:"Создать аккаунт",exact:true}).click();
     await expect(page.getByLabel("Логин",{exact:true})).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
     await page.getByRole("button",{name:"Закрыть",exact:true}).click();
-    await expect(page.getByRole("link",{name:"К чатам"})).toBeVisible();
+    await page.getByRole("button", { name: "К разделам администрирования", exact: true }).click();
+    await page.getByRole("button", { name: "К чатам", exact: true }).click();
+    await expect(page).toHaveURL(/\/chats$/);
+    await expect(page.getByRole("heading", { name: "Чаты", exact: true })).toBeVisible();
     expect(errors).toEqual([]);
 });

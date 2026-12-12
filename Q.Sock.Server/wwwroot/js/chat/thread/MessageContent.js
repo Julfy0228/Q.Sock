@@ -30,9 +30,8 @@ export default {
                                 </button>
                                 <small v-else>Сообщение удалено</small>
                             </div>
-                            <message-text v-if="message.text" :text="message.text" :enlarge-emoji="!message.attachments.length"></message-text>
-                            <small v-if="message.editedAtUtc" class="message-edited" :title="new Date(message.editedAtUtc).toLocaleString()">изменено</small>
-                            
+                            <message-text v-if="message.text || message.editedAtUtc" :text="message.text" :edited-at="message.editedAtUtc"
+                                :enlarge-emoji="!message.attachments.length"></message-text>
                             <div v-if="message.attachments.length" class="chat-attachments">
                                 <photo-album v-if="photos.length" :photos="photos" :chat-id="message.chatId" @jump="$emit('photo-jump', $event)"></photo-album>
                                 <attachment v-for="file in otherFiles" :key="file.id" :file="file"></attachment></div>

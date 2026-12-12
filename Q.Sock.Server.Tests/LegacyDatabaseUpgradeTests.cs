@@ -83,7 +83,13 @@ public sealed class LegacyDatabaseUpgradeTests
                 'animated.GIF', 'application/octet-stream', 'legacy-gif', 456, 'file'),
             ('66666666-6666-4666-8666-666666666668', '44444444-4444-4444-8444-444444444444',
                 '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
-                'explicit.gif', 'image/gif', 'explicit-file', 789, 'file');
+                'explicit.gif', 'image/gif', 'explicit-file', 789, 'file'),
+            ('66666666-6666-4666-8666-666666666669', '44444444-4444-4444-8444-444444444444',
+                '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
+                'photo.JPG', 'application/octet-stream', 'legacy-jpeg', 100, 'file'),
+            ('66666666-6666-4666-8666-666666666670', '44444444-4444-4444-8444-444444444444',
+                '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
+                'photo-as-file.jpeg', 'image/jpeg', 'jpeg-file', 200, 'file');
             """);
         await db.Database.MigrateAsync();
         var user = await db.Users.SingleAsync();
@@ -106,6 +112,10 @@ public sealed class LegacyDatabaseUpgradeTests
         Assert.That(gif.ContentType, Is.EqualTo("image/gif"));
         Assert.That(gif.Size, Is.EqualTo(456));
         Assert.That((await db.Attachments.SingleAsync(a=>a.StorageKey=="explicit-file")).Kind, Is.EqualTo("file"));
+        var jpeg = await db.Attachments.SingleAsync(a => a.StorageKey == "legacy-jpeg");
+        Assert.That(jpeg.Kind, Is.EqualTo("image"));
+        Assert.That(jpeg.ContentType, Is.EqualTo("image/jpeg"));
+        Assert.That((await db.Attachments.SingleAsync(a => a.StorageKey == "jpeg-file")).Kind, Is.EqualTo("file"));
         Assert.That(await db.MessageReceipts.CountAsync(), Is.EqualTo(1));
         Assert.That(await db.SpaceRoleAssignments.CountAsync(), Is.EqualTo(1));
         Assert.That(await db.DeviceSessions.CountAsync(), Is.EqualTo(1));

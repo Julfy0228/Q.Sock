@@ -94,7 +94,7 @@ export default {
         <form class="form" @submit.prevent="save">
             <input-shell icon="PaletteOutlined"><input class="input" v-model="name" required maxlength="60" placeholder="Название темы" aria-label="Название темы"></input-shell>
             <div class="theme-swatches"><color-picker v-for="(label, key) in labels" :key="key" :label="label" :color-key="key" :preview-colors="colors" v-model="colors[key]"></color-picker></div>
-            <avatar-palette-editor v-model="avatarColors" :preview-colors="colors"></avatar-palette-editor>
+            <avatar-palette-editor v-model="avatarColors"></avatar-palette-editor>
             <theme-transfer :name="transferName" :colors="colors" :avatars="avatarColors" :ready="avatarColors.length === 32" @imported="applyImported"></theme-transfer>
             <button class="btn" type="submit"><material-icon name="SaveOutlined" :size="18"></material-icon>Сохранить тему</button>
             <p v-if="error" class="feedback" data-kind="error" role="alert">{{ error }}</p>

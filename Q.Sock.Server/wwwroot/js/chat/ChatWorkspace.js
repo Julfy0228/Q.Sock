@@ -1,3 +1,4 @@
+import AdminPanel from "../admin/AdminPanel.js";
 import SpaceChannelList from "./layout/SpaceChannelList.js";
 import ChatListItem from "./layout/ChatListItem.js";
 import DateField from "../components/DateField.js";
@@ -8,11 +9,13 @@ import ProfilePanel from "./settings/ProfilePanel.js";
 import TextField from "../components/TextField.js";
 import SelectField from "../components/SelectField.js";
 import PanelDivider from "./layout/PanelDivider.js";
+import { setBrowserIcon } from "../services/browser-icon.js";
 import MessageContent from "./thread/MessageContent.js";
 import { api, forwardMessages, loadScript, shortDate, timeLabel, token } from "./chat-api.js";
 import Avatar from "./components/Avatar.js";
 import ChatAvatar from "./components/ChatAvatar.js";
 import CallRecipients from "./call/CallRecipients.js";
+import IncomingCallDialog from "./call/IncomingCallDialog.js";
 import IconButton from "../components/IconButton.js";
 import MessageText from "./thread/MessageText.js";
 import ChatThread from "./thread/ChatThread.js";
@@ -32,11 +35,23 @@ const mobileTabs = [
     { page: "calls", icon: "CallOutlined", title: "Звонки" },
     { page: "profile", icon: "PersonOutlineOutlined", title: "Профиль" }
 ];
+const adminSections = [
+    { id: "overview", label: "Обзор", title: "Обзор сервера", icon: "DashboardOutlined" },
+    { id: "users", label: "Пользователи", icon: "PeopleOutlineOutlined" },
+    { id: "invites", label: "Приглашения", icon: "PersonAddOutlined" },
+    { id: "spaces", label: "Пространства", icon: "GroupsOutlined" },
+    { id: "calls", label: "Звонки", icon: "CallOutlined" },
+    { id: "storage", label: "Хранилище", icon: "StorageOutlined" },
+    { id: "plugins", label: "Плагины", icon: "ExtensionOutlined" },
+    { id: "audit", label: "Журнал действий", icon: "HistoryOutlined" },
+    { id: "settings", label: "Настройки", icon: "SettingsOutlined" },
+    { id: "backup", label: "Резервные копии", icon: "BackupOutlined" }
+];
 const nameOf = user => user?.displayName || user?.name || user?.userName || "";
 const chatIcon = chat => ({ channel: "TagOutlined", room: "VolumeUpOutlined", group: "GroupOutlined", direct: "PersonOutlineOutlined" })[chat?.type];
 
 export default {
-    components: { ChatAvatar, CallRecipients, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
+    components: { AdminPanel, ChatAvatar, CallRecipients, IncomingCallDialog, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
     setup() {
         const me = Vue.ref(null);
         const profileId = Vue.ref(null);
@@ -51,7 +66,31 @@ export default {
             } catch (e) { dialog.value = ""; error.value = e.message; }
         }
         const settingsPage = Vue.ref("");
-        function openAdmin() { location.assign("/admin"); }
+        function openAdmin() {
+            if (!me.value?.isAdmin || sidebarPage.value === "admin") return;
+            spaceId.value = null;
+            selection.value = null;
+            right.value = "";
+            dialog.value = "";
+            mobileChat.value = false;
+            adminSection.value = adminSections[0];
+            sidebarPage.value = "admin";
+            leftCollapsed.value = false;
+            if (media.active) media.minimized = true;
+            history.replaceState(null, "", "/admin");
+        }
+
+        function selectAdminSection(section) {
+            adminSection.value = section;
+            if (mobileLayout.value) mobileChat.value = true;
+        }
+
+        function openCalls() {
+            if (sidebarPage.value === "admin") home();
+            sidebarPage.value = "calls";
+            mobileChat.value = false;
+            scheduleRefresh();
+        }
         function openProfile(id) {
             if (mobileLayout.value && id === me.value?.id) {
                 openMobileTab("profile");
@@ -87,14 +126,26 @@ export default {
         }
         const chats = Vue.ref([]);
         const spaces = Vue.ref([]);
-        const selection = Vue.ref(new URLSearchParams(location.search).get("id"));
+        const startsInAdmin = /^\/admin\/?$/i.test(location.pathname);
+        const selection = Vue.ref(startsInAdmin ? null : new URLSearchParams(location.search).get("id"));
         const spaceId = Vue.ref(null);
-        const sidebarPage = Vue.ref("chats");
+        const sidebarPage = Vue.ref(startsInAdmin ? "admin" : "chats");
+        const adminSection = Vue.ref(adminSections[0]);
         const mobileChat = Vue.ref(!!selection.value);
         const listSearch = Vue.ref(false);
         const listQuery = Vue.ref("");
         const listInput = Vue.ref(null);
         const right = Vue.ref("");
+        const leftCollapsed = Vue.ref(false);
+        const callChatCollapsed = Vue.ref(false);
+        const leftPanelHide = Vue.ref(null);
+        const leftPanelShow = Vue.ref(null);
+
+        function toggleLeftPanel() {
+            leftCollapsed.value = !leftCollapsed.value;
+            const button = leftCollapsed.value ? leftPanelShow : leftPanelHide;
+            void Vue.nextTick(() => button.value?.$el.focus({ preventScroll: true }));
+        }
         const pinsScreen = Vue.ref(null);
         const pinsTrigger = Vue.ref(null);
         const error = Vue.ref("");
@@ -123,12 +174,19 @@ export default {
         const searched = Vue.ref(false);
         const searching = Vue.ref(false);
         const searchMore = Vue.ref(false);
-        const media = Vue.reactive(useCall(error));
         const sounds = useNotificationSounds();
+        const media = Vue.reactive(useCall(error, () => sounds.play("call_out")));
         Vue.watch(() => incoming.value?.id ?? null, sounds.setIncomingCall);
-        Vue.watch(() => media.active?.call.id, (id, previous) => {
-            if (id) void sounds.play("call_in");
-            else if (previous) void sounds.play("call_out");
+        Vue.watch(() => media.active, (current, previous) => {
+            if (current) void sounds.play("call_in");
+            else if (previous) {
+                void sounds.play("call_out");
+                const room = previous.chat;
+                if (!media.connecting && room.type === "room" && selected.value?.id === room.id) {
+                    const discussion = chats.value.find(chat => chat.id === room.discussionChannelId);
+                    if (discussion) pick(discussion);
+                }
+            }
         });
         let snapshotTimer, typingTimer, refreshTimer;
         let disposed = false;
@@ -153,6 +211,16 @@ export default {
 
         const selected = Vue.computed(() => chats.value.find(chat => chat.id === selection.value));
         const space = Vue.computed(() => spaces.value.find(item => item.id === spaceId.value));
+        const tabName = Vue.computed(() => {
+            if (sidebarPage.value === "admin") return "Администрирование";
+            if (sidebarPage.value === "calls") return "Звонки";
+            if (sidebarPage.value === "profile") return "Профиль";
+            if (space.value) return [selected.value?.name, space.value.name].filter(Boolean).join(" · ");
+            return selected.value?.name || (sidebarPage.value === "spaces" ? "Пространства" : "Чаты");
+        });
+        Vue.watch(tabName, name => { document.title = name + " · Q.Sock"; }, { immediate: true });
+        Vue.watch(() => chats.value.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0),
+            setBrowserIcon, { immediate: true });
         const moduleContext = Vue.computed(() => ({ spaceId: spaceId.value, chatId: selected.value?.id }));
         const moduleUi = useModuleUi(moduleContext);
         const moduleScreen = Vue.shallowRef(null);
@@ -204,6 +272,17 @@ export default {
             ? chats.value.find(chat => chat.id === selected.value.discussionChannelId)
             : selected.value);
         const showCall = Vue.computed(() => !!media.active && !media.minimized && media.active.chat.id === selected.value?.id);
+        const callChatHidden = Vue.computed(() => showCall.value && (!!right.value || !mobileLayout.value && callChatCollapsed.value));
+
+        function toggleCallChat() {
+            if (right.value) {
+                right.value = "";
+                callChatCollapsed.value = false;
+                return;
+            }
+            callChatCollapsed.value = !callChatCollapsed.value;
+        }
+
         const sidebarChats = Vue.computed(() => chats.value
             .filter(chat => spaceId.value ? chat.spaceId === spaceId.value : !chat.spaceId)
             .filter(chat => !listQuery.value || [chat.name, chat.description].some(text => text?.toLowerCase().includes(listQuery.value.toLowerCase()))));
@@ -729,7 +808,8 @@ export default {
             } catch(e) {dialogError.value=e.message;} finally {saving.value=false;}
         }
 
-        return { mobileTabs, mobileLayout, activeMobileTab, filteredSpaces, openMobileTab, mobileProfilePage,
+        return { adminSections, adminSection, selectAdminSection, openCalls, mobileTabs, mobileLayout, activeMobileTab, filteredSpaces, openMobileTab, mobileProfilePage,
+            leftCollapsed, leftPanelHide, leftPanelShow, toggleLeftPanel, callChatCollapsed, callChatHidden, toggleCallChat,
             moduleUi, moduleScreen, moduleTitle, moduleBusy, decorations, openModule, closeDialog, updatedModule, navigateModule,
             pinsOnPhone, pinsScreen, pinsTrigger, closeMobilePins, minimizeCall, commitSearch, forward, settingsPage, openAdmin, logout, profileId, openProfile, openSharedChat, sections, channelList, deleteTarget, confirmDelete, openChannel, refreshChannels, me, chats, spaces, selected, space, spaceId, thread, media, showCall, mobileChat, sidebarPage, listSearch,
             listInput, listQuery, right, error, incoming, incomingChat, declineIncoming, liveEvent, presence, roomPresence, participantsIn, callProfiles, activeCalls, members, sidebarChats,
@@ -739,7 +819,7 @@ export default {
             newChat, choose, saveDialog, join, startCall, spaceDeleted, placeGroupCall, callDraft, resumeCall, togglePanel, doSearch, jump, forwardTo, scheduleRefresh };
     },
     template: `
-      <div v-if="me" class="chat-workspace" :class="{ 'chat-mobile-open': mobileChat, 'chat-has-side': right || showCall && thread }">
+      <div v-if="me" class="chat-workspace" :class="{ 'chat-mobile-open': mobileChat, 'chat-has-side': right || showCall && thread && !callChatHidden, 'chat-sidebar-collapsed': leftCollapsed }">
         <nav class="chat-rail" aria-label="Разделы">
           <button type="button" class="chat-logo" title="Чаты" aria-label="Чаты" :aria-pressed="!spaceId && sidebarPage === 'chats'" @click="home">
             <qsock-logo :size="42"></qsock-logo></button>
@@ -754,13 +834,17 @@ export default {
           </div>
           <icon-button icon="AddOutlined" label="Добавить пространство" @click="openDialog('space')"></icon-button>
           <module-control :ui="moduleUi" target="workspace.active-calls" icon="CallOutlined" label="Активные звонки" :active="sidebarPage === 'calls'"
-            @activate="sidebarPage = 'calls'; mobileChat = false; scheduleRefresh()" @open="openModule"></module-control>
-          <icon-button v-if="me.isAdmin" icon="AdminPanelSettingsOutlined" label="Панель администратора"
-            @click="openAdmin"></icon-button>
+            @activate="openCalls" @open="openModule"></module-control>
+          <icon-button v-if="me.isAdmin" icon="SecurityOutlined" label="Панель администратора"
+            :active="sidebarPage === 'admin'" :aria-pressed="sidebarPage === 'admin'" @click="openAdmin"></icon-button>
           <module-open-buttons :screens="moduleUi.at('sidebar')" @open="openModule"></module-open-buttons>
+          <icon-button v-if="leftCollapsed" ref="leftPanelShow" icon="KeyboardDoubleArrowRightOutlined"
+            label="Показать боковую панель" @click="toggleLeftPanel"></icon-button>
         </nav>
-        <aside class="chat-sidebar"><panel-divider side="left"></panel-divider>
+        <aside class="chat-sidebar"><panel-divider side="left" @collapse="toggleLeftPanel"></panel-divider>
           <header class="chat-side-head">
+            <icon-button v-if="!mobileLayout" ref="leftPanelHide" icon="KeyboardDoubleArrowLeftOutlined"
+              label="Скрыть боковую панель" @click="toggleLeftPanel"></icon-button>
             <template v-if="listSearch && (sidebarPage === 'chats' || sidebarPage === 'spaces')">
               <div class="chat-list-search"><material-icon name="SearchOutlined" :size="20"></material-icon>
                 <input ref="listInput" v-model="listQuery" type="search" class="input" placeholder="Поиск"
@@ -772,7 +856,9 @@ export default {
                 label="К списку пространств" @click="openMobileTab('spaces')"></icon-button>
               <icon-button v-if="sidebarPage === 'profile' && mobileProfilePage" icon="ArrowBackOutlined"
                 label="Назад к профилю" @click="mobileProfilePage = ''"></icon-button>
-              <h1>{{ sidebarPage === 'calls' ? 'Звонки' : sidebarPage === 'spaces' ? 'Пространства' :
+              <icon-button v-if="mobileLayout && sidebarPage === 'admin'" icon="ArrowBackOutlined"
+                label="К чатам" @click="home"></icon-button>
+              <h1>{{ sidebarPage === 'admin' ? 'Администрирование' : sidebarPage === 'calls' ? 'Звонки' : sidebarPage === 'spaces' ? 'Пространства' :
                 sidebarPage === 'profile' ? ({theme:'Оформление', sessions:'Активные сеансы'}[mobileProfilePage] || 'Профиль') : space?.name || 'Чаты' }}</h1>
               <icon-button v-if="sidebarPage === 'chats' || sidebarPage === 'spaces'" icon="SearchOutlined" label="Поиск по списку" @click="openListSearch"></icon-button>
               <icon-button v-if="sidebarPage === 'spaces'" icon="AddOutlined" label="Добавить пространство" @click="openDialog('space')"></icon-button>
@@ -788,12 +874,22 @@ export default {
             :presence="presence[me.id]" v-model:page="mobileProfilePage" @updated="me=$event;scheduleRefresh()" @logout="logout">
             <template #actions>
               <button v-if="me.isAdmin" class="btn" type="button" @click="openAdmin">
-                <material-icon name="AdminPanelSettingsOutlined" :size="18"></material-icon>Панель администратора
+                <material-icon name="SecurityOutlined" :size="18" aria-hidden="true"></material-icon>Панель администратора
               </button>
             </template>
           </profile-panel>
           <div v-else class="chat-list">
-            <template v-if="sidebarPage === 'spaces'">
+            <template v-if="sidebarPage === 'admin'">
+              <nav v-if="me.isAdmin" class="chat-admin-nav" aria-label="Разделы администрирования">
+                <button v-for="item in adminSections" :key="item.id" type="button" class="chat-list-row"
+                  :aria-current="adminSection.id === item.id ? 'page' : null" @click="selectAdminSection(item)">
+                  <material-icon :name="item.icon" :size="20" aria-hidden="true"></material-icon>
+                  <span><b>{{ item.label }}</b></span>
+                </button>
+              </nav>
+              <p v-else-if="mobileLayout" class="feedback" data-kind="error" role="alert">Доступ разрешён только администратору.</p>
+            </template>
+            <template v-else-if="sidebarPage === 'spaces'">
               <button v-for="item in filteredSpaces" :key="item.id" class="chat-list-row chat-mobile-space-row" type="button" @click="pickSpace(item)">
                 <avatar :id="item.id" :name="item.name" :version="item.avatarVersion" kind="space" :size="42"></avatar>
                 <span><b>{{ item.name }}</b></span>
@@ -827,9 +923,9 @@ export default {
           <button v-for="item in mobileTabs" :key="item.page" type="button" class="chat-mobile-tab"
             :aria-label="item.title" :aria-current="activeMobileTab === item.page ? 'page' : null" @click="openMobileTab(item.page)">
             <span class="chat-mobile-tab-icon" :class="{ 'chat-mobile-tab-image': item.page === 'chats' || item.page === 'profile' }" aria-hidden="true">
-              <qsock-logo v-if="item.page === 'chats'" :size="52" full-bleed></qsock-logo>
-              <avatar v-else-if="item.page === 'profile'" :id="me.id" :name="nameOf(me)" :version="me.avatarVersion" :size="52" decorative></avatar>
-              <material-icon v-else :name="item.icon" :size="30"></material-icon>
+              <qsock-logo v-if="item.page === 'chats'" :size="44" full-bleed></qsock-logo>
+              <avatar v-else-if="item.page === 'profile'" :id="me.id" :name="nameOf(me)" :version="me.avatarVersion" :size="44" decorative></avatar>
+              <material-icon v-else :name="item.icon" :size="26"></material-icon>
             </span>
           </button>
         </nav>
@@ -848,7 +944,21 @@ export default {
               <icon-button icon="SettingsOutlined" label="Профиль и настройки" @click="openProfile(me.id)"></icon-button>
             </div>
         </div>
-        <main class="chat-main" :inert="pinsOnPhone">
+        <main v-if="sidebarPage === 'admin'" class="chat-main chat-admin-main">
+          <template v-if="me.isAdmin">
+            <header class="chat-main-head chat-admin-head">
+              <icon-button class="chat-mobile-back" icon="ArrowBackOutlined" label="К разделам администрирования"
+                @click="mobileChat = false"></icon-button>
+              <material-icon :name="adminSection.icon" :size="21" aria-hidden="true"></material-icon>
+              <div class="chat-title"><h2>{{ adminSection.title || adminSection.label }}</h2></div>
+            </header>
+            <admin-panel :key="adminSection.id" :section="adminSection.id"></admin-panel>
+          </template>
+          <div v-else-if="!mobileLayout" class="admin-content">
+            <p class="feedback" data-kind="error" role="alert">Доступ разрешён только администратору.</p>
+          </div>
+        </main>
+        <main v-else class="chat-main" :inert="pinsOnPhone">
           <header v-if="selected" class="chat-main-head">
             <icon-button class="chat-mobile-back" icon="ArrowBackOutlined" label="Назад к списку" @click="mobileChat = false; right = ''"></icon-button>
             <chat-avatar v-if="selected.directUserId || selected.type === 'group'" :chat="selected"
@@ -859,6 +969,9 @@ export default {
               <icon-button v-if="!showCall && selected.type !== 'channel'" icon="CallOutlined" label="Подключиться к звонку" :disabled="media.connecting" @click="startCall(selected)"></icon-button>
               <icon-button v-if="!showCall && !selected.spaceId" icon="VideocamOutlined" label="Видеозвонок" :disabled="media.connecting" @click="startCall(selected, true)"></icon-button>
               <icon-button v-if="showCall" icon="RemoveOutlined" label="Свернуть звонок" @click="minimizeCall"></icon-button>
+              <icon-button v-if="showCall && thread && !mobileLayout" icon="ChatBubbleOutlineOutlined"
+                :label="callChatHidden ? 'Показать чат звонка' : 'Скрыть чат звонка'"
+                :active="!callChatHidden" @click="toggleCallChat"></icon-button>
               <icon-button v-if="thread" ref="pinsTrigger" icon="PushPinOutlined" label="Закреплённые" :active="right === 'pins'" @click="togglePanel('pins')"></icon-button>
               <module-control v-if="!selected.spaceId" :ui="moduleUi" target="chat.new-group" icon="GroupAddOutlined" label="Новый групповой чат с участниками" @activate="newChat('group', true)" @open="openModule"></module-control>
               <module-control v-if="selected.canManage && selected.type !== 'direct'" :ui="moduleUi" target="chat.details" icon="EditOutlined" label="Настройки чата" @activate="openDialog('details', selected.type)" @open="openModule"></module-control>
@@ -879,9 +992,9 @@ export default {
             <icon-button icon="CloseOutlined" label="Закрыть" @click="error = ''"></icon-button></p>
           <template v-if="selected">
             <call-stage v-if="showCall" :people="media.people" :media="media" :profiles="callProfiles" :me="me"></call-stage>
-            <div v-if="thread" v-show="!(showCall && right)" class="chat-thread-slot" :class="{ 'chat-thread-side': showCall }">
-              <panel-divider v-if="showCall" side="right"></panel-divider><div v-if="showCall" class="chat-thread-side-title"><material-icon :name="chatIcon(thread)" :size="18"></material-icon>{{ thread.name }}</div>
-              <chat-thread :key="thread.id" :chat="thread" :me="me" :focused="mobileChat && !(showCall && right)"
+            <div v-if="thread" v-show="!callChatHidden" class="chat-thread-slot" :class="{ 'chat-thread-side': showCall }">
+              <panel-divider v-if="showCall" side="right" @collapse="callChatCollapsed = true"></panel-divider><div v-if="showCall" class="chat-thread-side-title"><material-icon :name="chatIcon(thread)" :size="18"></material-icon>{{ thread.name }}</div>
+              <chat-thread :key="thread.id" :chat="thread" :me="me" :focused="mobileChat && !callChatHidden"
                 :live-event="liveEvent" :jump-to="jumpTo" :presence="presence" :typists="threadTypists"
                 @updated="scheduleRefresh" @forward="forward"></chat-thread>
             </div>
@@ -892,7 +1005,7 @@ export default {
         </main>
         <aside v-if="right" class="chat-inspector" :class="{ 'chat-inspector-pins': pinsOnPhone }"
           :aria-labelledby="pinsOnPhone ? 'pinned-screen-title' : undefined"
-          @keydown.esc="pinsOnPhone && closeMobilePins()"><panel-divider side="right"></panel-divider>
+          @keydown.esc="pinsOnPhone && closeMobilePins()"><panel-divider side="right" @collapse="right = ''"></panel-divider>
           <header v-if="pinsOnPhone" ref="pinsScreen" class="chat-side-head chat-pins-head">
             <icon-button icon="ArrowBackOutlined" label="Назад к переписке" @click="closeMobilePins"></icon-button>
             <h2 id="pinned-screen-title">Закреплённые сообщения</h2>
@@ -933,12 +1046,8 @@ export default {
           <participant-panel v-else :members="members" :presence="presence" :me="me" :space="space"
             :chat="selected" :decorations="decorations" @changed="refreshParticipants"></participant-panel>
         </aside>
-        <div v-if="incoming" class="chat-incoming card" role="status">
-          <chat-avatar v-if="incomingChat" :chat="incomingChat" :size="48" decorative></chat-avatar>
-          <div class="incoming-name"><small>Входящий звонок</small><b>{{ incomingChat?.name || incoming.title }}</b></div>
-          <icon-button icon="CallOutlined" label="Принять звонок" :disabled="!incomingChat||media.connecting" class="incoming-accept" @click="join(incomingChat, incoming)"></icon-button>
-          <icon-button icon="CallEndOutlined" label="Отклонить звонок" danger @click="declineIncoming"></icon-button>
-        </div>
+        <incoming-call-dialog v-if="incoming" :key="incoming.id" :call="incoming" :chat="incomingChat" :media="media"
+          @accept="join(incomingChat, incoming, $event)" @decline="declineIncoming"></incoming-call-dialog>
         <div v-if="dialog" class="chat-modal-backdrop" @click.self="closeDialog" @keydown.esc="closeDialog">
           <section v-resize-transition="dialog === 'new' ? draft.type : dialog" class="chat-modal card" :class="{ 'profile-window': dialog === 'profile', 'module-window': dialog === 'module' }" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
             <header :class="{ 'profile-controls': dialog === 'profile', 'profile-subpage-controls': dialog === 'profile' && settingsPage }"><h2 id="dialog-title" :class="{ 'sr-only': dialog === 'profile' }">{{ {module:moduleTitle, callRecipients:'Кому позвонить', spaceSettings:'Настройки пространства', profile:'Профиль', sectionDelete:'Удалить раздел', channelDelete:'Удалить канал', new:'Новый чат', space:'Добавить пространство', channel:'Создать канал', details:'Настройки чата', forward:'Переслать сообщение'}[dialog] }}</h2>
