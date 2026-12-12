@@ -33,7 +33,7 @@ app.component("admin-workspace", {
             tab.value = id;
             if (id === "overview" || id === "spaces" || id === "audit") void load();
         }
-        function save() { return run(async () => { await api("admin/policy",{method:"PUT",data:policy.value}); status.value = "Настройки сохранены."; }); }
+        function save() { return run(async () => { await api("admin/policy",{method:"PUT",data:{registrationMode:policy.value.registrationMode,maxUploadMb:policy.value.maxUploadMb}}); status.value = "Настройки сохранены."; }); }
         function backup() { return run(async () => {
             if (!confirm("Резервная копия содержит конфиденциальные данные. Скачать базу?")) return;
             const blob = await api("admin/backup",{method:"POST",blob:true});
@@ -57,7 +57,7 @@ app.component("admin-workspace", {
                 <admin-spaces v-else-if="tab === 'spaces'"></admin-spaces>
                 <admin-storage v-else-if="tab === 'storage'"></admin-storage>
                 <section v-else-if="tab === 'audit'" class="admin-section"><h2>Журнал действий</h2><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Действие</th><th>Объект</th><th>Время</th></tr></thead><tbody><tr v-for="row in audit" :key="row.id"><td>{{row.action}}</td><td>{{row.target}}</td><td>{{dateLabel(row.atUtc)}}</td></tr></tbody></table></div></section>
-                <section v-else-if="tab === 'settings'" class="admin-section"><h2>Настройки</h2><form v-if="policy" class="form" @submit.prevent="save"><label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="policy.allowRegistration">Разрешить регистрацию</label><label class="field">Лимит файла, МБ<input class="input" type="number" min="1" max="100" required v-model.number="policy.maxUploadMb"></label><button class="btn btn-primary" :disabled="busy">Сохранить</button></form></section>
+                <section v-else-if="tab === 'settings'" class="admin-section"><h2>Настройки</h2><form v-if="policy" class="form" @submit.prevent="save"><label class="field">Режим регистрации<select class="input" v-model.number="policy.registrationMode"><option :value="0">Закрытая</option><option :value="1">Открытая</option><option :value="2">По приглашениям</option></select></label><label class="field">Лимит файла, МБ<input class="input" type="number" min="1" max="100" required v-model.number="policy.maxUploadMb"></label><button class="btn btn-primary" :disabled="busy">Сохранить</button></form></section>
                 <section v-else-if="tab === 'backup'" class="admin-section"><h2>Резервные копии</h2><p>Снимок базы SQLite. Вложения и конфигурация не входят в этот файл.</p><button class="btn" :disabled="busy" @click="backup">Скачать базу</button></section>
             </main>
         </div>

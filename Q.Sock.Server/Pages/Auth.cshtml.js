@@ -55,6 +55,20 @@ async function errorMessage(response, fallback) {
 
 function createAuth({ loginRules, registrationRules }) {
     const deviceId = browserDeviceId();
+    // Prefer fragment links: the secret is not sent in the initial HTTP request.
+    const url = new URL(location.href);
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    const inviteCode = isRegistrationRoute()
+        ? (fragment.get("invite") ?? url.searchParams.get("invite") ?? "").slice(0,128)
+        : "";
+    if (isRegistrationRoute() && (fragment.has("invite") || url.searchParams.has("invite"))) {
+        url.searchParams.delete("invite");
+        if (fragment.has("invite")) {
+            fragment.delete("invite");
+            url.hash = fragment.toString();
+        }
+        history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
     function resetPasswords(auth) {
         auth.password = "";
         auth.confirmPassword = "";
@@ -70,7 +84,10 @@ function createAuth({ loginRules, registrationRules }) {
         },
         showPassword: false,
         rememberMe: false,
-        canRegister: false,
+        registrationMode: 0,
+        inviteCode,
+        get canRegister() { return this.registrationMode === 1 || this.registrationMode === 2; },
+        get needsInvite() { return this.registrationMode === 2; },
         ready: false,
         busy: false,
         login: "",
@@ -94,7 +111,10 @@ function createAuth({ loginRules, registrationRules }) {
             }
 
             const policy = fetch("/api/server").then(response => response.ok ? response.json() : null)
-                .then(info => { this.canRegister = info?.policy?.allowRegistration === true; })
+                .then(info => {
+                    this.registrationMode = info?.policy?.registrationMode
+                        ?? (info?.policy?.allowRegistration === true ? 1 : 0);
+                })
                 .catch(() => {});
             try {
                 const session = await browserSession(() => post("web/refresh"));
@@ -147,12 +167,20 @@ function createAuth({ loginRules, registrationRules }) {
                 return;
             }
 
+            if (this.isRegister && this.needsInvite && !/^[0-9a-f]{48}$/i.test(this.inviteCode.trim())) {
+                this.showMessage("Введите действительный код приглашения.");
+                return;
+            }
+
             this.busy = true;
             try {
                 const path = this.isRegister ? "register" : "login";
                 const persistent = !this.isRegister && this.rememberMe;
                 const request = { userName, password: this.password, deviceId, deviceName: "Веб-браузер" };
-                if (this.isRegister) request.displayName = this.displayName;
+                if (this.isRegister) {
+                    request.displayName = this.displayName;
+                    if (this.needsInvite) request.inviteCode = this.inviteCode.trim();
+                }
                 const response = await browserSession(() => post(path, request, persistent ? "persistent" : "session"));
                 if (!response.ok) {
                     const text = await errorMessage(response, "Не удалось выполнить вход.");
@@ -160,6 +188,7 @@ function createAuth({ loginRules, registrationRules }) {
                         path === "login" && response.status === 401);
                     return;
                 }
+                this.inviteCode = "";
                 location.replace("/chats");
             } catch {
                 this.showMessage("Не удалось завершить вход. Попробуйте ещё раз.");

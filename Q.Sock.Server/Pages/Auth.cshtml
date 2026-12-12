@@ -23,12 +23,22 @@
 
                 <p class="text-muted">
                     {{ $auth.isRegister
-                        ? 'Создайте свой аккаунт'
+                        ? ($auth.needsInvite ? 'Регистрация по приглашению' : 'Создайте свой аккаунт')
                         : 'Войдите в свой аккаунт' }}
                 </p>
             </div>
 
             <form :key="$auth.isRegister" class="form auth-mode-form" method="post" :aria-busy="$auth.busy" v-on:submit.prevent="$auth.submit()">
+
+                <div class="field" v-if="$auth.isRegister && $auth.needsInvite">
+                    <label class="field-label" for="invite-code">Код приглашения</label>
+                    <input-shell icon="KeyOutlined">
+                        <input class="input" id="invite-code" name="inviteCode" type="password"
+                               autocomplete="off" autocapitalize="none" spellcheck="false"
+                               required maxlength="48" v-model.trim="$auth.inviteCode"
+                               placeholder="Введите код приглашения" />
+                    </input-shell>
+                </div>
 
                 <div class="field">
                     <label class="field-label" for="login">
