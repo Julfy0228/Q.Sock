@@ -1,11 +1,16 @@
 import { api } from "../chat/chat-api.js";
+import IconButton from "../components/IconButton.js";
+import TextField from "../components/TextField.js";
 
 export default {
+    components: { IconButton, TextField },
     setup() {
         const rows = Vue.ref([]), total = Vue.ref(0), offset = Vue.ref(0);
         const busy = Vue.ref(false), error = Vue.ref(""), status = Vue.ref("");
         const label = Vue.ref(""), maxUses = Vue.ref(1), validHours = Vue.ref(24);
         const created = Vue.ref(null), mode = Vue.ref(null);
+        const editor = Vue.ref(null), editorOpen = Vue.ref(false);
+        const editorTitle = Vue.useId();
         const limit = 50;
         const now = Vue.ref(Date.now());
         const timer = setInterval(() => { now.value = Date.now(); }, 30000);
@@ -53,9 +58,23 @@ export default {
                 error.value = "Не удалось скопировать ссылку автоматически. Выделите её и скопируйте вручную.";
             }
         }
-        function closeSecret() {
-            if (!confirm("Закрыть ссылку? Повторно получить этот код будет невозможно.")) return;
+        async function openEditor() {
+            label.value = "";
+            maxUses.value = 1;
+            validHours.value = 24;
+            error.value = status.value = "";
+            editorOpen.value = true;
+            await Vue.nextTick();
+            editor.value?.showModal();
+        }
+        function closeEditor() {
+            if (busy.value || (created.value && !confirm("Закрыть ссылку? Повторно получить этот код будет невозможно."))) return;
+            editor.value?.close();
+        }
+        function resetEditor() {
+            editorOpen.value = false;
             created.value = null;
+            error.value = "";
         }
         function revoke(row) {
             if (busy.value || row.revokedAtUtc || !confirm("Отозвать приглашение? Новые регистрации по нему станут невозможны.")) return;
@@ -68,28 +87,44 @@ export default {
         }
         const dateLabel = value => new Date(value).toLocaleString("ru-RU");
         Vue.onMounted(refresh);
-        return {rows,total,offset,limit,busy,error,status,label,maxUses,validHours,created,mode,state,dateLabel,refresh,page,create,copy,closeSecret,revoke};
+        return {rows,total,offset,limit,busy,error,status,label,maxUses,validHours,created,mode,state,dateLabel,refresh,page,create,copy,
+            editor,editorOpen,editorTitle,openEditor,closeEditor,resetEditor,revoke};
     },
     template: `<section class="admin-section">
-        <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
+        <div class="admin-heading">
+            <button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18"></material-icon>Обновить</button>
+            <button class="btn btn-primary" type="button" :disabled="busy" @click="openEditor"><material-icon name="PersonAddOutlined" :size="18"></material-icon>Создать приглашение</button>
+        </div>
         <p v-if="mode !== null && mode !== 2" class="text-muted">Сейчас регистрация не требует приглашений или закрыта. Включите режим «По приглашениям» в настройках сервера.</p>
-        <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
-        <p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>
-        <form class="form" @submit.prevent="create">
-            <h3>Создать приглашение</h3>
-            <label class="field">Название (необязательно)<input class="input" v-model="label" maxlength="100" placeholder="Например, для друзей"></label>
-            <label class="field">Количество использований<input class="input" type="number" min="1" max="10000" required v-model.number="maxUses"></label>
-            <label class="field">Срок действия, часов<input class="input" type="number" min="1" max="8760" required v-model.number="validHours"></label>
-            <button class="btn btn-primary" :disabled="busy||!!created">Создать приглашение</button>
-        </form>
-        <section v-if="created" class="admin-section">
-            <h3>Ссылка для регистрации</h3><p>Скопируйте её сейчас: после закрытия или обновления страницы восстановить код нельзя.</p>
-            <label class="field">Ссылка<input class="input" readonly :value="created.url" @focus="$event.target.select()"></label>
-            <div class="admin-actions"><button class="btn btn-primary" @click="copy">Копировать ссылку</button><button class="btn" @click="closeSecret">Закрыть</button></div>
-        </section>
+        <p v-if="error && !editorOpen" class="feedback" data-kind="error" role="alert">{{error}}</p>
+        <p v-if="status && !editorOpen" class="feedback" data-kind="success" role="status">{{status}}</p>
         <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название / ID</th><th>Создано</th><th>Действует до</th><th>Использовано</th><th>Осталось</th><th>Статус</th><th>Действия</th></tr></thead>
-            <tbody><tr v-for="row in rows" :key="row.id"><td>{{row.label||'Без названия'}}<br><small>{{row.id}}</small></td><td>{{dateLabel(row.createdAtUtc)}}</td><td>{{dateLabel(row.expiresAtUtc)}}</td><td>{{row.usedCount}} / {{row.maxUses}}</td><td>{{state(row)==='Действует'?Math.max(0,row.maxUses-row.usedCount):0}}</td><td>{{state(row)}}</td><td><button class="btn" :disabled="busy||!!row.revokedAtUtc" @click="revoke(row)">Отозвать</button></td></tr></tbody>
-        </table><p v-if="!rows.length&&!busy" class="text-muted">Приглашений пока нет.</p></div>
-        <div class="admin-heading"><span>Всего: {{total}}</span><div class="admin-actions"><button class="btn" :disabled="busy||offset===0" @click="page(-1)">Назад</button><button class="btn" :disabled="busy||offset+limit>=total" @click="page(1)">Далее</button></div></div>
+            <tbody><tr v-for="row in rows" :key="row.id"><td>{{row.label||'Без названия'}}<small>{{row.id}}</small></td><td>{{dateLabel(row.createdAtUtc)}}</td><td>{{dateLabel(row.expiresAtUtc)}}</td><td>{{row.usedCount}} / {{row.maxUses}}</td><td>{{state(row)==='Действует'?Math.max(0,row.maxUses-row.usedCount):0}}</td><td>{{state(row)}}</td><td>
+                <button class="btn chat-danger" type="button" :disabled="busy||!!row.revokedAtUtc" @click="revoke(row)">
+                    <material-icon name="BlockOutlined" :size="18"></material-icon>Отозвать
+                </button></td></tr></tbody>
+        </table><p v-if="!rows.length&&!busy" class="admin-table-empty text-muted">Приглашений пока нет.</p></div>
+        <div class="admin-heading"><span>Всего: {{total}}</span><div class="admin-actions">
+            <icon-button icon="ChevronLeftOutlined" label="Назад" :disabled="busy||offset===0" @click="page(-1)"></icon-button>
+            <icon-button icon="ChevronRightOutlined" label="Далее" :disabled="busy||offset+limit>=total" @click="page(1)"></icon-button>
+        </div></div>
+        <dialog ref="editor" class="card chat-modal admin-editor" :aria-labelledby="editorTitle" @cancel.prevent="closeEditor" @close="resetEditor">
+            <header><h2 :id="editorTitle">{{created ? 'Ссылка для регистрации' : 'Создать приглашение'}}</h2>
+                <icon-button icon="CloseOutlined" label="Закрыть" :disabled="busy" @click="closeEditor"></icon-button>
+            </header>
+            <p v-if="error && editorOpen" class="feedback" data-kind="error" role="alert">{{error}}</p>
+            <p v-if="status && editorOpen" class="feedback" data-kind="success" role="status">{{status}}</p>
+            <form v-if="!created" class="form" @submit.prevent="create">
+                <text-field label="Название (необязательно)" icon="BadgeOutlined" v-model="label" maxlength="100" placeholder="Например, для друзей" autofocus></text-field>
+                <label class="field">Количество использований<input-shell icon="PeopleOutlineOutlined"><input class="input" type="number" min="1" max="10000" placeholder="Например, 1" required v-model.number="maxUses"></input-shell></label>
+                <label class="field">Срок действия, часов<input-shell icon="ScheduleOutlined"><input class="input" type="number" min="1" max="8760" placeholder="Например, 24" required v-model.number="validHours"></input-shell></label>
+                <button class="btn btn-primary" :disabled="busy"><material-icon name="PersonAddOutlined" :size="18"></material-icon>Создать</button>
+            </form>
+            <section v-else class="admin-section">
+                <p>Скопируйте ссылку. После закрытия окна восстановить код нельзя.</p>
+                <label class="field">Ссылка<input-shell icon="LinkOutlined"><input class="input" readonly :value="created.url" @focus="$event.target.select()"></input-shell></label>
+                <button class="btn btn-primary" type="button" @click="copy"><material-icon name="ContentCopyOutlined" :size="18"></material-icon>Копировать ссылку</button>
+            </section>
+        </dialog>
     </section>`
 };

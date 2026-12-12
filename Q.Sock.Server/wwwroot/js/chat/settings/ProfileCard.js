@@ -11,13 +11,22 @@ export default {
     props: { id: String, own: Boolean, full: Boolean, presence: Object },
     emits: ["open", "updated", "chat"],
     setup(props, { emit }) {
-        const rules = JSON.parse(document.querySelector(".workspace-root").dataset.profileRules);
+        const { profileRules, aboutMaxLength } = document.querySelector(".workspace-root").dataset;
+        const rules = JSON.parse(profileRules);
         const profile = Vue.ref(null), editing = Vue.ref(false), error = Vue.ref(""), saving = Vue.ref(false);
         const { color: autoColor, image: bannerImage } = useProfileBanner(() => profile.value, failure => {
             error.value = failure.message;
         });
         const banner = Vue.ref(null);
         const login = Vue.ref(""), display = Vue.ref(""), status = Vue.ref("");
+        const about = Vue.ref("");
+        const formatDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long" });
+        const accountDate = Vue.computed(() => {
+            if (profile.value?.registeredAtUtc)
+                return formatDate.format(new Date(profile.value.registeredAtUtc));
+            const date = profile.value?.firstKnownDate;
+            return date ? `Не позднее ${formatDate.format(new Date(date + "T00:00:00"))}` : "Неизвестна";
+        });
         Vue.watch(() => props.id, async (id, _, cleanup) => {
             let current = true;
             cleanup(() => current = false);
@@ -42,27 +51,39 @@ export default {
             } catch (e) { error.value = e.message; } finally { saving.value = false; }
         }
         function edit() {
-            banner.value = profile.value.bannerColor; login.value = profile.value.userName; display.value = profile.value.displayName; status.value = profile.value.customStatus || ""; editing.value = true;
+            banner.value = profile.value.bannerColor;
+            login.value = profile.value.userName;
+            display.value = profile.value.displayName;
+            status.value = profile.value.customStatus || "";
+            about.value = profile.value.aboutMe || "";
+            editing.value = true;
         }
         async function save() {
             if (saving.value) return;
             saving.value = true;
             try {
-                const data = await api("me", { method: "PATCH", data: { userName: login.value, displayName: display.value, customStatus: status.value, banner: { color:banner.value } } });
+                const data = await api("me", {
+                    method: "PATCH",
+                    data: {
+                        userName: login.value, displayName: display.value,
+                        customStatus: status.value, aboutMe: about.value, banner: { color: banner.value }
+                    }
+                });
                 Object.assign(profile.value, data, {bannerColor:banner.value}); emit("updated", data); editing.value = false; error.value = "";
             } catch (e) { error.value = e.message; } finally { saving.value = false; }
         }
-        return { banner, bannerImage, autoColor, rules, updateImage, profile, editing, error, saving, login, display, status, edit, save };
+        return { banner, bannerImage, autoColor, rules, updateImage, profile, editing, error, saving, login, display, status, about, aboutMaxLength, accountDate, edit, save };
     },
     template: `<section class="chat-peer-profile" :class="{ 'has-banner-image': bannerImage }"
         :style="{ '--banner': (editing ? banner : profile?.bannerColor) || autoColor || 'var(--surface)', '--banner-image': bannerImage ? 'url(' + bannerImage + ')' : null }"><template v-if="profile">
-        <avatar :id="id" :name="profile.displayName" :version="profile.avatarVersion" :presence="presence" :size="66"></avatar>
+        <avatar :id="id" :name="profile.displayName" :version="profile.avatarVersion" :presence="presence" :size="84" decorative></avatar>
         <strong>{{ profile.displayName }}</strong><span>@{{ profile.userName }}</span>
         <p v-if="profile.customStatus" class="profile-custom-status">{{ profile.customStatus }}</p>
+        <section v-if="profile.aboutMe"><h3>Обо мне</h3><p class="profile-about">{{ profile.aboutMe }}</p></section>
         <section v-if="!own"><h3>Общие чаты</h3><span v-if="!profile.commonChats.length">Пока нет</span>
             <button type="button" v-for="chat in profile.commonChats" :key="chat.id" class="chat-list-row" @click="$emit('chat', chat.id)">
                 <material-icon name="GroupOutlined" :size="18"></material-icon>{{ chat.name }}</button></section>
-        <section><h3>Дата регистрации</h3>{{ profile.registeredAtUtc ? new Date(profile.registeredAtUtc).toLocaleDateString('ru-RU', {year:'numeric', month:'long', day:'numeric'}) : 'Неизвестна' }}</section>
+        <section><h3>Дата регистрации</h3>{{ accountDate }}</section>
         <button v-if="!full" class="btn" type="button" @click="$emit('open', id)"><material-icon name="BadgeOutlined" :size="18"></material-icon>Полный профиль</button>
         <button v-if="full && own && !editing" class="btn" @click="edit"><material-icon name="EditOutlined" :size="18"></material-icon>Редактировать профиль</button>
         <form v-if="editing" class="form" @submit.prevent="save">
@@ -83,6 +104,9 @@ export default {
             <text-field v-model="display" v-bind="rules.displayName" icon="BadgeOutlined" label="Отображаемое имя" placeholder="Как вас будут видеть" required></text-field>
             <text-field v-model="login" v-bind="rules.userName" icon="PersonOutlineOutlined" label="Логин" placeholder="Латинские буквы и цифры" required></text-field>
             <emoji-field v-model="status" label="Статус" placeholder="Чем заняты?" :maxlength="80"></emoji-field>
+            <label class="field"><span>Обо мне</span><input-shell icon="BadgeOutlined">
+                <textarea class="input profile-about-input" v-model="about" rows="3" :maxlength="aboutMaxLength" placeholder="Расскажите о себе"></textarea>
+            </input-shell></label>
             <button class="btn btn-primary" :disabled="saving"><material-icon name="CheckOutlined" :size="18"></material-icon>Сохранить</button>
         </form></template><p v-if="error" class="feedback" data-kind="error">{{ error }}</p></section>`
 };

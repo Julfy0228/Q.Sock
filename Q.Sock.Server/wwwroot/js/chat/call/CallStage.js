@@ -1,5 +1,4 @@
 import { directCallStatus } from "./call-state.js";
-import ChatAvatar from "../components/ChatAvatar.js";
 import AudioControls from "./AudioControls.js";
 import CallAvatar from "./CallAvatar.js";
 import ScreenShareAudioControls from "./ScreenShareAudioControls.js";
@@ -9,13 +8,11 @@ import SelectField from "../../components/SelectField.js";
 import TrackVideo from "./TrackVideo.js";
 
 export default {
-    components: { ChatAvatar, AudioControls, CallAvatar, IconButton, ScreenShareAudioControls, SelectField, TrackVideo },
+    components: { AudioControls, CallAvatar, IconButton, ScreenShareAudioControls, SelectField, TrackVideo },
     props: { people: Array, media: Object, profiles: Object, me: Object },
     setup(props) {
         const direct = Vue.computed(()=>props.media.active?.chat?.type==="direct");
-        const peerPerson = Vue.computed(()=>props.people.find(person=>!person.local));
-        const peer = Vue.computed(()=>!!peerPerson.value);
-        const voiceOnly = Vue.computed(()=>direct.value&&!props.people.some(person=>person.camera?.attach||person.screen?.attach));
+        const peer = Vue.computed(() => props.people.some(person => !person.local));
         const answeredAt=Vue.ref(null), now=Vue.ref(Date.now());
         // useCall owns the timestamp so minimizing the stage doesn't reset the elapsed time.
         Vue.watch(()=>[props.media.active?.call.id,peer.value],([id,connected],previous)=>{
@@ -34,7 +31,7 @@ export default {
         const hideMini = Vue.reactive({});
         const settings = Vue.ref(null);
         const gridLayout = Vue.computed(() => {
-            if (expandedId.value || voiceOnly.value) return {};
+            if (expandedId.value) return {};
             const {width, height} = area.value;
             const count = props.people.length;
             let fit = {columns:1, size:0};
@@ -82,13 +79,21 @@ export default {
             if (document.fullscreenElement) void document.exitFullscreen();
             else if (stage.value?.requestFullscreen) void stage.value.requestFullscreen().catch(() => {});
         }
-        return { direct, voiceOnly, directStatus, peerPerson, stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
+        return { direct, directStatus, stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
             settings, fullscreen, idle, wake, toggleTile, closeTileOverlay, nameOf };
     },
-    template: `<section class="call-stage" ref="stage" :class="{idle, 'direct-call-stage':direct, 'direct-call-voice':voiceOnly}" @pointermove="wake" @pointerdown="wake"
+    template: `<section class="call-stage" ref="stage" :class="{idle}" @pointermove="wake" @pointerdown="wake"
         @focusin="wake" @keydown="wake" @keydown.esc="closeTileOverlay">
-        <div v-if="direct" class="direct-call-heading" role="status"><chat-avatar :chat="media.active.chat" :size="voiceOnly?112:40" decorative></chat-avatar><div><h2>{{media.active.chat.name}}</h2><p>{{directStatus}}</p></div><label v-if="voiceOnly && peerPerson" class="direct-call-volume">Громкость <input type="range" min="0" max="100" :value="media.volume(peerPerson.userId,'voice')" @input="media.setVolume(peerPerson.userId,'voice',Number($event.target.value))"></label></div>
-        <div v-show="!voiceOnly" ref="grid" class="call-grid" :style="gridLayout" :class="{ 'call-expanded': !!expandedId }">
+        <div v-if="direct || media.microphoneBlocked" class="call-stage-status">
+            <div v-if="direct" class="direct-call-heading" role="status"><p>{{ directStatus }}</p></div>
+            <div v-if="media.microphoneBlocked && !media.deaf && !media.microphoneLocked" class="call-mic-permission" role="status">
+                <p>Разрешите микрофон в настройках сайта или браузера.</p>
+                <button type="button" class="btn" :disabled="media.busy.has('audio')" @click="media.toggle('mic')">
+                    <material-icon name="MicOutlined" :size="18"></material-icon>Включить микрофон
+                </button>
+            </div>
+        </div>
+        <div ref="grid" class="call-grid" :style="gridLayout" :class="{ 'call-expanded': !!expandedId }">
             <article v-for="person in people" v-show="!expandedId || expandedId === person.id" :key="person.id"
                 class="call-tile" :class="{ 'call-speaking': person.speaking && !person.muted,
                     'call-tile-media': person.camera.attach || person.screen.attach,

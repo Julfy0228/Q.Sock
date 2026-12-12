@@ -83,6 +83,11 @@ h1, h2, h3, p {
     margin: 0;
 }
 
+::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
 /* Links */
 
 a {
@@ -497,7 +502,6 @@ html:not(.keyboard-input) :is(input,textarea):focus { outline: none; box-shadow:
 .help-dialog { width:min(940px,94vw); height:min(800px,88dvh); padding:0; border:0; border-radius:12px; background:var(--panel); color:var(--text); }
 .help-dialog::backdrop { background:#0009; }
 .theme-picker > .help-button { padding:6px; background:transparent; }
-.btn:has(> svg:first-child):not(.help-button)::after { content:""; inline-size:18px; flex:0 1 18px; }
 @keyframes reveal-mode { from { opacity:.4; transform:translateY(3px); } to { opacity:1; transform:none; } }
 @media(prefers-reduced-motion:no-preference){ .auth-mode-form,.chat-tabs ~ .field,.chat-tabs ~ .chat-user-results {animation:reveal-mode .16s ease-out;} }
 

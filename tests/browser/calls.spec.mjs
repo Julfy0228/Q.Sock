@@ -37,19 +37,54 @@ test("private calls exchange real LiveKit media, hang up and decline",async({pag
     const chatPath=new URL(page.url()).pathname+new URL(page.url()).search;
     const other=await browser.newContext({baseURL:"https://localhost:7443",ignoreHTTPSErrors:true,viewport:{width:1280,height:800},permissions:["microphone","camera"]});
     try{
+        await other.addInitScript(()=>{
+            const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+            let denyMicrophone=true;
+            navigator.mediaDevices.getUserMedia=constraints=>{
+                if(constraints.audio&&denyMicrophone){
+                    denyMicrophone=false;
+                    return Promise.reject(new DOMException("Permission denied","NotAllowedError"));
+                }
+                return capture(constraints);
+            };
+            const {start,stop}=AudioBufferSourceNode.prototype;
+            window.testRing={starts:0,stops:0};
+            AudioBufferSourceNode.prototype.start=function(...args){
+                const result=start.apply(this,args);
+                if(this.loop)window.testRing.starts++;
+                return result;
+            };
+            AudioBufferSourceNode.prototype.stop=function(...args){
+                const result=stop.apply(this,args);
+                if(this.loop)window.testRing.stops++;
+                return result;
+            };
+        });
         const receiver=await other.newPage();
         receiver.on("pageerror",error=>errors.push(error.message));
         await login(receiver,"callpeer","browser call peer password");
         await receiver.goto(chatPath);
         await expect(receiver.getByRole("textbox",{name:"Сообщение",exact:true})).toBeVisible();
+        const ringtone=receiver.waitForRequest(request=>new URL(request.url()).pathname==="/resources/audio/ring.wav");
 
         await button(page,"Подключиться к звонку").click();
         await expect(status(page)).toHaveText("Ожидание собеседника…",{timeout:30000});
+        await expect(stage(page).locator(".call-tile")).toHaveCount(1);
+        await expect(stage(page)).toHaveCSS("background-image","none");
         await expect(receiver.locator(".chat-incoming")).toBeVisible({timeout:30000});
+        await ringtone;
+        // A fresh tab may need a gesture before Chromium allows audible playback.
+        await receiver.locator(".incoming-call-body h2").click();
+        await expect.poll(()=>receiver.evaluate(()=>window.testRing.starts)).toBe(1);
         await button(receiver,"Принять звонок").click();
+        await expect.poll(()=>receiver.evaluate(()=>window.testRing.stops)).toBe(1);
+        await expect(stage(receiver).locator(".call-mic-permission")).toBeVisible({timeout:30000});
+        await button(receiver,"Включить микрофон").click();
+        await expect(stage(receiver).locator(".call-mic-permission")).toHaveCount(0);
         for(const participant of [page,receiver]){
             await expect(stage(participant)).toBeVisible({timeout:30000});
             await expect(status(participant)).toHaveText(/^\d+:\d{2}$/,{timeout:30000});
+            await expect(stage(participant).locator(".call-tile")).toHaveCount(2);
             await expect.poll(()=>remoteAudio(participant),{timeout:30000}).toBe(true);
         }
 

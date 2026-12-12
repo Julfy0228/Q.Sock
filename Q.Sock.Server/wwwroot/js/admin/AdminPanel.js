@@ -1,6 +1,8 @@
 import { api } from "../chat/chat-api.js";
+import IconButton from "../components/IconButton.js";
 import SelectField from "../components/SelectField.js";
 import AdminCalls from "./AdminCalls.js";
+import AdminChats from "./AdminChats.js";
 import AdminInvites from "./AdminInvites.js";
 import AdminPlugins from "./AdminPlugins.js";
 import AdminSpaces from "./AdminSpaces.js";
@@ -8,13 +10,17 @@ import AdminStorage from "./AdminStorage.js";
 import AdminUsers from "./AdminUsers.js";
 
 export default {
-    components: { AdminCalls, AdminInvites, AdminPlugins, AdminSpaces, AdminStorage, AdminUsers, SelectField },
+    components: { AdminCalls, AdminChats, AdminInvites, AdminPlugins, AdminSpaces, AdminStorage, AdminUsers, IconButton, SelectField },
     props: { section: { type: String, required: true } },
     setup(props) {
         const busy = Vue.ref(false);
         const error = Vue.ref("");
         const status = Vue.ref("");
         const counts = Vue.ref(null);
+        const onlineUsers = Vue.ref([]);
+        const onlineOffset = Vue.ref(0);
+        const onlineTotal = Vue.ref(0);
+        const onlineLimit = 30;
         const audit = Vue.ref([]);
         const policy = Vue.ref(null);
 
@@ -32,7 +38,7 @@ export default {
             const section = props.section;
             return run(async () => {
                 if (section === "overview") {
-                    const [users, spaces] = await Promise.all([api("admin/users?limit=1"), api("admin/spaces")]);
+                    const [users, spaces] = await Promise.all([api("admin/users?limit=1"), api("admin/spaces"), loadOnline(0)]);
                     counts.value = { users: users.total, spaces: spaces.length };
                 } else if (section === "audit") {
                     audit.value = await api("admin/audit");
@@ -41,6 +47,15 @@ export default {
                 }
             });
         }
+
+        async function loadOnline(offset) {
+            const page = await api("admin/users/online?" + new URLSearchParams({ offset, limit: onlineLimit }));
+            onlineUsers.value = page.items;
+            onlineTotal.value = page.total;
+            onlineOffset.value = offset;
+        }
+
+        const pageOnline = delta => run(() => loadOnline(onlineOffset.value + delta * onlineLimit));
 
         function save() {
             const { registrationMode, maxUploadMb } = policy.value;
@@ -66,7 +81,7 @@ export default {
         Vue.onMounted(() => {
             if (["overview", "audit", "settings"].includes(props.section)) void load();
         });
-        return { busy, error, status, counts, audit, policy, load, save, backup,
+        return { busy, error, status, counts, audit, policy, load, save, backup, onlineUsers, onlineOffset, onlineTotal, onlineLimit, pageOnline,
             dateLabel: value => new Date(value).toLocaleString("ru-RU") };
     },
     template: `
@@ -81,11 +96,25 @@ export default {
                 </div>
                 <dl v-if="counts" class="admin-stats">
                     <div><dt>Пользователи</dt><dd>{{ counts.users }}</dd></div>
+                    <div><dt>В сети</dt><dd>{{ onlineTotal }}</dd></div>
                     <div><dt>Пространства</dt><dd>{{ counts.spaces }}</dd></div>
                 </dl>
                 <p v-else-if="busy" class="chat-empty" role="status">Загрузка…</p>
+                <div v-if="onlineUsers.length" class="admin-table-scroll">
+                    <table class="admin-table" aria-label="Пользователи в сети">
+                        <thead><tr><th scope="col">Имя</th><th scope="col">Логин</th></tr></thead>
+                        <tbody><tr v-for="user in onlineUsers" :key="user.id">
+                            <td>{{ user.displayName }}</td><td>{{ user.userName ? '@' + user.userName : '—' }}</td>
+                        </tr></tbody>
+                    </table>
+                </div>
+                <div v-if="onlineOffset || onlineTotal > onlineLimit" class="admin-actions">
+                    <icon-button icon="ChevronLeftOutlined" label="Назад" :disabled="busy || onlineOffset === 0" @click="pageOnline(-1)"></icon-button>
+                    <icon-button icon="ChevronRightOutlined" label="Далее" :disabled="busy || onlineOffset + onlineLimit >= onlineTotal" @click="pageOnline(1)"></icon-button>
+                </div>
             </section>
             <admin-users v-else-if="section === 'users'"></admin-users>
+            <admin-chats v-else-if="section === 'chats'"></admin-chats>
             <admin-invites v-else-if="section === 'invites'"></admin-invites>
             <admin-spaces v-else-if="section === 'spaces'"></admin-spaces>
             <admin-calls v-else-if="section === 'calls'"></admin-calls>
@@ -105,14 +134,19 @@ export default {
             </section>
             <section v-else-if="section === 'settings'" class="admin-section">
                 <form v-if="policy" class="form admin-policy-form" @submit.prevent="save">
-                    <select-field label="Режим регистрации" :model-value="String(policy.registrationMode)"
-                        @update:model-value="policy.registrationMode = Number($event)">
-                        <option value="0">Закрытая</option>
-                        <option value="1">Открытая</option>
-                        <option value="2">По приглашениям</option>
-                    </select-field>
-                    <label class="field">Лимит файла, МБ
-                        <input class="input" type="number" min="1" max="100" required v-model.number="policy.maxUploadMb">
+                    <div class="admin-setting-row">
+                        <span>Режим регистрации</span>
+                        <select-field compact label="Режим регистрации" :model-value="String(policy.registrationMode)"
+                            @update:model-value="policy.registrationMode = Number($event)">
+                            <option value="0">Закрытая</option>
+                            <option value="1">Открытая</option>
+                            <option value="2">По приглашениям</option>
+                        </select-field>
+                    </div>
+                    <label class="admin-setting-row"><span>Лимит файла, МБ</span>
+                        <input-shell icon="AttachFileOutlined">
+                            <input class="input" type="number" min="1" max="100" placeholder="Например, 25" required v-model.number="policy.maxUploadMb">
+                        </input-shell>
                     </label>
                     <button class="btn btn-primary" :disabled="busy">
                         <material-icon name="SaveOutlined" :size="18" aria-hidden="true"></material-icon>Сохранить

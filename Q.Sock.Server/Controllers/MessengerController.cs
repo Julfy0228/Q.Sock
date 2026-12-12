@@ -25,6 +25,12 @@ public sealed class MessengerController(
 {
     private Guid Me => User.UserId();
 
+    public sealed record SharedChat(Guid Id, string Name);
+
+    public sealed record PublicUserProfile(Guid Id, string UserName, string DisplayName, string CustomStatus,
+        string AboutMe, Guid? AvatarVersion, DateTime? RegisteredAtUtc, DateOnly? FirstKnownDate,
+        string? BannerColor, Guid? BannerImageVersion, SharedChat[] CommonChats);
+
     [HttpGet("me")]
     public async Task<Profile> MeInfo() => ToProfile(await access.User(Me));
 
@@ -38,6 +44,8 @@ public sealed class MessengerController(
         var statusChanged = status is not null && status != user.CustomStatus;
         if (statusChanged)
             user.CustomStatus = status!;
+        if (request.AboutMe is not null)
+            user.AboutMe = request.AboutMe.Trim();
         if (request.Banner is { } banner) user.BannerColor = string.IsNullOrEmpty(banner.Color) ? null : banner.Color;
 
         IdentityResult result;
@@ -70,6 +78,7 @@ public sealed class MessengerController(
         UserName = user.UserName!,
         DisplayName = user.DisplayName,
         CustomStatus = user.CustomStatus,
+        AboutMe = user.AboutMe,
         AvatarVersion = user.AvatarVersion,
         BannerImageVersion = user.BannerImageVersion,
         Role = user.Role,
@@ -112,15 +121,32 @@ public sealed class MessengerController(
     }
 
     [HttpGet("users/{id:guid}/profile")]
-    public async Task<object> PublicProfile(Guid id)
+    public async Task<PublicUserProfile> PublicProfile(Guid id)
     {
         await access.User(Me);
         var user = await access.User(id);
-        var common = await db.Chats.Where(chat => chat.Type == "group"
-            && db.ChatParticipants.Any(p => p.Active && p.ChatId == chat.Id && p.UserId == Me)
-            && db.ChatParticipants.Any(p => p.Active && p.ChatId == chat.Id && p.UserId == id))
-            .OrderBy(chat => chat.Name).Select(chat => new { chat.Id, chat.Name }).ToArrayAsync();
-        return new { user.Id, user.UserName, user.DisplayName, user.CustomStatus, user.AvatarVersion, user.RegisteredAtUtc, user.BannerColor, user.BannerImageVersion, commonChats = common };
+        var displayName = DisplayName(user);
+        var common = id == Me ? [] : await db.Chats
+            .Where(chat => chat.SpaceId == null && (chat.Type == "direct" || chat.Type == "group")
+                && db.ChatParticipants.Any(p => p.Active && p.ChatId == chat.Id && p.UserId == Me)
+                && db.ChatParticipants.Any(p => p.Active && p.ChatId == chat.Id && p.UserId == id))
+            .OrderBy(chat => chat.Name)
+            .Select(chat => new SharedChat(chat.Id, chat.Type == "direct" ? displayName : chat.Name))
+            .ToArrayAsync();
+        var registered = user.RegisteredAtUtc is { } time
+            ? DateTime.SpecifyKind(time, DateTimeKind.Utc)
+            : (DateTime?)null;
+        DateOnly? firstKnownDate = null;
+        if (registered is null)
+        {
+            var earliest = await db.DeviceSessions.Where(session => session.UserId == id)
+                .MinAsync(session => (DateTime?)session.CreatedAtUtc);
+            if (earliest is { } date)
+                firstKnownDate = DateOnly.FromDateTime(date);
+        }
+
+        return new PublicUserProfile(user.Id, user.UserName!, displayName, user.CustomStatus, user.AboutMe,
+            user.AvatarVersion, registered, firstKnownDate, user.BannerColor, user.BannerImageVersion, common);
     }
 
     [HttpGet("users/contacts")]
@@ -376,13 +402,22 @@ public sealed class MessengerController(
     [HttpDelete("chats/{id:guid}")]
     public async Task<IActionResult> DeleteChat(Guid id)
     {
-        var c = await access.ManageChat(id, Me);
-        if (await db.Chats.AnyAsync(room => room.DiscussionChannelId == id))
-            throw new ApiException(409, "Сначала перенесите обсуждение комнаты в другой канал.");
-        await messenger.NotifyChat(id, "chat-deleted");
-        db.Chats.Remove(c);
-        access.Audit(Me, "chat.delete", id);
-        await db.SaveChangesAsync();
+        Guid[] members;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            await access.Chat(id, Me);
+            var chat = await db.Chats.FindAsync(id) ?? throw new ApiException(404, "Чат не найден.");
+            if (chat.Type != "direct") await access.ManageChat(id, Me);
+            if (await db.Chats.AnyAsync(room => room.DiscussionChannelId == id))
+                throw new ApiException(409, "Сначала перенесите обсуждение комнаты в другой канал.");
+            members = await db.ChatParticipants.Where(member => member.ChatId == id && member.Active)
+                .Select(member => member.UserId).ToArrayAsync();
+            db.Chats.Remove(chat);
+            access.Audit(Me, "chat.delete", id);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        await messenger.NotifyChatDeleted(id, members);
         return NoContent();
     }
 

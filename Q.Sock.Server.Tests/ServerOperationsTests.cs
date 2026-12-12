@@ -48,16 +48,53 @@ public sealed class ServerOperationsTests : ServerFixture
     {
         var owner = await AddUser("alice");
         await AddUser("bob");
-        var profile = new ProfileUpdateRequest { UserName = " Alice2 ", DisplayName = " Алиса 🐱 " };
+        var profile = new ProfileUpdateRequest { UserName = " Alice2 ", DisplayName = " Алиса 🐱 ", AboutMe = " Привет 🐱\nИз Q.Sock " };
         var controller = Chats(owner.Id);
         var result = (OkObjectResult)(await controller.UpdateMe(profile)).Result!;
         var saved = (Profile)result.Value!;
         Assert.That(saved.Id, Is.EqualTo(owner.Id));
         Assert.That(saved.UserName, Is.EqualTo("alice2"));
         Assert.That(saved.DisplayName, Is.EqualTo("Алиса 🐱"));
+        Assert.That(saved.AboutMe, Is.EqualTo("Привет 🐱\nИз Q.Sock"));
+        profile.AboutMe = null;
+        await controller.UpdateMe(profile);
+        Assert.That((await controller.PublicProfile(owner.Id)).AboutMe, Is.EqualTo(saved.AboutMe));
+        profile.AboutMe = "  ";
+        await controller.UpdateMe(profile);
+        Assert.That((await controller.PublicProfile(owner.Id)).AboutMe, Is.Empty);
         profile.UserName = "BOB";
         Assert.That((await controller.UpdateMe(profile)).Result, Is.TypeOf<ConflictObjectResult>());
         Assert.That((await Db.Users.AsNoTracking().SingleAsync(user => user.Id == owner.Id)).UserName, Is.EqualTo("alice2"));
+    }
+
+    [Test]
+    public async Task PublicProfileReturnsOnlySharedChatsAndDistinguishesLegacyDates()
+    {
+        var viewer = await AddUser("alice");
+        var peer = await AddUser("bob", display: "Боб");
+        var direct = await AddChat(viewer, "direct", peer);
+        var group = await AddChat(viewer, "group", peer);
+        await AddChat(peer, "group");
+        await AddChat(viewer, "channel", peer);
+        var left = await AddChat(viewer, "group", peer);
+        (await Db.ChatParticipants.SingleAsync(member => member.ChatId == left.Id && member.UserId == peer.Id)).Active = false;
+        await Db.SaveChangesAsync();
+
+        var controller = Chats(viewer.Id);
+        var profile = await controller.PublicProfile(peer.Id);
+        Assert.That(profile.CommonChats.Select(chat => chat.Id), Is.EquivalentTo(new[] { direct.Id, group.Id }));
+        Assert.That(profile.CommonChats.Single(chat => chat.Id == direct.Id).Name, Is.EqualTo("Боб"));
+        Assert.That(profile.RegisteredAtUtc?.Kind, Is.EqualTo(DateTimeKind.Utc));
+        Assert.That(profile.FirstKnownDate, Is.Null);
+
+        peer.RegisteredAtUtc = null;
+        await Tokens.CreateSessionAsync(peer, "pc", "PC");
+        var session = await Db.DeviceSessions.SingleAsync(row => row.UserId == peer.Id);
+        session.CreatedAtUtc = new DateTime(2026, 9, 28, 12, 0, 0, DateTimeKind.Utc);
+        await Db.SaveChangesAsync();
+        profile = await controller.PublicProfile(peer.Id);
+        Assert.That(profile.RegisteredAtUtc, Is.Null);
+        Assert.That(profile.FirstKnownDate, Is.EqualTo(new DateOnly(2026, 9, 28)));
     }
 
     [Test]

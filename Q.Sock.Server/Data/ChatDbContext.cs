@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Entities;
+using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Data;
 
@@ -34,6 +35,9 @@ public partial class ChatDbContext : IdentityDbContext<UserEntity, IdentityRole<
             .Property(user => user.UserName)
             .IsRequired()
             .HasMaxLength(32);
+
+        modelBuilder.Entity<UserEntity>().Property(user => user.AboutMe)
+            .HasMaxLength(ProfileUpdateRequest.AboutMeMaxLength).HasDefaultValue("");
 
         modelBuilder.Entity<UserProfileBannerEntity>(entity =>
         {

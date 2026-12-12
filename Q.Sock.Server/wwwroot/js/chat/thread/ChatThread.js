@@ -601,10 +601,11 @@ export default {
             </div>
             <div class="chat-typing" role="status">{{ typists?.length ? typists.join(', ') + (typists.length === 1 ? ' печатает…' : ' печатают…') : '' }}</div>
             <p v-if="error" class="feedback chat-thread-error" data-kind="error" role="alert">{{ error }}</p>
-            <draft-attachments v-if="queued.length" v-show="chat.canWrite && !selection.length && !editing"
+            <draft-attachments v-if="queued.length" v-show="chat.canWrite && !editing"
+                :class="{ 'chat-hidden-draft': selection.length }" :inert="selection.length > 0"
                 :entries="queued" v-model:original="sendOriginal" :busy="sending"
                 @preview="draftPhotoId = $event" @remove="removeDraft"></draft-attachments>
-            <div v-if="chat.canWrite || selection.length" class="chat-compose-area">
+            <div class="chat-compose-area" :class="{ 'has-selection': selection.length }">
                 <div v-if="selection.length" class="selection-bar" role="toolbar" aria-label="Выбранные сообщения">
                     <icon-button icon="CloseOutlined" label="Снять выделение" :disabled="selectionBusy" @click="clearSelection"></icon-button>
                     <b>{{ confirmDelete ? 'Удалить выбранное?' : 'Выбрано ' + selection.length }}</b>
@@ -626,7 +627,7 @@ export default {
                             :disabled="selectionBusy" :label="confirmDelete ? 'Подтвердить удаление' : 'Удалить выбранное'" @click="deleteSelection"></icon-button>
                     </div>
                 </div>
-                <div v-if="chat.canWrite" v-show="!selection.length">
+                <div v-if="chat.canWrite" :class="{ 'chat-hidden-draft': selection.length }" :inert="selection.length > 0">
                     <div v-if="editing" class="chat-edit-label"><span>Редактирование сообщения</span>
                         <icon-button icon="CloseOutlined" label="Отменить редактирование" @click="cancelEdit"></icon-button></div>
                     <div v-else-if="replying" class="chat-edit-label chat-reply-draft">
@@ -666,9 +667,10 @@ export default {
                         </template>
                     </composer-input>
                 </div>
+                <p v-else class="chat-empty chat-read-only" :class="{ 'chat-hidden-draft': selection.length }"
+                    :inert="selection.length > 0">Отправка сообщений недоступна</p>
             </div>
             <message-format-menu ref="formatting" :input="composer" :allow-files="canAttach()"
                 @error="error = $event"></message-format-menu>
-            <p v-if="!chat.canWrite && !selection.length" class="chat-empty chat-read-only">Отправка сообщений недоступна</p>
         </section>`
 };

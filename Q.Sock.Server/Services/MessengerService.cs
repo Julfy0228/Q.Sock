@@ -44,6 +44,10 @@ public sealed partial class MessengerService(
     public Task NotifyChat(Guid chatId, string kind, object? value = null) =>
         NotifySessions(ChatMembers(chatId).Select(member => member.UserId), "Changed", new { kind, chatId, value });
 
+    public Task NotifyChatDeleted(Guid chatId, Guid[] memberIds) =>
+        NotifySessions(db.Users.Where(user => memberIds.Contains(user.Id)).Select(user => user.Id),
+            "Changed", new { kind = "chat-deleted", chatId });
+
     public Task NotifyCustomStatus(Guid userId)
     {
         var recipients = db.ChatParticipants.Where(other =>

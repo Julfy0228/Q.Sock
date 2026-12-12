@@ -17,6 +17,7 @@ const shareResolution = (height, frameRate) => ({
     width: Math.round(Number(height) * 16 / 9), height: Number(height), frameRate: Number(frameRate)
 });
 const userId = person => participantUserId(person.identity) ?? person.identity;
+const isMicrophonePermissionError = error => ["NotAllowedError", "PermissionDeniedError", "SecurityError"].includes(error?.name);
 
 function restrictionsOf(person, sdk) {
     const permissions = person.permissions;
@@ -52,6 +53,7 @@ export function useCall(error, onParticipantLeft) {
     const preferences = useAudioDevices(error, () => active.value ? room : null);
     const { audioSettings, saveAudioSettings } = preferences;
     const microphoneLocked = Vue.ref(false);
+    const microphoneBlocked = Vue.ref(false);
     const soundLocked = Vue.ref(false);
     const deaf = Vue.computed(() => soundLocked.value || audioSettings.deaf);
     const publishedMicrophone = Vue.ref(false);
@@ -154,6 +156,10 @@ export function useCall(error, onParticipantLeft) {
         people.value = [];
         publishedMicrophone.value = camera.value = screen.value = false;
         microphoneLocked.value = soundLocked.value = false;
+        microphoneBlocked.value = false;
+        busy.delete("audio");
+        busy.delete("camera");
+        busy.delete("screen");
     }
 
     async function leave() {
@@ -192,6 +198,21 @@ export function useCall(error, onParticipantLeft) {
         }
     }
 
+    async function enableMicrophone(client, retry = false) {
+        try {
+            if (retry && navigator.mediaDevices?.getUserMedia) {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                for (const track of stream.getTracks()) track.stop();
+            }
+            if (room !== client || microphoneLocked.value || soundLocked.value) return;
+            await setMicrophone(client.localParticipant, true);
+            if (room === client) microphoneBlocked.value = false;
+        } catch (failure) {
+            if (!isMicrophonePermissionError(failure)) throw failure;
+            if (room === client) microphoneBlocked.value = true;
+        }
+    }
+
     async function applyPreferredDevices() {
         await preferences.discoverDevices();
         for (const kind of ["audioinput", "audiooutput"]) {
@@ -204,6 +225,25 @@ export function useCall(error, onParticipantLeft) {
                 await preferences.chooseDevice(kind, "default", false);
             }
         }
+    }
+
+    async function enableInitialMedia(client, withCamera) {
+        busy.add("audio");
+        try {
+            await applyPreferredDevices();
+            if (room !== client) return;
+            if (audioSettings.deaf) void client.localParticipant.setAttributes({ deaf: "true" }).catch(() => {});
+            else if (audioSettings.micWanted) await enableMicrophone(client);
+        } catch (failure) {
+            if (room === client) error.value = "Звонок подключён. " + failure.message;
+        } finally {
+            if (room === client) { busy.delete("audio"); sync(); }
+        }
+        if (room !== client || !withCamera || busy.has("camera")) return;
+        busy.add("camera");
+        try { await client.localParticipant.setCameraEnabled(true); }
+        catch (failure) { if (room === client) error.value = "Звонок подключён. " + failure.message; }
+        finally { if (room === client) { busy.delete("camera"); sync(); } }
     }
 
     async function join(chat, existing, withCamera = false, recipients) {
@@ -264,14 +304,7 @@ export function useCall(error, onParticipantLeft) {
             active.value = { call, chat, canModerateAudio: credentials.canModerateAudio };
             minimized.value = false;
             sync();
-            try {
-                await applyPreferredDevices();
-                if (audioSettings.deaf) void client.localParticipant.setAttributes({ deaf: "true" }).catch(() => {});
-                else if (audioSettings.micWanted && !microphoneLocked.value && !soundLocked.value)
-                    await setMicrophone(client.localParticipant, true);
-                if (withCamera) await client.localParticipant.setCameraEnabled(true);
-            } catch (failure) { error.value = "Звонок подключён. " + failure.message; }
-            finally { if (room === client) sync(); }
+            void enableInitialMedia(client, withCamera);
             void client.startAudio().catch(failure => {
                 if (room === client && !deaf.value) error.value = failure.message;
             });
@@ -313,7 +346,8 @@ export function useCall(error, onParticipantLeft) {
     }
 
     async function toggle(kind) {
-        const self = room?.localParticipant;
+        const client = room;
+        const self = client?.localParticipant;
         const audioControl = kind === "mic" || kind === "deaf";
         const operation = audioControl ? "audio" : kind;
         if (busy.has(operation) || connecting.value || (!self && !audioControl)
@@ -325,7 +359,11 @@ export function useCall(error, onParticipantLeft) {
                 const muted = kind === "deaf" ? !deaf.value : false;
                 let desiredMic = !previousMic;
                 if (kind === "deaf") desiredMic = deaf.value ? audioSettings.micWanted : previousMic;
-                if (self && !microphoneLocked.value) await setMicrophone(self, !muted && desiredMic);
+                if (self && !microphoneLocked.value) {
+                    if (muted || !desiredMic) await setMicrophone(self, false);
+                    else await enableMicrophone(client, microphoneBlocked.value);
+                    if (room !== client) return;
+                }
                 audioSettings.micWanted = desiredMic;
                 audioSettings.deaf = muted;
                 saveAudioSettings();
@@ -335,8 +373,8 @@ export function useCall(error, onParticipantLeft) {
                 if (screen.value) await self.setScreenShareEnabled(false);
                 else await startScreenShare(self, shareResolution(quality.value, frameRate.value));
             }
-        } catch (failure) { error.value = failure.message; }
-        finally { busy.delete(operation); sync(); }
+        } catch (failure) { if (room === client) error.value = failure.message; }
+        finally { if (room === client) { busy.delete(operation); sync(); } }
     }
 
     async function setMicrophoneProcessing(key, enabled) {
@@ -396,7 +434,7 @@ export function useCall(error, onParticipantLeft) {
     Vue.onUnmounted(() => clearInterval(pingTimer));
     return {
         ...preferences, active, callChat, answeredAt, phase, status, ping, bars, people, minimized,
-        deaf, mic, microphoneLocked, soundLocked, camera, screen, busy, quality, frameRate,
+        deaf, mic, microphoneLocked, microphoneBlocked, soundLocked, camera, screen, busy, quality, frameRate,
         setShareOption, setMicrophoneProcessing, setScreenAudio, setScreenAudioVolume, connecting, join, leave, hangup, toggle, volume, setVolume, moderateAudio
     };
 }

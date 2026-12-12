@@ -176,6 +176,33 @@
 .workspace-root ::deep .chat-main { grid-area: 1 / 3 / span 2; }
 .workspace-root ::deep .chat-inspector { grid-area: 1 / 4 / span 2; }
 .workspace-root ::deep :is(.chat-profile-dock, .chat-person) { display: flex; align-items: center; gap: 7px; padding: 8px; }
+.workspace-root ::deep .chat-profile-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text);
+    text-align: start;
+    cursor: pointer;
+}
+.workspace-root ::deep .chat-profile-trigger:hover { background: var(--surface-hover); }
+.workspace-root ::deep .chat-profile-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.workspace-root ::deep .chat-profile-trigger > span:not(.user-avatar) { min-width: 0; }
+.workspace-root ::deep .chat-profile-dock .chat-profile-trigger { flex: 1; margin: -4px; }
+.workspace-root ::deep .chat-peer-title { padding-inline: 0; }
+.workspace-root ::deep .chat-peer-title .chat-profile-trigger { margin-inline-start: -4px; }
+.workspace-root ::deep .chat-peer-title .chat-profile-trigger > span:not(.user-avatar) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 17px;
+    font-weight: 650;
+}
 .workspace-root ::deep .chat-call-dock { display: grid; grid-template-columns: 1fr auto; padding: 5px; border-block-end: 1px solid var(--border); }
 .workspace-root ::deep .chat-connected { justify-content: start; padding-inline: var(--spacing-sm); color: var(--success); text-align: start; }
 .workspace-root ::deep .chat-main { position: relative; display: flex; flex-direction: column; }
@@ -311,6 +338,9 @@ html.keyboard-input .workspace-root ::deep .chat-wave:has(input:focus-visible) {
     background: linear-gradient(var(--surface) 44px, var(--panel) 44px);
 }
 .workspace-root ::deep .chat-peer-profile strong { font-size: 17px; }
+.workspace-root ::deep .profile-about { white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-root ::deep .profile-about-input { min-width: 0; resize: vertical; }
+.workspace-root ::deep .ui-input-wrap:has(.profile-about-input) > .input-icon { inset-block-start: 10px; }
 .workspace-root ::deep .chat-peer-profile > span:not(.user-avatar) { color: var(--muted); }
 .workspace-root ::deep .chat-filter-form, .workspace-root ::deep .chat-filter-fields { display: grid; gap: 8px; }
 .workspace-root ::deep .chat-filter-fields label { display: grid; gap: 4px; color: var(--muted); }
@@ -603,6 +633,8 @@ html.keyboard-input .workspace-root ::deep .chat-wave:has(input:focus-visible) {
 
 .workspace-root ::deep .chat-thread { position: relative; }
 .workspace-root ::deep .chat-compose-area { container-type: inline-size; }
+.workspace-root ::deep .chat-compose-area.has-selection { position: relative; }
+.workspace-root ::deep .chat-hidden-draft { visibility: hidden; }
 .workspace-root ::deep .selection-bar {
     display: flex;
     align-items: center;
@@ -610,6 +642,17 @@ html.keyboard-input .workspace-root ::deep .chat-wave:has(input:focus-visible) {
     min-height: calc(var(--chat-footer-height) - 1px);
     padding: 5px 8px;
     background: var(--panel);
+}
+.workspace-root ::deep .chat-compose-area.has-selection > .selection-bar {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: env(safe-area-inset-bottom);
+}
+.workspace-root ::deep .chat-compose-area > .chat-read-only {
+    display: grid;
+    align-items: center;
+    min-height: calc(var(--chat-footer-height) - 1px);
+    margin: 0;
 }
 .workspace-root ::deep .selection-bar b {
     flex: 1;
@@ -831,7 +874,7 @@ html.keyboard-input .workspace-root ::deep .chat-wave:has(input:focus-visible) {
         color-mix(in srgb, var(--call-avatar-color, var(--surface)), var(--panel) 30%),
         color-mix(in srgb, var(--call-avatar-color, var(--surface)), var(--panel) 68%));
 }
-.workspace-root ::deep :is(.call-avatar, .chat-profile-dock, .chat-room-person) > .user-avatar {
+.workspace-root ::deep :is(.call-avatar, .chat-profile-trigger, .chat-room-person) > .user-avatar {
     box-shadow: 0 0 0 1px var(--border);
 }
 .workspace-root ::deep .call-avatar > .user-avatar { box-shadow: 0 0 0 2px color-mix(in srgb, var(--panel), transparent 30%); }
@@ -1165,12 +1208,6 @@ html.keyboard-input .workspace-root ::deep .chat-wave:has(input:focus-visible) {
 .workspace-root ::deep .chat-timeline-items { display: flex; flex-direction: column; }
 .workspace-root ::deep .chat-timeline-row {
     display: flow-root;
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 56px;
-}
-/* The open toolbar extends above its row, outside the paint containment. */
-.workspace-root ::deep .chat-timeline-row:is(:focus-within, :has(.chat-message:hover, .chat-actions-open)) {
-    content-visibility: visible;
 }
 .workspace-root ::deep .chat-history-more { overflow-anchor: none; }
 .workspace-root ::deep .chat-history-more .chat-icon-btn { margin-inline-start: 4px; }
@@ -1424,14 +1461,36 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
     .workspace-root ::deep .voice-rate {min-height:28px;}
 }
 
-/* Direct voice calls have a single peer-focused stage instead of a group tile grid. */
-.workspace-root ::deep .direct-call-stage {background:radial-gradient(ellipse at 50% 30%,var(--surface),var(--background) 78%);}
-.workspace-root ::deep .direct-call-heading {display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;text-align:center;min-width:0;}
-.workspace-root ::deep .direct-call-heading h2 {margin:0;font-size:clamp(16px,2.4vw,25px);overflow-wrap:anywhere;}
-.workspace-root ::deep .direct-call-heading p {margin:4px 0 0;color:var(--muted);font-variant-numeric:tabular-nums;}
-.workspace-root ::deep .direct-call-voice .direct-call-heading {flex:1;flex-direction:column;gap:20px;min-height:0;}
-.workspace-root ::deep .direct-call-voice .call-controls {position:relative;opacity:1;pointer-events:auto;inset:auto;transform:none;}
-.workspace-root ::deep .direct-call-stage.idle.direct-call-voice .call-controls {opacity:1;pointer-events:auto;}
+.workspace-root ::deep .call-stage-status {
+    position: absolute;
+    z-index: 3;
+    inset: 8px 0 auto;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding-inline: 8px;
+    pointer-events: none;
+}
+.workspace-root ::deep .direct-call-heading p {
+    margin: 0;
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.workspace-root ::deep .call-mic-permission {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 12px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    pointer-events: auto;
+}
+.workspace-root ::deep .call-mic-permission p { margin: 0; color: var(--error); }
 .workspace-root ::deep .incoming-call-dialog {
     inline-size: min(340px, calc(100vw - 24px));
     padding: 0;
@@ -1473,14 +1532,6 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 .workspace-root ::deep .incoming-call-actions .incoming-accept { background: var(--success); color: var(--background); }
 .workspace-root ::deep .incoming-call-actions .incoming-decline { background: var(--error); color: var(--background); }
 .workspace-root ::deep .incoming-call-actions :is(.incoming-accept, .incoming-decline):hover { filter: brightness(1.15); }
-@media(max-width:740px){
-    .workspace-root ::deep .direct-call-heading {padding:8px;}
-    .workspace-root ::deep .direct-call-voice .direct-call-heading {gap:12px;}
-}
-
-.workspace-root ::deep .direct-call-volume {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;}
-.workspace-root ::deep .direct-call-volume input {width:100px;accent-color:var(--accent);}
-
 .workspace-root ::deep .chat-admin-nav {
     display: grid;
     gap: 2px;
@@ -1524,7 +1575,7 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
     justify-content: flex-end;
 }
 
-.workspace-root ::deep .admin-search .input { flex: 1 1 180px; min-width: 0; }
+.workspace-root ::deep .admin-search > :is(.input, .ui-input-wrap) { flex: 1 1 180px; min-width: 0; }
 .workspace-root ::deep .admin-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
@@ -1546,8 +1597,22 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 .workspace-root ::deep .admin-stats :is(strong, dd) { margin: 0; font-size: 24px; font-weight: 650; }
 .workspace-root ::deep .admin-stats :is(small, dt) { color: var(--muted); }
 .workspace-root ::deep :is(.admin-content .form, .admin-content .admin-editor:not(.chat-modal)) { max-width: 640px; }
-.workspace-root ::deep .admin-policy-form { max-width: 440px; }
+.workspace-root ::deep .admin-content .admin-policy-form { max-width: 440px; gap: var(--spacing-md); }
+.workspace-root ::deep .admin-setting-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 1fr);
+    gap: var(--spacing-sm);
+    align-items: center;
+}
+.workspace-root ::deep .admin-policy-form > .btn { align-self: end; }
 .workspace-root ::deep .admin-editor .form + .form { border-top: 1px solid var(--border); padding-top: var(--spacing-md); }
+.workspace-root ::deep dialog.admin-editor {
+    width: min(450px, calc(100vw - 28px));
+    color: var(--text);
+}
+.workspace-root ::deep dialog.admin-editor::backdrop { background: #0008; }
+.workspace-root ::deep dialog.admin-editor .form { gap: var(--spacing-md); }
+.workspace-root ::deep .admin-plugin-select { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 .workspace-root ::deep .admin-table-scroll {
     max-width: 100%;
@@ -1567,9 +1632,15 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 }
 
 .workspace-root ::deep .admin-table th { color: var(--muted); font-weight: 550; }
+.workspace-root ::deep .admin-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--border); }
+.workspace-root ::deep .admin-table .select-wrap { display: block; }
+.workspace-root ::deep .admin-table .select-wrap .select { width: 100%; }
 .workspace-root ::deep .admin-table tbody tr:last-child td { border-block-end: 0; }
 .workspace-root ::deep .admin-table tbody tr:hover { background: var(--surface); }
 .workspace-root ::deep .admin-table td small { display: block; margin-top: 4px; color: var(--muted); }
+.workspace-root ::deep .admin-table-empty { padding: var(--spacing-sm); }
+.workspace-root ::deep .admin-role-options { display: grid; gap: var(--spacing-sm); }
+.workspace-root ::deep .admin-role-options .checkbox-row { min-block-size: 24px; }
 
 @media (max-width: 740px) {
     .workspace-root ::deep .admin-content { padding: var(--spacing-md); }

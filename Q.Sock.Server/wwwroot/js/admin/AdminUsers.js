@@ -142,7 +142,7 @@ export default {
                     <button class="btn" :disabled="busy"><material-icon name="LockResetOutlined" :size="18"></material-icon>Сбросить пароль</button>
                 </form>
                 <div v-if="confirmDelete" class="admin-account-actions">
-                    <span>Удалить аккаунт @{{selected.userName}}?</span>
+                    <span>Удалить аккаунт @{{selected.userName}}? Личные чаты этого пользователя и их история будут удалены у обоих участников.</span>
                     <button class="btn chat-danger" type="button" :disabled="busy" @click="deleteAccount"><material-icon name="DeleteOutlineOutlined" :size="18"></material-icon>Удалить</button>
                     <button class="btn" type="button" :disabled="busy" @click="confirmDelete = false"><material-icon name="CloseOutlined" :size="18"></material-icon>Отмена</button>
                 </div>

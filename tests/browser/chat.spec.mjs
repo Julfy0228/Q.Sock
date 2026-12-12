@@ -15,6 +15,18 @@ async function send(page,text){
     await expect(message(page,text)).toBeVisible();
 }
 
+async function messageGeometry(row) {
+    return row.evaluate(async element => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const nodes = [element, element.parentElement.nextElementSibling,
+            ...element.querySelectorAll(".user-avatar, .user-avatar-status, .chat-byline, .chat-message-text, .chat-photo-album, .chat-attachments img")];
+        return nodes.filter(Boolean).map(node => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [x, y, width, height];
+        });
+    });
+}
+
 test("two browser sessions exchange, edit and receive media messages",async({page,browser})=>{
     test.setTimeout(90000);
     const errors=[];
@@ -65,6 +77,33 @@ test("two browser sessions exchange, edit and receive media messages",async({pag
         expect(file.contentType).toBe("image/gif");
         expect(file.size).toBe(gif.length);
         await expect(receiver.locator('.chat-message img[alt="animation.gif"]')).toBeVisible();
+
+        await receiver.evaluate(() => { document.documentElement.style.zoom = "1.25"; });
+        const draft = receiver.getByRole("textbox", { name: "Сообщение", exact: true });
+        await draft.fill("Черновик\nсо второй\nи третьей строкой");
+        const first = message(receiver, "Edited browser message");
+        const photo = receiver.locator('.chat-message').filter({ has: receiver.locator('img[alt="animation.gif"]') });
+        await photo.locator("img").evaluate(image => image.decode());
+        await receiver.mouse.move(2, 2);
+        const original = await messageGeometry(first);
+        const originalPhoto = await messageGeometry(photo);
+        await first.hover({ position: { x: 5, y: 8 } });
+        await expect(first.getByRole("button", { name: "Ответить" })).toBeVisible();
+        expect(await messageGeometry(first)).toEqual(original);
+        expect(await messageGeometry(photo)).toEqual(originalPhoto);
+        await first.click({ position: { x: 5, y: 8 } });
+        await expect(first).toHaveClass(/message-selected/);
+        expect(await messageGeometry(first)).toEqual(original);
+        expect(await messageGeometry(photo)).toEqual(originalPhoto);
+        await receiver.keyboard.press("Escape");
+        await expect(draft).toHaveValue("Черновик\nсо второй\nи третьей строкой");
+        await draft.clear();
+
+        await page.getByRole("button", { name: "Новый чат", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: "Новый чат" })).toBeVisible();
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog", { name: "Новый чат" })).toHaveCount(0);
 
         await page.getByRole("button",{name:"Записать голосовое"}).click();
         await expect(page.locator(".chat-recording")).toContainText("0:01");

@@ -9,6 +9,7 @@ public sealed class Profile
 {
     public Guid Id { get; set; }
     public string CustomStatus { get; set; } = "";
+    public string AboutMe { get; set; } = "";
     public string UserName { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public Guid? AvatarVersion { get; set; }

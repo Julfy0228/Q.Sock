@@ -5,6 +5,8 @@ namespace Q.Sock.Shared.Models;
 
 public sealed class ProfileUpdateRequest : IValidatableObject
 {
+    public const int AboutMeMaxLength = 190;
+
     public sealed class BannerUpdate
     {
         [RegularExpression("^#[0-9a-fA-F]{6}$")]
@@ -14,6 +16,8 @@ public sealed class ProfileUpdateRequest : IValidatableObject
     public BannerUpdate? Banner { get; set; }
     [StringLength(80)]
     public string? CustomStatus { get; set; }
+    [StringLength(AboutMeMaxLength)]
+    public string? AboutMe { get; set; }
     public string UserName { get; set; } = "";
     public string DisplayName { get; set; } = "";
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Controllers;
+using Q.Sock.Server.Services;
 using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Tests;
@@ -30,6 +31,26 @@ public sealed class AdminUsersTests : ServerFixture
         var page = JsonSerializer.Serialize(await Admin(admin.Id).Users("member"));
         Assert.That(page, Does.Contain("member"));
         Assert.That(page, Does.Not.Contain("PasswordHash").And.Not.Contain("SecurityStamp"));
+    }
+
+    [Test]
+    public async Task OnlineUsersListRequiresAdminAndCountsEachActiveAccountOnce()
+    {
+        var admin = await AddUser("admin", admin: true);
+        var member = await AddUser("member");
+        var suspended = await AddUser("suspended", suspended: true);
+        await AddUser("offline");
+        var presence = new UserPresence();
+        presence.Connect("admin-tab", admin.Id);
+        presence.Connect("member-phone", member.Id);
+        presence.Connect("member-browser", member.Id);
+        presence.Connect("suspended-browser", suspended.Id);
+
+        Fails(403, () => Admin(member.Id).OnlineUsers(presence));
+        Fails(400, () => Admin(admin.Id).OnlineUsers(presence, limit: 0));
+        var page = await Admin(admin.Id).OnlineUsers(presence, offset: 1, limit: 1);
+        Assert.That(page.Total, Is.EqualTo(2));
+        Assert.That(page.Items.Select(user => user.Id), Is.EqualTo(new[] { member.Id }));
     }
 
     [Test]

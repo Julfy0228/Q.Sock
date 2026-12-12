@@ -16,7 +16,7 @@ namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/admin/users")]
 public sealed class AdminAccountsController(ChatDbContext db, AccessService access,
-    UserManager<UserEntity> manager, IHubContext<ChatHub> hub) : ControllerBase
+    UserManager<UserEntity> manager, IHubContext<ChatHub> hub, MessengerService messenger) : ControllerBase
 {
     private Guid Me => User.UserId();
     public sealed record ProfileChange(string UserName, string DisplayName);
@@ -91,6 +91,7 @@ public sealed class AdminAccountsController(ChatDbContext db, AccessService acce
     public async Task<IActionResult> Delete(Guid id)
     {
         Guid[] sessions;
+        ILookup<Guid, Guid> directMembers;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await access.Admin(Me);
@@ -99,16 +100,27 @@ public sealed class AdminAccountsController(ChatDbContext db, AccessService acce
                 !await db.Users.AnyAsync(other => other.Id != id && other.Role == UserRole.Admin && !other.IsSuspended))
                 throw new ApiException(409, "Нельзя удалить последнего активного администратора.");
 
-            const string historyConflict = "У аккаунта есть связанные чаты, сообщения, вложения или звонки. Для сохранения истории его можно заблокировать.";
+            var key = id.ToString("N");
+            var directChats = await db.Chats.Where(chat => chat.Type == "direct" && (chat.OwnerId == id ||
+                db.ChatParticipants.Any(member => member.ChatId == chat.Id && member.UserId == id) ||
+                chat.DirectKey != null && (chat.DirectKey.StartsWith(key + ":") || chat.DirectKey.EndsWith(":" + key))))
+                .ToArrayAsync();
+            var directIds = directChats.Select(chat => chat.Id).ToArray();
+            const string historyConflict = "Аккаунт связан с общими чатами или пространствами. Для сохранения этой истории можно заблокировать аккаунт.";
             if (await db.Spaces.AnyAsync(space => space.OwnerId == id) ||
-                await db.Chats.AnyAsync(chat => chat.OwnerId == id) ||
-                await db.Messages.AnyAsync(message => message.SenderId == id) ||
-                await db.Attachments.AnyAsync(file => file.UploadedBy == id) ||
-                await db.Calls.AnyAsync(call => call.OrganizerId == id))
+                await db.Chats.AnyAsync(chat => chat.OwnerId == id && !directIds.Contains(chat.Id)) ||
+                await db.Messages.AnyAsync(message => message.SenderId == id && (!message.ChatId.HasValue || !directIds.Contains(message.ChatId.Value))) ||
+                await db.Attachments.AnyAsync(file => file.UploadedBy == id && !directIds.Contains(file.ChatId)) ||
+                await db.Calls.AnyAsync(call => call.OrganizerId == id && !directIds.Contains(call.ChatId)))
                 throw new ApiException(409, historyConflict);
 
             sessions = await db.DeviceSessions.Where(session => session.UserId == id && session.RevokedAtUtc == null)
                 .Select(session => session.Id).ToArrayAsync();
+            directMembers = (await db.ChatParticipants.Where(member => directIds.Contains(member.ChatId) && member.Active)
+                .Select(member => new { member.ChatId, member.UserId }).ToArrayAsync())
+                .ToLookup(member => member.ChatId, member => member.UserId);
+            db.Chats.RemoveRange(directChats);
+            await db.SaveChangesAsync();
             try
             {
                 Ensure(await manager.DeleteAsync(user));
@@ -126,6 +138,8 @@ public sealed class AdminAccountsController(ChatDbContext db, AccessService acce
 
         if (sessions.Length > 0)
             await hub.Clients.Groups(sessions.Select(ChatHub.SessionGroup).ToArray()).SendAsync("SessionRevoked");
+        foreach (var members in directMembers)
+            await messenger.NotifyChatDeleted(members.Key, members.ToArray());
         return NoContent();
     }
 

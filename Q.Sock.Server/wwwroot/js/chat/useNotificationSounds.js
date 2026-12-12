@@ -2,7 +2,7 @@ const ringLimitMs = 30_000;
 
 export function useNotificationSounds() {
     const clips = new Map();
-    const gestures = ["click", "keydown"];
+    const wakeEvents = ["pointerup", "touchend", "click", "keydown", "focus"];
     let context;
     let ringId, ringTimer, ringSource;
     let cueName, cueSource;
@@ -81,27 +81,33 @@ export function useNotificationSounds() {
         if (!id) return;
         stopCue();
         ringTimer = setTimeout(() => setIncomingCall(null), ringLimitMs);
-        void playRing();
+        prepare();
     }
 
     function prepare() {
-        if (typeof AudioContext !== "function") return;
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (typeof Audio !== "function") return;
         if (!context) {
-            context = new AudioContext();
+            context = new Audio();
+            context.addEventListener("statechange", playRing);
             void load("message");
+            void load("ring");
         }
         if (context.state === "running") void playRing();
         else void context.resume().then(playRing).catch(() => {});
     }
 
     Vue.onMounted(() => {
-        for (const gesture of gestures) window.addEventListener(gesture, prepare);
+        for (const event of wakeEvents) window.addEventListener(event, prepare, true);
     });
     Vue.onUnmounted(() => {
-        for (const gesture of gestures) window.removeEventListener(gesture, prepare);
+        for (const event of wakeEvents) window.removeEventListener(event, prepare, true);
         setIncomingCall(null);
         stopCue();
-        void context?.close().catch(() => {});
+        if (context) {
+            context.removeEventListener("statechange", playRing);
+            void context.close().catch(() => {});
+        }
     });
 
     return { play, setIncomingCall };

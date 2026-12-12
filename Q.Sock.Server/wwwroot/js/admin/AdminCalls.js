@@ -1,6 +1,8 @@
 import { api } from "../chat/chat-api.js";
+import IconButton from "../components/IconButton.js";
 
 export default {
+    components: { IconButton },
     setup() {
         const rows=Vue.ref([]), total=Vue.ref(0), offset=Vue.ref(0), filter=Vue.ref("live");
         const busy=Vue.ref(false), error=Vue.ref(""), status=Vue.ref(""), configured=Vue.ref(null);
@@ -42,10 +44,13 @@ export default {
         <p class="text-muted">Только технические сведения. Содержимое звонков и имена участников не отображаются. Число подключённых берётся из последнего снимка медиасервера.</p>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>
-        <form class="form" @submit.prevent="apply"><label class="field">Статус<select class="input" v-model="filter" :disabled="busy"><option value="live">Активные</option><option value="ended">Завершённые</option><option value="all">Все</option></select></label><button class="btn" :disabled="busy">Применить</button></form>
+        <form class="form" @submit.prevent="apply"><label class="field">Статус<span class="select-wrap"><select class="select" v-model="filter" :disabled="busy"><option value="live">Активные</option><option value="ended">Завершённые</option><option value="all">Все</option></select></span></label><button class="btn" :disabled="busy"><material-icon name="FilterListOutlined" :size="18"></material-icon>Применить</button></form>
         <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>ID звонка</th><th>Тип</th><th>Создан</th><th>Последняя выдача доступа</th><th>Подключено</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
-            <tr v-for="row in rows" :key="row.id"><td>{{row.id}}</td><td>{{types[row.chatType]??row.chatType??'—'}}</td><td>{{dateLabel(row.createdAtUtc)}}</td><td>{{dateLabel(row.lastJoinIssuedAtUtc)}}</td><td>{{row.connectedCount}}</td><td>{{row.status==='live'?'Активен':'Завершён'}}</td><td><button class="btn" :disabled="busy" @click="end(row)">{{row.status==='live'?'Завершить':'Очистить медиакомнату'}}</button></td></tr>
-        </tbody></table><p v-if="!rows.length&&!busy">Нет звонков.</p></div>
-        <div class="admin-heading"><span>Всего: {{total}}</span><div class="admin-actions"><button class="btn" :disabled="busy||offset===0" @click="page(-1)">Назад</button><button class="btn" :disabled="busy||offset+limit>=total" @click="page(1)">Далее</button></div></div>
+            <tr v-for="row in rows" :key="row.id"><td>{{row.id}}</td><td>{{types[row.chatType]??row.chatType??'—'}}</td><td>{{dateLabel(row.createdAtUtc)}}</td><td>{{dateLabel(row.lastJoinIssuedAtUtc)}}</td><td>{{row.connectedCount}}</td><td>{{row.status==='live'?'Активен':'Завершён'}}</td><td><button class="btn chat-danger" :disabled="busy" @click="end(row)"><material-icon :name="row.status==='live'?'CallEndOutlined':'CleaningServicesOutlined'" :size="18"></material-icon>{{row.status==='live'?'Завершить':'Очистить медиакомнату'}}</button></td></tr>
+        </tbody></table><p v-if="!rows.length&&!busy" class="admin-table-empty text-muted">Нет звонков.</p></div>
+        <div class="admin-heading"><span>Всего: {{total}}</span><div class="admin-actions">
+            <icon-button icon="ChevronLeftOutlined" label="Назад" :disabled="busy||offset===0" @click="page(-1)"></icon-button>
+            <icon-button icon="ChevronRightOutlined" label="Далее" :disabled="busy||offset+limit>=total" @click="page(1)"></icon-button>
+        </div></div>
     </section>`
 };

@@ -83,6 +83,18 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
     await expect(page.getByText("Аккаунт удалён.",{exact:true})).toBeVisible();
     expect((await request(page,"admin/users?search=unusedaccount")).body.items).toHaveLength(0);
 
+    const privateChat = await request(page,"chats","POST",{type:"direct",name:"",userIds:[userId]});
+    expect(privateChat.status).toBeLessThan(300);
+    await page.getByRole("navigation",{name:"Разделы администрирования"}).getByRole("button",{name:"Чаты",exact:true}).click();
+    const privateChatRow = row(page,"adminmanaged");
+    await expect(privateChatRow).toContainText("Личный");
+    await privateChatRow.getByRole("button",{name:"Удалить чат",exact:true}).click();
+    const deleteChat = page.getByRole("dialog",{name:"Удалить чат",exact:true});
+    await expect(deleteChat).toBeVisible();
+    await deleteChat.getByRole("button",{name:"Удалить чат",exact:true}).click();
+    await expect(privateChatRow).toHaveCount(0);
+    expect((await request(page,"admin/chats?search=adminmanaged")).body.items).toHaveLength(0);
+
     const space=await request(page,"spaces","POST",{name:"Browser admin space"});
     expect(space.status).toBeLessThan(300);
     expect(space.body.id).toBeTruthy();

@@ -17,6 +17,8 @@ public sealed class AdminUsersController(ChatDbContext db, AccessService access,
 
     public sealed record UserRow(Guid Id, string? UserName, string DisplayName, UserRole Role,
         bool IsSuspended, DateTime? RegisteredAtUtc);
+    public sealed record OnlineUserRow(Guid Id, string? UserName, string DisplayName);
+    public sealed record OnlineUsersPage(OnlineUserRow[] Items, int Total);
     public sealed record AccessChange([property: JsonRequired] UserRole Role, [property: JsonRequired] bool IsSuspended);
 
     [HttpGet("users")]
@@ -39,6 +41,22 @@ public sealed class AdminUsersController(ChatDbContext db, AccessService access,
             .Skip(offset).Take(limit).Select(user => new UserRow(user.Id, user.UserName, user.DisplayName,
                 user.Role, user.IsSuspended, user.RegisteredAtUtc)).ToArrayAsync();
         return new { items = rows, total };
+    }
+
+    [HttpGet("users/online")]
+    public async Task<OnlineUsersPage> OnlineUsers([FromServices] UserPresence presence, int offset = 0, int limit = 30)
+    {
+        await access.Admin(Me);
+        if (offset < 0 || limit is < 1 or > 100)
+            throw new ApiException(400, "Некорректная страница.");
+
+        var online = presence.OnlineUsers();
+        var query = db.Users.AsNoTracking().Where(user => online.Contains(user.Id) && !user.IsSuspended);
+        var total = await query.CountAsync();
+        var rows = await query.OrderBy(user => user.NormalizedUserName).ThenBy(user => user.Id)
+            .Skip(offset).Take(limit).Select(user => new OnlineUserRow(user.Id, user.UserName, user.DisplayName))
+            .ToArrayAsync();
+        return new OnlineUsersPage(rows, total);
     }
 
     [HttpPut("users/{id:guid}/access")]

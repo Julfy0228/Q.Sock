@@ -12,6 +12,7 @@ public sealed class UserEntity : IdentityUser<Guid>
     public byte[]? AvatarData { get; set; }
     public string DisplayName { get; set; } = "";
     public string CustomStatus { get; set; } = "";
+    public string AboutMe { get; set; } = "";
     public UserRole Role { get; set; }
     public bool IsSuspended { get; set; }
     public string UniversityLogin { get; set; } = "";
