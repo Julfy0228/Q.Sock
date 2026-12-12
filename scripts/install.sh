@@ -18,7 +18,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
 fi
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-payload="$script_dir/server"
+payload="$script_dir/../server"
 if [[ ! -f $payload/Q.Sock.Server || ! -f $payload/appsettings.json ]]; then
   printf 'Extract the entire archive before running install.sh.\n' >&2
   exit 1

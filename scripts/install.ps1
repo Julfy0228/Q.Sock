@@ -4,7 +4,7 @@
 param([switch]$Check)
 
 $ErrorActionPreference = 'Stop'
-$payload = Join-Path $PSScriptRoot 'server'
+$payload = Join-Path (Split-Path -Parent $PSScriptRoot) 'server'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
     [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'X64') {
     throw 'This archive requires Windows x64.'

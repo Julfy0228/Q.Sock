@@ -25,8 +25,8 @@ Shared не публикуется в NuGet. Для внешнего плаги�
 dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r linux-x64 --self-contained true -o artifacts/linux/server
 ```
 
-Скопируйте `install.sh` и `LICENSE.txt` в `artifacts/linux/`.
-Для Windows используйте RID `win-x64`, каталог `artifacts/windows/server` и скрипт `install.ps1`.
+Скопируйте каталог `scripts/` и `LICENSE.txt` в `artifacts/linux/`.
+Для Windows используйте RID `win-x64`, каталог `artifacts/windows/server` и скрипт `scripts/install.ps1`.
 Официальные ZIP-архивы формирует release workflow.
 
 | Архив | Содержимое |
@@ -36,8 +36,8 @@ dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r linux-x64 --self
 
 ## Установка
 
-После распаковки серверного ZIP запустите `install.ps1` с правами администратора Windows
-или `sudo bash install.sh` на Linux с systemd. По умолчанию сервер слушает
+После распаковки серверного ZIP запустите `scripts/install.ps1` с правами администратора Windows
+или `sudo bash scripts/install.sh` на Linux с systemd. По умолчанию сервер слушает
 `http://127.0.0.1:5000`. Для доступа извне настройте HTTPS на обратном прокси.
 Windows запускает Q.Sock через планировщик задач, Linux — через `qsock.service`.
 
