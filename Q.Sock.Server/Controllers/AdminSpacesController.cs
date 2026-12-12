@@ -42,6 +42,86 @@ public sealed class AdminSpacesController(ChatDbContext db, AccessService access
                 roleIds = assignments[m.UserId].ToArray() }) };
     }
 
+    public sealed record OwnerChange(Guid UserId);
+
+    [HttpPut("{id:guid}/owner")]
+    public async Task<IActionResult> TransferOwner(Guid id, OwnerChange request)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var space = await RequireSpace(id);
+        var previousId = space.OwnerId;
+        if (previousId == request.UserId) return NoContent();
+        await access.User(request.UserId);
+        var next = await db.SpaceMembers.FindAsync(id, request.UserId);
+        if (next is not { Active: true })
+            throw new ApiException(409, "Новый владелец должен быть активным участником пространства.");
+        var previous = await db.SpaceMembers.FindAsync(id, previousId);
+        if (previous is null)
+            throw new ApiException(409, "Не найдена запись прежнего владельца.");
+        space.OwnerId = next.UserId;
+        previous.Role = "member";
+        next.Role = "owner";
+
+        // Transfer channels owned by the previous space owner; preserve independent owners.
+        var channels = await db.Chats.Where(c => c.SpaceId == id).ToArrayAsync();
+        foreach (var channel in channels)
+        {
+            if (channel.OwnerId == previousId) channel.OwnerId = next.UserId;
+            var oldParticipant = await db.ChatParticipants.FindAsync(channel.Id, previousId);
+            if (oldParticipant is not null && oldParticipant.Role == "owner")
+                oldParticipant.Role = channel.OwnerId == previousId ? "owner" : "member";
+            var newParticipant = await db.ChatParticipants.FindAsync(channel.Id, next.UserId);
+            if (newParticipant is null)
+            {
+                newParticipant = new() { ChatId = channel.Id, UserId = next.UserId };
+                db.ChatParticipants.Add(newParticipant);
+            }
+            newParticipant.Active = true;
+            newParticipant.Role = channel.OwnerId == next.UserId ? "owner" : "moderator";
+        }
+        // Explicit administrative role grants remain independent of ownership.
+        access.Audit(Me, "space.owner.transfer", $"{id}/{previousId}/{next.UserId}");
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await messenger.NotifySpaceMembershipChanged(id, [previousId, next.UserId]);
+        foreach (var channel in channels) await messenger.NotifyChat(channel.Id, "members");
+        return NoContent();
+    }
+
+    [HttpPut("{id:guid}/channels/{channelId:guid}/owner")]
+    public async Task<IActionResult> TransferChannelOwner(Guid id, Guid channelId, OwnerChange request)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await RequireSpace(id);
+        var channel = await db.Chats.SingleOrDefaultAsync(c => c.Id == channelId && c.SpaceId == id
+            && (c.Type == "channel" || c.Type == "room"))
+            ?? throw new ApiException(404, "Канал не найден.");
+        if (channel.OwnerId == request.UserId) return NoContent();
+        await access.User(request.UserId);
+        var member = await db.SpaceMembers.FindAsync(id, request.UserId);
+        if (member is not { Active: true })
+            throw new ApiException(409, "Новый владелец должен быть активным участником пространства.");
+        var previousId = channel.OwnerId;
+        var previous = await db.ChatParticipants.FindAsync(channelId, previousId);
+        var previousMembership = await db.SpaceMembers.FindAsync(id, previousId);
+        if (previous is not null)
+            previous.Role = previousMembership?.Role == "moderator" || previousMembership?.Role == "owner" ? "moderator" : "member";
+        var next = await db.ChatParticipants.FindAsync(channelId, request.UserId);
+        if (next is null)
+        {
+            next = new() { ChatId = channelId, UserId = request.UserId };
+            db.ChatParticipants.Add(next);
+        }
+        next.Active = true;
+        next.Role = "owner";
+        channel.OwnerId = request.UserId;
+        access.Audit(Me, "channel.owner.transfer", $"{channelId}/{previousId}/{request.UserId}");
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await messenger.NotifyChat(channelId, "members");
+        return NoContent();
+    }
+
     [HttpPut("{id:guid}/name")]
     public async Task<IActionResult> Rename(Guid id, NamedRequest request)
     {
