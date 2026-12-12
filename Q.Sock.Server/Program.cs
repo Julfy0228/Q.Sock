@@ -25,6 +25,10 @@ builder.Configuration.AddEnvironmentVariables().AddCommandLine(args);
 
 var stateDirectory = builder.Configuration["State:Directory"] ?? Path.Combine(builder.Environment.ContentRootPath, "state");
 Directory.CreateDirectory(stateDirectory);
+var pluginSettings = new PluginSettingsStore(stateDirectory, builder.Configuration);
+builder.Configuration.AddInMemoryCollection(pluginSettings.StartupOverrides());
+builder.Services.AddSingleton(pluginSettings);
+builder.Services.AddSingleton(new PluginRegistry());
 builder
     .Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(stateDirectory, "keys")));
@@ -157,7 +161,13 @@ builder
             },
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options => options.AddPolicy("qsock-plugin-admin", policy => policy.RequireAuthenticatedUser().RequireAssertion(async context =>
+{
+    if (context.Resource is not HttpContext http) return false;
+    var db = http.RequestServices.GetRequiredService<ChatDbContext>();
+    return Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+        && await db.Users.AnyAsync(u => u.Id == id && u.Role == Q.Sock.Shared.Models.UserRole.Admin && !u.IsSuspended);
+})));
 builder.AddServerModule<ServerInfoModule>();
 builder.LoadServerModules();
 
