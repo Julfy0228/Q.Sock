@@ -16,8 +16,7 @@ public static partial class ServerModules
         if (!ModuleIdPattern().IsMatch(id))
             throw new InvalidOperationException($"Некорректный идентификатор модуля: {id}.");
 
-        var registry = builder.Services.Single(s => s.ServiceType == typeof(PluginRegistry)).ImplementationInstance as PluginRegistry
-            ?? throw new InvalidOperationException("Plugin registry missing.");
+        var registry = Registry(builder);
         var metadata = module.Metadata;
         var assembly = module.GetType().Assembly;
         var shared = typeof(ModuleManifest).Assembly.GetName().Version;
@@ -79,6 +78,15 @@ public static partial class ServerModules
                 routes.RequireAuthorization(policy);
             module.MapEndpoints(routes);
         }
+    }
+
+    private static PluginRegistry Registry(WebApplicationBuilder builder)
+    {
+        if (builder.Services.SingleOrDefault(s => s.ServiceType == typeof(PluginRegistry))?.ImplementationInstance is PluginRegistry existing)
+            return existing;
+        var registry = new PluginRegistry();
+        builder.Services.AddSingleton(registry);
+        return registry;
     }
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)]

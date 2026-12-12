@@ -16,8 +16,7 @@ public static partial class ServerModules
         if (!Directory.Exists(path))
             return;
 
-        var registry = builder.Services.Single(s => s.ServiceType == typeof(PluginRegistry)).ImplementationInstance as PluginRegistry
-            ?? throw new InvalidOperationException("Plugin registry missing.");
+        var registry = Registry(builder);
         var shared = typeof(ModuleManifest).Assembly.GetName().Version;
         var discoveryOptions = new EnumerationOptions
         {

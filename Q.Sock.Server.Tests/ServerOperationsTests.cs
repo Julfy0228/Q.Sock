@@ -120,10 +120,17 @@ public sealed class ServerOperationsTests : ServerFixture
         builder.Configuration["Modules:server-info:Enabled"] = "false";
         builder.AddServerModule<ServerInfoModule>();
         Assert.That(builder.Services.Any(service => service.ServiceType == typeof(ServerModule)), Is.False);
+        var disabledRegistry = (PluginRegistry)builder.Services.Single(service => service.ServiceType == typeof(PluginRegistry)).ImplementationInstance!;
+        Assert.That(disabledRegistry.Find("server-info")!.Status, Is.EqualTo("disabled"));
+        Assert.Throws<InvalidOperationException>(() => builder.AddServerModule<ServerInfoModule>());
+
+        // Runtime registration is immutable; enablement takes effect in a new host.
+        builder = WebApplication.CreateSlimBuilder([]);
         builder.Configuration["Modules:server-info:Enabled"] = "true";
         builder.AddServerModule<ServerInfoModule>();
         Assert.That(builder.Services.Single(service => service.ServiceType == typeof(ServerModule)).ImplementationInstance,
             Is.TypeOf<ServerInfoModule>());
+        Assert.That(((PluginRegistry)builder.Services.Single(service => service.ServiceType == typeof(PluginRegistry)).ImplementationInstance!).Find("server-info")!.Status, Is.EqualTo("loaded"));
         Assert.Throws<InvalidOperationException>(() => builder.AddServerModule<ServerInfoModule>());
     }
 
