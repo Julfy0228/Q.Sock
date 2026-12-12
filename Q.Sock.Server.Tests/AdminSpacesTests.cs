@@ -76,4 +76,31 @@ public sealed class AdminSpacesTests : ServerFixture
         Assert.That(await Db.AuditLog.AnyAsync(a => a.Action == "space.owner.transfer"),Is.True);
         Assert.That(await Db.AuditLog.AnyAsync(a => a.Action == "channel.owner.transfer"),Is.True);
     }
+
+    [Test]
+    public async Task AdminRoleEditorValidatesScopeAndDeletesAssignments()
+    {
+        var owner = await AddUser("owner");
+        var admin = await AddUser("admin",admin:true);
+        var member = await AddUser("member");
+        var id = CreatedId(await Spaces(owner.Id).Create(new NamedRequest {Name="A"}));
+        var other = CreatedId(await Spaces(owner.Id).Create(new NamedRequest {Name="B"}));
+        var controller = Admin(admin.Id);
+        await controller.SetMember(id,member.Id,new("member"));
+        Fails(403, () => Admin(member.Id).SaveRole(id,new SpaceRoleInfo {Name="Role",Position=1}));
+        Fails(400, () => controller.SaveRole(id,new SpaceRoleInfo {Name="Role",Position=0}));
+        var role = await controller.SaveRole(id,new SpaceRoleInfo {Name="Role",Position=1,Color="#123456",CanAdminister=true});
+        await controller.AssignRole(id,role.Id,member.Id,new(true));
+        Assert.That(await Db.SpaceRoleAssignments.CountAsync(),Is.EqualTo(1));
+        Fails(404, () => controller.DeleteRole(other,role.Id));
+        role.Name = "Renamed";
+        role.CanAdminister = false;
+        await controller.SaveRole(id,role);
+        Assert.That((await Db.SpaceRoles.FindAsync(id,role.Id))!.CanAdminister,Is.False);
+        await controller.DeleteRole(id,role.Id);
+        Db.ChangeTracker.Clear();
+        Assert.That(await Db.SpaceRoles.CountAsync(),Is.Zero);
+        Assert.That(await Db.SpaceRoleAssignments.CountAsync(),Is.Zero);
+        Assert.That(await Db.AuditLog.AnyAsync(a=>a.Action=="space.role.delete"),Is.True);
+    }
 }
