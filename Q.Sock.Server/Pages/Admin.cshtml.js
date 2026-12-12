@@ -1,9 +1,10 @@
 import { app } from "../js/app.js";
 import AdminUsers from "../js/admin/AdminUsers.js";
+import AdminSpaces from "../js/admin/AdminSpaces.js";
 import { api } from "../js/chat/chat-api.js";
 
 app.component("admin-workspace", {
-    components: { AdminUsers },
+    components: { AdminUsers, AdminSpaces },
     setup() {
         const ready = Vue.ref(false), allowed = Vue.ref(false), error = Vue.ref("");
         const tab = Vue.ref("overview"), policy = Vue.ref(null), audit = Vue.ref([]), spaces = Vue.ref([]);
@@ -52,7 +53,7 @@ app.component("admin-workspace", {
                 <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p><p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>
                 <section v-if="tab === 'overview'" class="admin-section"><h2>Обзор сервера</h2><div class="admin-stats"><div><small>Пользователи</small><strong>{{total}}</strong></div><div><small>Пространства</small><strong>{{spaces.length}}</strong></div></div><button class="btn" :disabled="busy" @click="load">Обновить</button></section>
                 <admin-users v-else-if="tab === 'users'"></admin-users>
-                <section v-else-if="tab === 'spaces'" class="admin-section"><h2>Пространства</h2><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>ID</th></tr></thead><tbody><tr v-for="space in spaces" :key="space.id"><td>{{space.name}}</td><td>{{space.id}}</td></tr></tbody></table></div></section>
+                <admin-spaces v-else-if="tab === 'spaces'"></admin-spaces>
                 <section v-else-if="tab === 'audit'" class="admin-section"><h2>Журнал действий</h2><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Действие</th><th>Объект</th><th>Время</th></tr></thead><tbody><tr v-for="row in audit" :key="row.id"><td>{{row.action}}</td><td>{{row.target}}</td><td>{{dateLabel(row.atUtc)}}</td></tr></tbody></table></div></section>
                 <section v-else-if="tab === 'settings'" class="admin-section"><h2>Настройки</h2><form v-if="policy" class="form" @submit.prevent="save"><label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="policy.allowRegistration">Разрешить регистрацию</label><label class="field">Лимит файла, МБ<input class="input" type="number" min="1" max="100" required v-model.number="policy.maxUploadMb"></label><button class="btn btn-primary" :disabled="busy">Сохранить</button></form></section>
                 <section v-else-if="tab === 'backup'" class="admin-section"><h2>Резервные копии</h2><p>Снимок базы SQLite. Вложения и конфигурация не входят в этот файл.</p><button class="btn" :disabled="busy" @click="backup">Скачать базу</button></section>
