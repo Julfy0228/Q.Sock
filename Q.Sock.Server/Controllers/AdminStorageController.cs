@@ -68,6 +68,46 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         return new { total, items };
     }
 
+    [HttpGet("orphans")]
+    public async Task<object> Orphans(CancellationToken cancellationToken = default)
+    {
+        await access.Admin(Me);
+        var root = Root;
+        var cutoff = DateTime.UtcNow.AddHours(-24);
+        var known = (await db.Attachments.AsNoTracking().Select(a => a.StorageKey)
+            .ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        long bytes = 0;
+        var count = 0;
+        var skipped = 0;
+        try
+        {
+            if (Directory.Exists(root))
+            {
+                foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.TopDirectoryOnly))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!Guid.TryParseExact(file.Name, "N", out _) || known.Contains(file.Name))
+                        continue;
+                    try
+                    {
+                        if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.LastWriteTimeUtc >= cutoff)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        bytes += file.Length;
+                        count++;
+                    }
+                    catch (IOException) { skipped++; }
+                    catch (UnauthorizedAccessException) { skipped++; }
+                }
+            }
+        }
+        catch (IOException) { throw new ApiException(503, "Хранилище недоступно."); }
+        catch (UnauthorizedAccessException) { throw new ApiException(503, "Хранилище недоступно."); }
+        return new { count, bytes, skipped, minimumAgeHours = 24 };
+    }
+
     private static string CheckFile(string root, string key, long expectedSize)
     {
         // Only generated flat storage keys are eligible for filesystem access.
