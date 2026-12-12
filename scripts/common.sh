@@ -128,3 +128,25 @@ new_backup_path(){
     install -d -m 0700 "$backup_dir"
     printf '%s/qsock-%s-%s.tar.gz\n' "$backup_dir" "$(date -u +%Y%m%dT%H%M%SZ)" "$(cat /proc/sys/kernel/random/uuid)"
 }
+
+validate_backup(){
+python3 - "$1" <<'PY'
+import tarfile,sys,re
+roots=set(); names=set()
+with tarfile.open(sys.argv[1],"r:gz") as t:
+    for m in t:
+        p=m.name.rstrip("/")
+        if p in names or any(x in ("",".","..") for x in p.split("/")) or not (m.isfile() or m.isdir()):
+            raise SystemExit("Unsafe backup member.")
+        names.add(p)
+        if p in ("etc/qsock","var/lib/qsock") or p.startswith(("etc/qsock/","var/lib/qsock/")) or p=="etc/systemd/system/qsock.service": continue
+        match=re.fullmatch(r"opt/qsock/releases/([0-9]{14}-[A-Za-z0-9]+)(?:/.*)?",p)
+        if not match: raise SystemExit("Unexpected backup path.")
+        roots.add(match[1])
+if len(roots)!=1 or not {"etc/qsock/instance.json","etc/systemd/system/qsock.service","var/lib/qsock/state"}.issubset(names):
+    raise SystemExit("Incomplete backup.")
+root=next(iter(roots))
+if "opt/qsock/releases/"+root+"/Q.Sock.Server" not in names: raise SystemExit("Missing executable.")
+print(root)
+PY
+}

@@ -50,6 +50,7 @@ function Initialize-PrivateDirectory {
     $localService = [Security.Principal.SecurityIdentifier]::new('S-1-5-19')
     $acl.SetOwner($administrators)
     foreach ($account in @($administrators, $system, $localService)) {
+        if ($account -eq $localService -and [int]$LocalServiceRights -eq 0) { continue }
         $rights = if ($account -eq $localService) { $LocalServiceRights } else { 'FullControl' }
         $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
             $account, $rights, 'ContainerInherit,ObjectInherit', 'None', 'Allow'
@@ -120,7 +121,9 @@ function Register-ServerTask([string]$Release) {
 
 function Stop-Server {
     Disable-ScheduledTask -TaskName $taskName -TaskPath '\' | Out-Null
-    Stop-ScheduledTask -TaskName $taskName -TaskPath '\'
+    if ((Get-ScheduledTask -TaskName $taskName -TaskPath '\').State -eq 'Running') { Stop-ScheduledTask -TaskName $taskName -TaskPath '\' }
+    # Disable prevents a task restart while data is being copied.
+    Stop-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
         $process = Get-CimInstance Win32_Process -Filter "Name='Q.Sock.Server.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($releases + '\',[StringComparison]::OrdinalIgnoreCase) }
@@ -156,8 +159,8 @@ function New-Backup([string]$Release) {
     $destination = Join-Path $backupRoot ($id + '.zip')
     try {
         [IO.Directory]::CreateDirectory($stage) | Out-Null
-        Copy-Item -LiteralPath $instance -Destination (Join-Path $stage 'instance') -Recurse
-        Copy-Item -LiteralPath $Release -Destination (Join-Path $stage 'server') -Recurse
+        Copy-Item -LiteralPath $instance -Destination (Join-Path $stage 'instance') -Recurse -Force
+        Copy-Item -LiteralPath $Release -Destination (Join-Path $stage 'server') -Recurse -Force
         [IO.Compression.ZipFile]::CreateFromDirectory($stage,$temp,[IO.Compression.CompressionLevel]::Optimal,$false)
         $zip = [IO.Compression.ZipFile]::OpenRead($temp)
         try {
@@ -178,6 +181,7 @@ function Expand-SafeBackup([string]$Archive,[string]$Stage) {
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in $zip.Entries) {
             $name = $entry.FullName.Replace('\','/').TrimEnd('/')
+            if ((($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { throw 'Symbolic links are not supported.' }
             if ($name -notmatch '^(instance|server)(/|$)' -or $name -match '(^|/)(\.|\.\.|)(/|$)' -or
                 $name -match '[:<>|?*"]' -or ($name.Split('/') | Where-Object { $_ -match '[. ]$' -or $_ -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' }) -or
                 -not $seen.Add($name)) { throw 'Unsafe or duplicate ZIP entry.' }

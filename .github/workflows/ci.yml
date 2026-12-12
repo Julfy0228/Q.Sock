@@ -30,7 +30,9 @@ jobs:
       - run: node --experimental-default-type=module --test tests/module-ui.test.mjs
       - name: Validate Linux maintenance scripts
         if: runner.os == 'Linux'
-        run: for script in scripts/*.sh; do bash -n "$script" || exit 1; done
+        run: |
+          for script in scripts/*.sh; do bash -n "$script" || exit 1; done
+          bash tests/maintenance.test.sh
       - run: dotnet restore Q.Sock.slnx
       - run: dotnet build Q.Sock.slnx -c Release --no-restore
       - run: dotnet test Q.Sock.slnx -c Release --no-build --no-restore --logger trx --results-directory TestResults

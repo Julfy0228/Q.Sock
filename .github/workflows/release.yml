@@ -86,6 +86,9 @@ jobs:
           node-version: '22'
       - run: node --experimental-default-type=module --test tests/module-ui.test.mjs
       - run: dotnet test Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj -c Release
+      - name: Validate maintenance helpers
+        if: runner.os == 'Linux'
+        run: bash tests/maintenance.test.sh
       - name: Publish and package server
         id: package
         shell: pwsh

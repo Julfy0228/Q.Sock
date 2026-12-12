@@ -14,8 +14,10 @@ Invoke-Maintenance {
         $release = Join-Path $releases $id
         Copy-Item -LiteralPath (Join-Path $stage 'server') -Destination $release -Recurse
         $restored = "$instance.restore-$id"
-        Copy-Item -LiteralPath (Join-Path $stage 'instance') -Destination $restored -Recurse
         Initialize-PrivateDirectory -Path $restored -LocalServiceRights ReadAndExecute
+        Get-ChildItem -LiteralPath (Join-Path $stage 'instance') -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $restored -Recurse -Force
+        }
         Stop-Server
         $backup = New-Backup $previous
         Move-Item -LiteralPath $instance -Destination "$instance.before-$id"

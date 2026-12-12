@@ -9,26 +9,7 @@ archive=$(realpath -- "$1")
 read -r -p "Restore database, configuration, keys, attachments and server binary? Type RESTORE: " answer
 [[ $answer == RESTORE ]] || die "Cancelled."
 # Validate all entries before extraction. No links, devices, traversal or unexpected roots.
-release_name=$(python3 - "$archive" <<'PY'
-import tarfile,sys,re
-roots=set(); names=set()
-with tarfile.open(sys.argv[1],"r:gz") as t:
-    for m in t:
-        p=m.name.rstrip("/")
-        if p in names or any(x in ("",".","..") for x in p.split("/")) or not (m.isfile() or m.isdir()):
-            raise SystemExit("Unsafe backup member.")
-        names.add(p)
-        if p in ("etc/qsock","var/lib/qsock") or p.startswith(("etc/qsock/","var/lib/qsock/")) or p=="etc/systemd/system/qsock.service": continue
-        match=re.fullmatch(r"opt/qsock/releases/([0-9]{14}-[A-Za-z0-9]+)(?:/.*)?",p)
-        if not match: raise SystemExit("Unexpected backup path.")
-        roots.add(match[1])
-if len(roots)!=1 or not {"etc/qsock/instance.json","etc/systemd/system/qsock.service","var/lib/qsock/state"}.issubset(names):
-    raise SystemExit("Incomplete backup.")
-root=next(iter(roots))
-if "opt/qsock/releases/"+root+"/Q.Sock.Server" not in names: raise SystemExit("Missing executable.")
-print(root)
-PY
-)
+release_name=$(validate_backup "$archive")
 stage=$(mktemp -d /var/tmp/qsock-restore-XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 tar -xzf "$archive" -C "$stage" --no-same-owner --no-same-permissions
