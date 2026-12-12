@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
+using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Tests;
 
@@ -82,6 +83,7 @@ public sealed class LegacyDatabaseUpgradeTests
         {
             Assert.That(user.UserName, Is.EqualTo("legacyuser"));
             Assert.That(user.PasswordHash, Is.EqualTo("test-hash"));
+            Assert.That(user.Role, Is.EqualTo(UserRole.Admin));
             Assert.That(user.AvatarData, Is.EqualTo(new byte[] { 1, 2, 3 }));
             Assert.That(space.Name, Is.EqualTo("Legacy space"));
             Assert.That(space.AvatarData, Is.EqualTo(new byte[] { 4, 5 }));
@@ -102,6 +104,6 @@ public sealed class LegacyDatabaseUpgradeTests
         await db.Database.MigrateAsync();
         Assert.That(await db.Spaces.CountAsync(), Is.EqualTo(2));
         Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
-        Assert.That(await db.Database.GetAppliedMigrationsAsync(), Has.Exactly(9).Items);
+        Assert.That(await db.Database.GetAppliedMigrationsAsync(), Has.Exactly(10).Items);
     }
 }
