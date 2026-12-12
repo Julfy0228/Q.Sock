@@ -142,8 +142,8 @@ export default {
         </div>
         <div class="call-controls">
             <audio-controls :media="media"></audio-controls>
-            <icon-button :icon="media.camera ? 'VideocamOutlined' : 'VideocamOffOutlined'" label="Камера" :active="media.camera" :disabled="media.busy.has('camera')" @click="media.toggle('camera')"></icon-button>
-            <icon-button icon="ScreenShareOutlined" label="Демонстрация экрана" :active="media.screen" :disabled="media.busy.has('screen')" @click="media.toggle('screen')"></icon-button>
+            <icon-button :icon="media.camera ? 'VideocamOutlined' : 'VideocamOffOutlined'" label="Камера" :active="media.camera" :aria-pressed="media.camera" :disabled="media.busy.has('camera')" @click="media.toggle('camera')"></icon-button>
+            <icon-button icon="ScreenShareOutlined" label="Демонстрация экрана" :active="media.screen" :aria-pressed="media.screen" :disabled="media.busy.has('screen')" @click="media.toggle('screen')"></icon-button>
             <screen-share-audio-controls :media="media"></screen-share-audio-controls>
             <select-field v-if="media.screen" class="share-quality" compact label="Качество демонстрации" :model-value="media.quality" @update:model-value="media.setShareOption('quality', $event)">
                 <option v-for="height in shareQualities" :key="height" :value="String(height)">{{height}}p</option>

@@ -20,18 +20,25 @@ test("private call restores signaling after an unexpected WebSocket closure",asy
     expect(chat.status).toBeLessThan(300);
     const chatId=chat.body.id;
     const chatPath="/chats?id="+chatId;
+    // Observe the actual native WebSocket without replacing its transport.
+    // The test closes only a LiveKit socket, never the application's hub.
+    const mediaEndpoint=new URL(process.env.QSOCK_BROWSER_LIVEKIT_URL);
+    await page.addInitScript(({host})=>{
+        const sockets=[];
+        const Native=window.WebSocket;
+        window.WebSocket=new Proxy(Native,{
+            construct(target,args,newTarget){
+                const socket=Reflect.construct(target,args,newTarget);
+                const url=new URL(socket.url);
+                if(url.host===host || /(?:^|\\/)rtc(?:\\/|$)/.test(url.pathname))sockets.push(socket);
+                return socket;
+            }
+        });
+        Object.defineProperty(window,"__qsockTestMediaSockets",{value:sockets});
+    },{host:mediaEndpoint.host});
     await page.goto(chatPath);
     await expect(button(page,"Подключиться к звонку")).toBeVisible();
-
-    // Proxy only the real LiveKit signaling socket. The Q.Sock hub and WebRTC
-    // media transports are not intercepted. Close the initial signaling socket
-    // from the transport, not via a user-initiated hangup or a mocked SDK event.
-    const host=new URL(process.env.QSOCK_BROWSER_LIVEKIT_URL).host;
-    const sockets=[];
-    await page.routeWebSocket(url=>url.host===host&&url.pathname.startsWith("/rtc"),socket=>{
-        sockets.push(socket);
-        socket.connectToServer();
-    });
+    const socketState=()=>page.evaluate(()=> (window.__qsockTestMediaSockets??[]).map(socket=>socket.readyState));
     const other=await browser.newContext({baseURL:"https://localhost:7443",ignoreHTTPSErrors:true,permissions:["microphone"]});
     try{
         const peer=await other.newPage();
@@ -50,10 +57,16 @@ test("private call restores signaling after an unexpected WebSocket closure",asy
         const calls=(await request(page,"calls")).body;
         const call=calls.find(item=>item.chatId===chatId);
         expect(call?.id).toBeTruthy();
-        expect(sockets.length).toBeGreaterThan(0);
-        const initialCount=sockets.length;
-        await sockets.at(-1).close({code:1011,reason:"CI signaling interruption"});
-        await expect.poll(()=>sockets.length,{timeout:45000}).toBeGreaterThan(initialCount);
+        await expect.poll(async()=> (await socketState()).some(state=>state===1),{timeout:10000}).toBe(true);
+        const initialCount=(await socketState()).length;
+        await page.evaluate(()=>{
+            const socket=window.__qsockTestMediaSockets.filter(socket=>socket.readyState===WebSocket.OPEN).at(-1);
+            if(!socket)throw new Error("No open LiveKit signaling socket");
+            // Browsers allow application close codes in the 3000–4999 range.
+            socket.close(4000,"CI signaling interruption");
+        });
+        await expect.poll(async()=> (await socketState()).slice(initialCount).some(state=>state===1),{timeout:45000}).toBe(true);
+        await expect.poll(async()=> (await socketState()).slice(0,initialCount).every(state=>state===3),{timeout:15000}).toBe(true);
         for(const participant of [page,peer]){
             await expect(stage(participant)).toBeVisible({timeout:30000});
             await expect(status(participant)).toHaveText(/^\d+:\d{2}$/,{timeout:30000});
