@@ -111,7 +111,7 @@ backup_stopped(){
     local output=$1 temp current
     current=$(readlink -f "$install_root/current")
     [[ ! -e $output ]] || die "Backup already exists: $output"
-    # No symlinked data or external mounts are followed; custom installations need manual backup.
+    # Reject symlinks. Mounted directories below the managed roots are included in the backup.
     [[ -z $(find "$instance" "$data" "$current" -type l -print -quit) ]] || die "Symlinked data: use manual backup."
     temp=$(mktemp "$(dirname "$output")/.qsock-backup-XXXXXXXX")
     if ! tar --create --gzip --hard-dereference --file "$temp" --directory / \

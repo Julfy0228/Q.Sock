@@ -29,8 +29,9 @@ mv "$instance" "$instance.before-$stamp"; mv "$new_instance" "$instance"
 mv "$data" "$data.before-$stamp"; mv "$new_data" "$data"
 activate_release "$restored"; write_unit
 if systemctl start qsock.service && wait_health; then
+    systemctl enable qsock.service
     echo "Restored. Pre-restore backup: $backup"
 else
-    systemctl stop qsock.service || true
+    systemctl disable --now qsock.service || systemctl stop qsock.service || true
     die "Restore did not pass health check. Server stopped. Pre-restore backup: $backup"
 fi

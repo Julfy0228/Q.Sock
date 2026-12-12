@@ -17,6 +17,6 @@ activate_release "$release"
 if systemctl start qsock.service && wait_health; then
     printf 'Updated successfully. Previous release: %s\n' "$previous"
 else
-    systemctl stop qsock.service || true
+    systemctl disable --now qsock.service || systemctl stop qsock.service || true
     die "Update failed. Server left stopped. Restore the complete backup with restore.sh '$backup'; do not run the old binary on migrated data."
 fi

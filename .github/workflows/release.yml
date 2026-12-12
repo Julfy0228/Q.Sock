@@ -3,7 +3,7 @@ on:
   push:
     tags: ['server/v*', 'shared/v*']
     branches: [next]
-    paths: ['.github/workflows/release.yml', 'Q.Sock.Shared/Q.Sock.Shared.csproj', 'Q.Sock.Server/Q.Sock.Server.csproj', 'scripts/**', 'tools/**', 'package.json', 'tests/browser/**', 'Q.Sock.Server/wwwroot/js/**', 'Q.Sock.Server/wwwroot/css/**', 'Q.Sock.Server/Pages/**']
+    paths: ['.github/workflows/release.yml', 'Q.Sock.Shared/Q.Sock.Shared.csproj', 'Q.Sock.Server/Q.Sock.Server.csproj', 'scripts/**', 'tools/**', 'package.json', 'tests/browser/**', 'tests/maintenance-integration.sh', 'Q.Sock.Server/wwwroot/js/**', 'Q.Sock.Server/wwwroot/css/**', 'Q.Sock.Server/Pages/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -128,6 +128,9 @@ jobs:
           }
           if (-not (Test-Path verify-package/server/Q.Sock.Shared.dll -PathType Leaf)) { throw 'Missing Shared DLL' }
           "archive=$archive" >> $env:GITHUB_OUTPUT
+      - name: Test full Linux maintenance lifecycle on disposable runner
+        if: runner.os == 'Linux'
+        run: bash tests/maintenance-integration.sh verify-package
       - name: Browser smoke tests against extracted release
         if: runner.os == 'Linux'
         env:

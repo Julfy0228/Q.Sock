@@ -27,7 +27,7 @@ dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r linux-x64 --self
 
 Скопируйте каталог `scripts/` и `LICENSE.txt` в `artifacts/linux/`.
 Для Windows используйте RID `win-x64`, каталог `artifacts/windows/server` и скрипт `scripts/install.ps1`.
-Официальные ZIP-архивы формирует release workflow. Перед публикацией собственные JS/CSS минифицируются в одноразовой копии исходников через esbuild (`npm install --no-package-lock`, `npm run minify`); пути модулей и сторонние библиотеки сохраняются. Не запускайте минификацию поверх рабочей копии без сохранения изменений. SDK .NET создаёт статические манифесты и сжатые варианты после минификации. Linux-архив проходит Playwright smoke-тесты на HTTPS с изолированной временной базой; отчёт доступен в Actions.
+Официальные ZIP-архивы формирует release workflow. Перед публикацией собственные JS/CSS минифицируются в одноразовой копии исходников через esbuild (`npm install --no-package-lock`, `npm run minify`); пути модулей и сторонние библиотеки сохраняются. Не запускайте минификацию поверх рабочей копии без сохранения изменений. SDK .NET создаёт статические манифесты и сжатые варианты после минификации. Linux-архив проходит проверку полного цикла установки, backup/update/restore/doctor/uninstall на одноразовом GitHub-hosted runner, а также Playwright smoke-тесты на HTTPS с изолированной временной базой; отчёт доступен в Actions. Тест установщиков выполняется без Caddy и LiveKit.
 
 | Архив | Содержимое |
 | --- | --- |
