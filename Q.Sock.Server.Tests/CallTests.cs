@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
 using Q.Sock.Server.Entities;
+using Q.Sock.Server.Controllers;
 using Q.Sock.Server.Services;
 using Q.Sock.Shared.Models;
 
@@ -108,6 +109,37 @@ public sealed class CallTests : ServerFixture
         await service.Moderate(call.Id, owner.Id, peer.Id, "allow-sound");
         using var restored = Claims(await service.Join(call.Id, peerPrincipal, default));
         Assert.That(Sources(restored), Does.Contain("microphone"));
+    }
+
+    [Test]
+    public async Task AdminCanEndPrivateCallWithoutMembershipAndAuditOnlyOnce()
+    {
+        var owner = await AddUser("owner");
+        var peer = await AddUser("peer");
+        var admin = await AddUser("admin", admin:true);
+        var outsider = await AddUser("outsider");
+        var chat = await AddChat(owner, "direct", peer);
+        using var http = new HttpClient(new EmptyMediaServer());
+        var media = new LiveKitService(http, Configuration);
+        var presence = new CallPresence();
+        var service = new CallService(Db, Access, Messenger, Hub, presence, media);
+        var call = await service.Start(owner.Id, new CallRequest { ChatId = chat.Id });
+        AdminCallsController Controller(Guid actor) => As(new AdminCallsController(Db, Access, service, presence, media), actor);
+        Fails(403, () => Controller(outsider.Id).List());
+        Fails(403, () => Controller(owner.Id).End(call.Id));
+        Fails(400, () => Controller(admin.Id).List("invalid"));
+        var live = JsonSerializer.SerializeToElement(await Controller(admin.Id).List());
+        Assert.That(live.GetProperty("total").GetInt32(), Is.EqualTo(1));
+        var row = live.GetProperty("items")[0];
+        Assert.That(row.GetProperty("Id").GetGuid(), Is.EqualTo(call.Id));
+        Assert.That(row.TryGetProperty("Title", out _), Is.False);
+        Assert.That(row.TryGetProperty("OrganizerId", out _), Is.False);
+        await Controller(admin.Id).End(call.Id);
+        await Controller(admin.Id).End(call.Id);
+        Assert.That(await Db.Calls.Where(c => c.Id == call.Id).Select(c => c.Status).SingleAsync(), Is.EqualTo("ended"));
+        Assert.That(await Db.AuditLog.CountAsync(a => a.Action == "call.admin.end"), Is.EqualTo(1));
+        var ended = JsonSerializer.SerializeToElement(await Controller(admin.Id).List("ended"));
+        Assert.That(ended.GetProperty("total").GetInt32(), Is.EqualTo(1));
     }
 
     [Test]
