@@ -10,7 +10,7 @@ Invoke-Maintenance {
         throw 'Existing installation detected. Use update.ps1.'
     }
     $admin = Read-Host 'Administrator login'
-    if ($admin -notmatch '^[a-zA-Z0-9._-]{3,32}$') { throw 'Invalid login.' }
+    if ($admin -notmatch '^[a-zA-Z0-9]{1,32}$') { throw 'Invalid login.' }
     $a = Read-Host 'Administrator password' -AsSecureString
     $b = Read-Host 'Repeat password' -AsSecureString
     $p1 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($a)

@@ -366,3 +366,6 @@ FodyWeavers.xsd
 /Q.Sock.Server/state/
 /Q.Sock.Server/storage/
 /Q.Sock.Server/appsettings.Local.json
+
+/playwright-report/
+/test-results/

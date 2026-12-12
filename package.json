@@ -1,0 +1,12 @@
+{
+  "name": "qsock-build-tools",
+  "private": true,
+  "scripts": {
+    "minify": "node tools/minify-client.mjs",
+    "test:browser": "playwright test --config tests/browser/playwright.config.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "@playwright/test": "1.56.1"
+  }
+}

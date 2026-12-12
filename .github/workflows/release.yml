@@ -3,7 +3,7 @@ on:
   push:
     tags: ['server/v*', 'shared/v*']
     branches: [next]
-    paths: ['.github/workflows/release.yml', 'Q.Sock.Shared/Q.Sock.Shared.csproj', 'Q.Sock.Server/Q.Sock.Server.csproj', 'scripts/**']
+    paths: ['.github/workflows/release.yml', 'Q.Sock.Shared/Q.Sock.Shared.csproj', 'Q.Sock.Server/Q.Sock.Server.csproj', 'scripts/**', 'tools/**', 'package.json', 'tests/browser/**', 'Q.Sock.Server/wwwroot/js/**', 'Q.Sock.Server/wwwroot/css/**', 'Q.Sock.Server/Pages/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -89,6 +89,10 @@ jobs:
       - name: Validate maintenance helpers
         if: runner.os == 'Linux'
         run: bash tests/maintenance.test.sh
+      - name: Install build tools and minify client
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npm run minify
       - name: Publish and package server
         id: package
         shell: pwsh
@@ -124,6 +128,23 @@ jobs:
           }
           if (-not (Test-Path verify-package/server/Q.Sock.Shared.dll -PathType Leaf)) { throw 'Missing Shared DLL' }
           "archive=$archive" >> $env:GITHUB_OUTPUT
+      - name: Browser smoke tests against extracted release
+        if: runner.os == 'Linux'
+        env:
+          QSOCK_BROWSER_PACKAGE: verify-package/server
+        run: |
+          mkdir -p artifacts
+          dotnet dev-certs https -ep artifacts/browser-cert.pfx -p qsock-browser-test
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: browser-test-report
+          path: |
+            artifacts/browser-report
+            artifacts/browser-results
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: server-${{ matrix.rid }}

@@ -12,7 +12,7 @@ fi
 require_tools python3 curl tar openssl
 [[ -t 0 ]] || die "Interactive installation requires a terminal."
 read -r -p "Administrator login: " admin
-[[ $admin =~ ^[a-zA-Z0-9._-]{3,32}$ ]] || die "Login must be 3–32 letters/digits/._-."
+[[ $admin =~ ^[a-zA-Z0-9]{1,32}$ ]] || die "Login must contain 1–32 Latin letters or digits."
 read -rs -p "Administrator password (at least 8 characters): " password; echo
 read -rs -p "Repeat password: " again; echo
 [[ ${#password} -ge 8 && ${#password} -le 128 && $password == "$again" ]] || die "Invalid password or mismatch."
