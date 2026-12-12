@@ -1,0 +1,85 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Q.Sock.Server.Data;
+using Q.Sock.Server.Services;
+
+namespace Q.Sock.Server.Controllers;
+
+[ApiController, Authorize, Route("api/admin/storage")]
+public sealed class AdminStorageController(ChatDbContext db, AccessService access,
+    IWebHostEnvironment env, IConfiguration configuration) : ControllerBase
+{
+    private Guid Me => User.UserId();
+    private string Root => Path.GetFullPath(configuration["Storage:Directory"]
+        ?? Path.Combine(env.ContentRootPath, "storage"));
+
+    [HttpGet("summary")]
+    public async Task<object> Summary()
+    {
+        await access.Admin(Me);
+        var total = await db.Attachments.CountAsync();
+        var bytes = await db.Attachments.SumAsync(a => (long?)a.Size) ?? 0;
+        var drafts = await db.Attachments.CountAsync(a => a.MessageId == null);
+        var byKind = await db.Attachments.GroupBy(a => a.Kind)
+            .Select(g => new { kind = g.Key, count = g.Count(), bytes = g.Sum(a => a.Size) })
+            .OrderByDescending(g => g.bytes).ToArrayAsync();
+        long? diskFreeBytes = null;
+        long? diskTotalBytes = null;
+        try
+        {
+            var root = Root;
+            var drive = DriveInfo.GetDrives().Where(d =>
+                root.StartsWith(Path.TrimEndingDirectorySeparator(d.RootDirectory.FullName)
+                    + Path.DirectorySeparatorChar, OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                .OrderByDescending(d => d.RootDirectory.FullName.Length).FirstOrDefault();
+            if (drive is not null && drive.IsReady)
+            {
+                diskFreeBytes = drive.AvailableFreeSpace;
+                diskTotalBytes = drive.TotalSize;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return new { total, bytes, drafts, byKind, diskFreeBytes, diskTotalBytes };
+    }
+
+    [HttpGet("attachments")]
+    public async Task<object> Attachments(string? kind = null, long minBytes = 0, int offset = 0, int limit = 50)
+    {
+        await access.Admin(Me);
+        if (offset < 0 || limit is < 1 or > 100 || minBytes < 0 || kind?.Length > 32)
+            throw new ApiException(400, "Некорректный фильтр.");
+        var query = db.Attachments.AsNoTracking().Where(a => a.Size >= minBytes);
+        if (!string.IsNullOrWhiteSpace(kind)) query = query.Where(a => a.Kind == kind);
+        var total = await query.CountAsync();
+        var rows = await query.OrderByDescending(a => a.Size).ThenBy(a => a.Id)
+            .Skip(offset).Take(limit).Select(a => new
+            {
+                a.Id, a.Kind, a.Size, a.StorageKey, attached = a.MessageId != null
+            }).ToArrayAsync();
+        var root = Root;
+        var items = rows.Select(a => new
+        {
+            a.Id, a.Kind, a.Size, a.attached,
+            integrity = CheckFile(root, a.StorageKey, a.Size)
+        }).ToArray();
+        return new { total, items };
+    }
+
+    private static string CheckFile(string root, string key, long expectedSize)
+    {
+        // Only generated flat storage keys are eligible for filesystem access.
+        if (!Guid.TryParseExact(key, "N", out _)) return "invalid-key";
+        try
+        {
+            var file = new FileInfo(Path.Combine(root, key));
+            if (!file.Exists) return "missing";
+            if ((file.Attributes & FileAttributes.ReparsePoint) != 0) return "unsafe";
+            return file.Length == expectedSize ? "ok" : "size-mismatch";
+        }
+        catch (IOException) { return "unavailable"; }
+        catch (UnauthorizedAccessException) { return "unavailable"; }
+    }
+}
