@@ -106,6 +106,75 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         return new { count, bytes, skipped, minimumAgeHours = 24 };
     }
 
+    [HttpPost("cleanup")]
+    public async Task<object> Cleanup(bool confirm = false, int limit = 100, CancellationToken cancellationToken = default)
+    {
+        await access.Admin(Me);
+        if (!confirm || limit is < 1 or > 100)
+            throw new ApiException(400, "Подтвердите очистку. Допустимо от 1 до 100 файлов.");
+        var root = Root;
+        var cutoff = DateTime.UtcNow.AddHours(-24);
+        var candidates = new List<string>();
+        var known = (await db.Attachments.AsNoTracking().Select(a => a.StorageKey)
+            .ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (Directory.Exists(root))
+                foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.TopDirectoryOnly))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!Guid.TryParseExact(file.Name, "N", out _) || known.Contains(file.Name)) continue;
+                    try
+                    {
+                        if (Eligible(file, cutoff)) candidates.Add(file.Name);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    if (candidates.Count >= limit) break;
+                }
+        }
+        catch (IOException) { throw new ApiException(503, "Хранилище недоступно."); }
+        catch (UnauthorizedAccessException) { throw new ApiException(503, "Хранилище недоступно."); }
+
+        using var lease = await StorageMutationGate.Enter(cancellationToken);
+        // Upload and forward cannot publish new attachment references during this section.
+        await access.Admin(Me);
+        known = (await db.Attachments.AsNoTracking().Select(a => a.StorageKey)
+            .ToListAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        cancellationToken.ThrowIfCancellationRequested();
+        var operation = Guid.NewGuid();
+        access.Audit(Me, "storage.cleanup.start", new { operation, candidates = candidates.Count });
+        await db.SaveChangesAsync(cancellationToken);
+        var deleted = 0;
+        var skipped = 0;
+        var failed = 0;
+        long bytes = 0;
+        foreach (var key in candidates)
+        {
+            if (known.Contains(key)) { skipped++; continue; }
+            try
+            {
+                var file = new FileInfo(Path.Combine(root, key));
+                if (!Eligible(file, cutoff)) { skipped++; continue; }
+                var size = file.Length;
+                file.Delete();
+                deleted++;
+                bytes += size;
+            }
+            catch (IOException) { failed++; }
+            catch (UnauthorizedAccessException) { failed++; }
+        }
+        var result = new { operation, deleted, bytes, skipped, failed };
+        // Finish the bounded operation and its audit even if the HTTP client disconnects.
+        access.Audit(Me, "storage.cleanup.finish", result);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return result;
+    }
+
+    private static bool Eligible(FileInfo file, DateTime cutoff) =>
+        file.Exists && (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0
+            && file.LastWriteTimeUtc < cutoff;
+
     private static bool IsOnDrive(string root, string driveRoot)
     {
         var comparison = OperatingSystem.IsWindows()
