@@ -90,7 +90,7 @@ test("two browser sessions exchange, edit and receive media messages",async({pag
         await seek(.5);
         await expect(played).not.toHaveAttribute("d","");
         await expect(unplayed).not.toHaveAttribute("d","");
-        const paints=await voice.locator("svg").evaluate(svg=>{
+        const paints=await voice.locator(".chat-wave > svg").evaluate(svg=>{
             const played=svg.querySelector(".voice-wave-played"), unplayed=svg.querySelector(".voice-wave-unplayed");
             return {
                 played:getComputedStyle(played).stroke,
