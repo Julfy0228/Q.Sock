@@ -235,12 +235,48 @@ public sealed class CallService(
         var c = await Get(callId, user);
         if (!await db.Chats.AnyAsync(chat => chat.Id == c.ChatId && chat.Type == "direct"))
             await access.ManageChat(c.ChatId, user);
-        c.Status = "ended";
-        await db.SaveChangesAsync();
+        await Finish(c.Id, c.ChatId);
+    }
+
+    // Global administration is deliberately separate from membership-scoped call moderation.
+    public async Task AdminEnd(Guid callId, Guid actor)
+    {
+        await access.Admin(actor);
+        Guid chatId;
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            if (!await db.Users.AnyAsync(u => u.Id == actor && u.Role == UserRole.Admin && !u.IsSuspended))
+                throw new ApiException(403, "Только администратор сервера.");
+            var call = await db.Calls.AsNoTracking().SingleOrDefaultAsync(c => c.Id == callId)
+                ?? throw new ApiException(404, "Звонок не найден.");
+            chatId = call.ChatId;
+            var changed = await db.Calls.Where(c => c.Id == callId && c.Status == "live")
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "ended"));
+            if (changed > 0)
+            {
+                access.Audit(actor, "call.admin.end", callId);
+                await db.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
+        }
+        // Repeat requests can retry media cleanup even after the database state was committed.
+        await NotifyEnded(callId, chatId);
+    }
+
+    private async Task Finish(Guid callId, Guid chatId)
+    {
+        await db.Calls.Where(c => c.Id == callId && c.Status == "live")
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "ended"));
+        await NotifyEnded(callId, chatId);
+    }
+
+    private async Task NotifyEnded(Guid callId, Guid chatId)
+    {
         var users = presence.Rooms.GetValueOrDefault(callId) ?? [];
         await hub.Clients.Users(users.Select(id => id.ToString())).SendAsync("CallEnded", new { callId });
-        await messenger.NotifyChat(c.ChatId, "call");
-        await media.DeleteRoom(media.RoomName(callId), CancellationToken.None);
+        await messenger.NotifyChat(chatId, "call");
+        if (media.Configured)
+            await media.DeleteRoom(media.RoomName(callId), CancellationToken.None);
     }
 
     public static CallInfo Dto(CallEntity c) =>
