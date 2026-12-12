@@ -221,6 +221,8 @@ public sealed partial class SpacesController(
     public async Task<IActionResult> Policy(ServerPolicy p)
     {
         await access.Admin(Me);
+        if (!Enum.IsDefined(p.RegistrationMode))
+            throw new ApiException(400, "Неизвестный режим регистрации.");
         if (p.MaxUploadMb is < 1 or > 100)
             throw new ApiException(400, "Лимит файла: 1–100 МБ.");
         var row = await db.Settings.FindAsync("policy");

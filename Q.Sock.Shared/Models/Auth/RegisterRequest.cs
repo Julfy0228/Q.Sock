@@ -4,6 +4,9 @@ namespace Q.Sock.Shared.Models.Auth;
 
 public sealed class RegisterRequest : DeviceAuthRequest
 {
+    [StringLength(128)]
+    public string? InviteCode { get; set; }
+
     private string userName = string.Empty;
     private string displayName = string.Empty;
 

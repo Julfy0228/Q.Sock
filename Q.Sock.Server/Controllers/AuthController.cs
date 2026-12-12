@@ -2,7 +2,10 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
+using Q.Sock.Shared.Models;
 using Q.Sock.Server.Services;
 using Q.Sock.Shared.Models.Auth;
 
@@ -18,14 +21,13 @@ public sealed partial class AuthController(
     AccessService access,
     IDataProtectionProvider protection,
     IConfiguration configuration,
-    IWebHostEnvironment environment
+    IWebHostEnvironment environment,
+    ChatDbContext db
 ) : ControllerBase
 {
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
     {
-        if (!(await access.Policy()).AllowRegistration)
-            return StatusCode(403, new { error = "Регистрация отключена администратором." });
         var user = new UserEntity
         {
             Id = Guid.NewGuid(),
@@ -33,15 +35,39 @@ public sealed partial class AuthController(
             DisplayName = request.DisplayName,
         };
 
-        var result = await userManager.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
+        // Identity uses the same scoped context; the invitation and account commit together.
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            return RegistrationProblem(result.Errors
-                .GroupBy(error => error.Code)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.Select(error => error.Description).Distinct().ToArray()
-                ));
+            var mode = (await access.Policy()).RegistrationMode;
+            if (mode == RegistrationMode.InviteOnly)
+            {
+                var code = request.InviteCode?.Trim();
+                if (code is null || code.Length != 48 || !code.All(Uri.IsHexDigit))
+                    return StatusCode(403, new { error = "Требуется действительное приглашение." });
+                var hash = AdminInvitesController.Hash(code);
+                var now = DateTime.UtcNow;
+                var updated = await db.RegistrationInvites.Where(invite =>
+                    invite.CodeHash == hash && invite.RevokedAtUtc == null &&
+                    invite.ExpiresAtUtc > now && invite.UsedCount < invite.MaxUses)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(invite => invite.UsedCount,
+                        invite => invite.UsedCount + 1));
+                if (updated != 1)
+                    return StatusCode(403, new { error = "Требуется действительное приглашение." });
+            }
+            else if (mode != RegistrationMode.Open)
+                return StatusCode(403, new { error = "Регистрация отключена администратором." });
+
+            var result = await userManager.CreateAsync(user, request.Password);
+            if (!result.Succeeded)
+            {
+                return RegistrationProblem(result.Errors
+                    .GroupBy(error => error.Code)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group.Select(error => error.Description).Distinct().ToArray()
+                    ));
+            }
+            await transaction.CommitAsync();
         }
 
         return SessionResult(await tokenService.CreateSessionAsync(user, request.DeviceId, request.DeviceName));

@@ -141,7 +141,7 @@ public abstract class ServerFixture
 
     protected AuthController Auth() => As(new AuthController(Users,
         scope.ServiceProvider.GetRequiredService<SignInManager<UserEntity>>(),
-        Tokens, Access, new EphemeralDataProtectionProvider(), Configuration, host), null);
+        Tokens, Access, new EphemeralDataProtectionProvider(), Configuration, host, Db), null);
 
     protected AvatarsController Avatars(Guid userId) => As(new AvatarsController(Db, Access, Hub), userId);
 
