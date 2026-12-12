@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {clickCallControl} from "./call-helpers.mjs";
 import {login,request} from "./plugin-helpers.mjs";
 
 const button=(page,name)=>page.getByRole("button",{name,exact:true});
@@ -99,21 +100,19 @@ test("group call rings selected members, transmits screen and enforces moderatio
         await expect(stage(invited).getByRole("button",{name:"Микрофон",exact:true})).toBeEnabled({timeout:30000});
 
         const share=stage(page).getByRole("button",{name:"Демонстрация экрана",exact:true});
-        await share.click();
+        await clickCallControl(stage(page), "Демонстрация экрана");
         await expect(share).toHaveAttribute("aria-pressed","true",{timeout:30000});
         const quality=stage(page).getByRole("combobox",{name:"Качество демонстрации",exact:true});
         await expect(quality).toBeVisible();
         for(const participant of peers)
             await expect.poll(()=>remoteVideo(participant),{timeout:30000}).toBe(true);
-        await stage(page).hover({position:{x:10,y:10}});
-        await share.click();
+        await clickCallControl(stage(page), "Демонстрация экрана");
         await expect(share).toHaveAttribute("aria-pressed","false",{timeout:30000});
         await expect(quality).toHaveCount(0);
         for(const participant of peers)
             await expect(stage(participant).locator("video")).toHaveCount(0,{timeout:30000});
 
-        await stage(invited).hover({position:{x:10,y:10}});
-        await stage(invited).getByRole("button",{name:"Отключиться",exact:true}).click();
+        await clickCallControl(stage(invited), "Отключиться");
         await expect(stage(invited)).toHaveCount(0);
         await expect(tiles(page)).toHaveCount(2,{timeout:30000});
         await expect(tiles(silent)).toHaveCount(2,{timeout:30000});

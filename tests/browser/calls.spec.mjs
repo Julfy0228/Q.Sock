@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {clickCallControl} from "./call-helpers.mjs";
 
 const login=async(page,user,password)=>{
     await page.goto("/login");
@@ -90,15 +91,16 @@ test("private calls exchange real LiveKit media, hang up and decline",async({pag
 
         const mic=stage(page).getByRole("button",{name:"Микрофон",exact:true});
         await expect(mic).toHaveAttribute("aria-pressed","true");
-        await mic.click();
+        await expect(stage(page)).toHaveClass(/\bidle\b/);
+        await clickCallControl(stage(page), "Микрофон");
         await expect(mic).toHaveAttribute("aria-pressed","false");
-        await mic.click();
+        await clickCallControl(stage(page), "Микрофон");
         await expect(mic).toHaveAttribute("aria-pressed","true");
-        await stage(page).getByRole("button",{name:"Камера",exact:true}).click();
+        await clickCallControl(stage(page), "Камера");
         await expect.poll(()=>receiver.locator(".call-stage video").evaluateAll(videos=>videos.some(video=>video.videoWidth>0&&video.readyState>=2)),{timeout:30000}).toBe(true);
-        await stage(page).getByRole("button",{name:"Камера",exact:true}).click();
+        await clickCallControl(stage(page), "Камера");
 
-        await stage(receiver).getByRole("button",{name:"Завершить звонок",exact:true}).click();
+        await clickCallControl(stage(receiver), "Завершить звонок");
         await expect(stage(page)).toHaveCount(0,{timeout:30000});
         await expect(stage(receiver)).toHaveCount(0);
         await expect.poll(()=>liveCalls(page),{timeout:15000}).toEqual([]);

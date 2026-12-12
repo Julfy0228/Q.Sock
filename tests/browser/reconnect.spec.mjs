@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {clickCallControl} from "./call-helpers.mjs";
 import {login,request} from "./plugin-helpers.mjs";
 
 const button=(page,name)=>page.getByRole("button",{name,exact:true});
@@ -74,7 +75,7 @@ test("private call restores signaling after an unexpected WebSocket closure",asy
         }
         const after=(await request(page,"calls")).body.filter(item=>item.chatId===chatId);
         expect(after.map(item=>item.id)).toEqual([call.id]);
-        await stage(page).getByRole("button",{name:"Завершить звонок",exact:true}).click();
+        await clickCallControl(stage(page), "Завершить звонок");
         await expect(stage(peer)).toHaveCount(0,{timeout:30000});
         expect(errors).toEqual([]);
     }finally{await other.close();}
