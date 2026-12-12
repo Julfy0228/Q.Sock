@@ -5,6 +5,27 @@ export default {
         const spaces=Vue.ref([]), detail=Vue.ref(null), busy=Vue.ref(false), error=Vue.ref(""), status=Vue.ref("");
         const name=Vue.ref(""), owner=Vue.ref(""), search=Vue.ref(""), candidates=Vue.ref([]), candidate=Vue.ref("");
         const memberRole=Vue.ref("member"), filter=Vue.ref("");
+        const roleDraft=Vue.ref(null);
+        const emptyId="00000000-0000-0000-0000-000000000000";
+        function editRole(role){
+            roleDraft.value=role?{...role,color:role.color??""}:{id:emptyId,name:"",color:"",position:1,separateSection:false,canAdminister:false};
+        }
+        function saveRole(){
+            return run(async()=>{
+                const id=detail.value.id;
+                if(roleDraft.value.canAdminister&&!confirm("Эта роль даёт право управления пространством. Сохранить?"))return;
+                await api(base()+"/roles",{method:"POST",data:{...roleDraft.value,color:roleDraft.value.color.trim()||null}});
+                roleDraft.value=null;await reload(id);status.value="Роль сохранена.";
+            });
+        }
+        function deleteRole(role){
+            if(!confirm("Удалить роль «"+role.name+"» и все её назначения?"))return;
+            return run(async()=>{
+                const id=detail.value.id;
+                await api(base()+"/roles/"+role.id,{method:"DELETE"});
+                roleDraft.value=null;await reload(id);status.value="Роль удалена.";
+            });
+        }
         const visibleSpaces=Vue.computed(() => spaces.value.filter(s=>s.name.toLocaleLowerCase().includes(filter.value.toLocaleLowerCase())));
         const eligible=Vue.computed(()=>(detail.value?.members??[]).filter(m=>!m.isSuspended));
         const roleLabel=role=>({owner:"Владелец",moderator:"Модератор",member:"Участник"}[role]??role);
@@ -19,8 +40,8 @@ export default {
             detail.value=await api("admin/spaces/"+id);
             name.value=detail.value.name; owner.value=detail.value.ownerId;
         }
-        function open(id){return run(async()=>{detail.value=null; candidates.value=[]; candidate.value=search.value=""; await reload(id);});}
-        function close(){detail.value=null; candidates.value=[]; candidate.value=search.value="";}
+        function open(id){return run(async()=>{roleDraft.value=null;detail.value=null; candidates.value=[]; candidate.value=search.value=""; await reload(id);});}
+        function close(){roleDraft.value=null;detail.value=null; candidates.value=[]; candidate.value=search.value="";}
         function mutate(path,data,method="PUT"){
             return run(async()=>{const id=detail.value.id; await api(base()+path,{method,data}); await reload(id); await reloadList(); status.value="Изменения сохранены.";});
         }
@@ -40,7 +61,7 @@ export default {
         function channelOwner(c,userId){if(userId!==c.ownerId&&confirm("Передать владение каналом "+c.name+"?"))return mutate("/channels/"+c.id+"/owner",{userId});}
         function deleteSpace(){if(confirm("Удалить пространство «"+detail.value.name+"» со всеми каналами и сообщениями? Это действие необратимо."))return run(async()=>{await api("spaces/"+detail.value.id,{method:"DELETE"});close();await reloadList();status.value="Пространство удалено.";});}
         Vue.onMounted(()=>run(reloadList));
-        return {spaces,detail,busy,error,status,name,owner,search,candidates,candidate,memberRole,filter,visibleSpaces,eligible,roleLabel,open,close,rename,findUsers,add,changeMember,remove,assign,transfer,renameChannel,channelOwner,deleteSpace};
+        return {roleDraft,editRole,saveRole,deleteRole,spaces,detail,busy,error,status,name,owner,search,candidates,candidate,memberRole,filter,visibleSpaces,eligible,roleLabel,open,close,rename,findUsers,add,changeMember,remove,assign,transfer,renameChannel,channelOwner,deleteSpace};
     },
     template:`<section class="admin-section">
         <h2>Пространства</h2>
@@ -58,6 +79,19 @@ export default {
                 <form class="form" @submit.prevent="rename"><label class="field">Название<input class="input" v-model.trim="name" required maxlength="100"></label><button class="btn btn-primary" :disabled="busy">Сохранить</button></form>
                 <form class="form" @submit.prevent="transfer"><label class="field">Владелец<select class="select" v-model="owner"><option v-for="m in detail.members" :key="m.userId" :value="m.userId" :disabled="m.isSuspended">{{m.displayName}} (@{{m.userName}})</option></select></label><button class="btn" :disabled="busy||owner===detail.ownerId">Передать владение</button></form>
             </div>
+            <div class="admin-heading"><h3>Роли ({{detail.roles.length}})</h3><button class="btn" :disabled="busy" @click="editRole(null)">Создать роль</button></div>
+            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Приоритет</th><th>Права</th><th></th></tr></thead><tbody>
+                <tr v-for="role in detail.roles" :key="role.id"><td><strong :style="{color:role.color||undefined}">{{role.name}}</strong></td><td>{{role.position}}</td><td>{{role.canAdminister?'Управление пространством':'Обычная роль'}}<small v-if="role.separateSection">Отдельная группа участников</small></td><td><button class="btn" :disabled="busy" @click="editRole(role)">Изменить</button> <button class="btn" :disabled="busy" @click="deleteRole(role)">Удалить</button></td></tr>
+            </tbody></table></div>
+            <form v-if="roleDraft" class="form admin-editor" @submit.prevent="saveRole">
+                <h3>Редактор роли</h3>
+                <label class="field">Название<input class="input" v-model.trim="roleDraft.name" required maxlength="64"></label>
+                <label class="field">Цвет (необязательно)<input class="input" v-model.trim="roleDraft.color" placeholder="#5865f2" pattern="#[a-fA-F0-9]{6}" maxlength="7"></label>
+                <label class="field">Приоритет<input class="input" type="number" v-model.number="roleDraft.position" required min="1" max="1000"></label>
+                <label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="roleDraft.separateSection">Отдельная группа участников</label>
+                <label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="roleDraft.canAdminister">Управление пространством</label>
+                <div class="admin-actions"><button class="btn btn-primary" :disabled="busy">Сохранить</button><button type="button" class="btn" :disabled="busy" @click="roleDraft=null">Отмена</button></div>
+            </form>
             <h3>Участники ({{detail.members.length}})</h3>
             <form class="admin-search" @submit.prevent="findUsers"><input class="input" v-model.trim="search" maxlength="100" placeholder="Найти пользователя по имени или логину"><button class="btn" :disabled="busy">Найти</button></form>
             <form v-if="candidates.length" class="form" @submit.prevent="add"><label class="field">Пользователь<select class="select" required v-model="candidate"><option value="" disabled>Выберите пользователя</option><option v-for="u in candidates" :key="u.id" :value="u.id">{{u.displayName}} (@{{u.userName}})</option></select></label><label class="field">Роль<select class="select" v-model="memberRole"><option value="member">Участник</option><option value="moderator">Модератор</option></select></label><button class="btn" :disabled="busy||!candidate">Добавить</button></form>
