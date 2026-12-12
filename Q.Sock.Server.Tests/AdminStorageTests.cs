@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Q.Sock.Server.Controllers;
 using Q.Sock.Server.Entities;
@@ -78,5 +79,56 @@ public sealed class AdminStorageTests : ServerFixture
         Assert.That(File.Exists(fresh),Is.True);
         Assert.That(File.Exists(Path.Combine(root,referenced)),Is.True);
         Assert.That(result.ToString(),Does.Not.Contain(referenced).And.Not.Contain(root));
+    }
+
+    [Test]
+    public async Task CleanupRequiresConfirmationAndPreservesAllReferencedFiles()
+    {
+        var admin = await AddUser("admin",admin:true);
+        var member = await AddUser("member");
+        var chat = await AddChat(member,"group");
+        var root = Configuration["Storage:Directory"]!;
+        async Task<string> Make(string key, int size, bool old = true)
+        {
+            var path = Path.Combine(root,key);
+            await File.WriteAllBytesAsync(path,new byte[size]);
+            if(old) File.SetLastWriteTimeUtc(path,DateTime.UtcNow.AddDays(-2));
+            return path;
+        }
+        var first = await Make(Guid.NewGuid().ToString("N"),64);
+        var second = await Make(Guid.NewGuid().ToString("N"),64);
+        var fresh = await Make(Guid.NewGuid().ToString("N"),128,false);
+        var staged = await Make(Guid.NewGuid().ToString("N")+".upload",128);
+        var foreign = await Make("unrelated.txt",128);
+        var key = Guid.NewGuid().ToString("N");
+        var referenced = await Make(key,256);
+        Db.Attachments.AddRange(new AttachmentEntity
+        {
+            Id=Guid.NewGuid(),ChatId=chat.Id,UploadedBy=member.Id,StorageKey=key,Size=256
+        },new AttachmentEntity
+        {
+            Id=Guid.NewGuid(),ChatId=chat.Id,UploadedBy=member.Id,StorageKey=key,Size=256
+        });
+        await Db.SaveChangesAsync();
+
+        Fails(403,()=>Admin(member.Id).Cleanup(confirm:true));
+        Fails(400,()=>Admin(admin.Id).Cleanup());
+        Fails(400,()=>Admin(admin.Id).Cleanup(confirm:true,limit:101));
+        Assert.That(File.Exists(first)&&File.Exists(second),Is.True);
+
+        var result=JsonSerializer.SerializeToElement(await Admin(admin.Id).Cleanup(confirm:true,limit:1));
+        Assert.That(result.GetProperty("deleted").GetInt32(),Is.EqualTo(1));
+        Assert.That(result.GetProperty("bytes").GetInt64(),Is.EqualTo(64));
+        Assert.That(result.GetProperty("failed").GetInt32(),Is.Zero);
+        Assert.That(File.Exists(first)^File.Exists(second),Is.True);
+        var next=JsonSerializer.SerializeToElement(await Admin(admin.Id).Cleanup(confirm:true));
+        Assert.That(next.GetProperty("deleted").GetInt32(),Is.EqualTo(1));
+        Assert.That(File.Exists(first)||File.Exists(second),Is.False);
+        Assert.That(File.Exists(fresh)&&File.Exists(staged)&&File.Exists(foreign)&&File.Exists(referenced),Is.True);
+        Assert.That(await Db.Attachments.CountAsync(),Is.EqualTo(2));
+        Assert.That(await Db.AuditLog.CountAsync(a=>a.Action=="storage.cleanup.start"),Is.EqualTo(2));
+        Assert.That(await Db.AuditLog.CountAsync(a=>a.Action=="storage.cleanup.finish"),Is.EqualTo(2));
+        var empty=JsonSerializer.SerializeToElement(await Admin(admin.Id).Cleanup(confirm:true));
+        Assert.That(empty.GetProperty("deleted").GetInt32(),Is.Zero);
     }
 }
