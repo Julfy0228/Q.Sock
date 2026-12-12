@@ -135,15 +135,49 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: ./tests/maintenance-integration.ps1 -Package verify-package
+      - name: Start isolated LiveKit for browser tests
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cat > artifacts/browser-livekit.yaml <<'YAML'
+          port: 7880
+          bind_addresses: ["127.0.0.1"]
+          rtc:
+            tcp_port: 7881
+            udp_port: 7882
+            use_external_ip: false
+            enable_loopback_candidate: true
+          keys:
+            browserkey: qsock-browser-only-test-secret-0123456789
+          YAML
+          docker run -d --name qsock-browser-livekit --network host \
+            -v "$PWD/artifacts/browser-livekit.yaml:/etc/livekit.yaml:ro" \
+            livekit/livekit-server:v1.9.4 --config /etc/livekit.yaml --node-ip 127.0.0.1
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs qsock-browser-livekit
+          exit 1
       - name: Browser smoke tests against extracted release
         if: runner.os == 'Linux'
         env:
           QSOCK_BROWSER_PACKAGE: verify-package/server
+          QSOCK_BROWSER_LIVEKIT_URL: http://127.0.0.1:7880
         run: |
           mkdir -p artifacts
           dotnet dev-certs https -ep artifacts/browser-cert.pfx -p qsock-browser-test
           npx playwright install --with-deps chromium
           npm run test:browser
+      - name: Collect LiveKit logs and stop container
+        if: always() && runner.os == 'Linux'
+        run: |
+          mkdir -p artifacts
+          if docker inspect qsock-browser-livekit >/dev/null 2>&1; then
+            docker logs qsock-browser-livekit > artifacts/browser-livekit.log 2>&1
+            docker rm -f qsock-browser-livekit
+          fi
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
@@ -151,6 +185,7 @@ jobs:
           path: |
             artifacts/browser-report
             artifacts/browser-results
+            artifacts/browser-livekit.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:

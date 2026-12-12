@@ -16,6 +16,10 @@ export default defineConfig({
         env:{ASPNETCORE_ENVIRONMENT:"Production",ASPNETCORE_URLS:"https://localhost:7443",
             ASPNETCORE_Kestrel__Certificates__Default__Path:cert,ASPNETCORE_Kestrel__Certificates__Default__Password:"qsock-browser-test",
             State__Directory:state,Storage__Directory:resolve(state,"storage"),
+            ...(process.env.QSOCK_BROWSER_LIVEKIT_URL ? {
+                LiveKit__Url:process.env.QSOCK_BROWSER_LIVEKIT_URL,
+                LiveKit__ApiKey:"browserkey",LiveKit__ApiSecret:"qsock-browser-only-test-secret-0123456789"
+            } : {}),
             Bootstrap__AdminUser:"browseradmin",Bootstrap__AdminPassword:"browser admin password"},
         stdout:"pipe",stderr:"pipe"
     }
