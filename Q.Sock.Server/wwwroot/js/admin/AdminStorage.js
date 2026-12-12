@@ -5,7 +5,18 @@ export default {
         const summary=Vue.ref(null),rows=Vue.ref([]),total=Vue.ref(0),offset=Vue.ref(0);
         const kind=Vue.ref(""),minMb=Vue.ref(0),busy=Vue.ref(false),error=Vue.ref("");
         const limit=50;
-        const orphans=Vue.ref(null);
+        const orphans=Vue.ref(null),cleanupResult=Vue.ref(null);
+        function cleanup(){
+            if(busy.value||!orphans.value?.count)return;
+            if(!confirm("Безвозвратно удалить до 100 бесхозных файлов старше 24 часов? Сервер повторно проверит отсутствие ссылок в базе."))return;
+            return run(async()=>{
+                cleanupResult.value=null;orphans.value=null;
+                cleanupResult.value=await api("admin/storage/cleanup?confirm=true&limit=100",{method:"POST"});
+                orphans.value=await api("admin/storage/orphans");
+                summary.value=await api("admin/storage/summary");
+                await loadRows();
+            });
+        }
         function scan(){return run(async()=>{orphans.value=null;orphans.value=await api("admin/storage/orphans");});}
         const labels={ok:"В порядке",missing:"Файл отсутствует","size-mismatch":"Размер отличается","invalid-key":"Некорректный ключ",unsafe:"Небезопасный файл",unavailable:"Недоступен"};
         const kinds={file:"Файлы",image:"Изображения",video:"Видео",audio:"Аудио",voice:"Голосовые",gif:"GIF"};
@@ -28,7 +39,7 @@ export default {
         function filter(){return run(async()=>{offset.value=0;await loadRows();});}
         function page(delta){return run(async()=>{offset.value=Math.max(0,offset.value+delta*limit);await loadRows();});}
         Vue.onMounted(refresh);
-        return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan};
+        return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan,cleanup,cleanupResult};
     },
     template:`<section class="admin-section">
         <div class="admin-heading"><h2>Хранилище</h2><button class="btn" :disabled="busy" @click="refresh">Обновить</button></div>
@@ -40,7 +51,7 @@ export default {
             <div><small>Свободно на диске</small><strong>{{formatBytes(summary.diskFreeBytes)}}</strong><small>Всего: {{formatBytes(summary.diskTotalBytes)}}</small></div>
         </div>
         <section v-if="summary" class="admin-section"><h3>По типам</h3><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Тип</th><th>Количество</th><th>Объём</th></tr></thead><tbody><tr v-for="row in summary.byKind" :key="row.kind"><td>{{kinds[row.kind]??row.kind}}</td><td>{{row.count}}</td><td>{{formatBytes(row.bytes)}}</td></tr></tbody></table></div></section>
-        <section class="admin-section"><h3>Бесхозные файлы</h3><p class="text-muted">Поиск файлов старше 24 часов, на которые нет ссылок в базе. Проверка не удаляет данные.</p><div><button class="btn" :disabled="busy" @click="scan">Проверить хранилище</button></div><div v-if="orphans" class="admin-stats" role="status"><div><small>Кандидаты на очистку</small><strong>{{orphans.count}}</strong></div><div><small>Потенциально освободится</small><strong>{{formatBytes(orphans.bytes)}}</strong></div><div><small>Пропущено</small><strong>{{orphans.skipped}}</strong></div></div></section>
+        <section class="admin-section"><h3>Бесхозные файлы</h3><p class="text-muted">Поиск файлов старше 24 часов, на которые нет ссылок в базе. Проверка не удаляет данные.</p><div><button class="btn" :disabled="busy" @click="scan">Проверить хранилище</button> <button class="btn" :disabled="busy||!orphans?.count" @click="cleanup">Удалить до 100 бесхозных файлов</button></div><p v-if="cleanupResult" role="status">Удалено: {{cleanupResult.deleted}}. Освобождено: {{formatBytes(cleanupResult.bytes)}}. Пропущено: {{cleanupResult.skipped}}. Ошибок: {{cleanupResult.failed}}.</p><div v-if="orphans" class="admin-stats" role="status"><div><small>Кандидаты на очистку</small><strong>{{orphans.count}}</strong></div><div><small>Потенциально освободится</small><strong>{{formatBytes(orphans.bytes)}}</strong></div><div><small>Пропущено</small><strong>{{orphans.skipped}}</strong></div></div></section>
         <h3>Проверка вложений</h3><p class="text-muted">Проверяется наличие и размер файлов. Содержимое, имена и пути скрыты. Неотправленное вложение не считается бесхозным.</p>
         <form class="form" @submit.prevent="filter"><label class="field">Тип<select class="select" v-model="kind"><option value="">Все типы</option><option v-for="row in summary?.byKind??[]" :key="row.kind" :value="row.kind">{{kinds[row.kind]??row.kind}}</option></select></label><label class="field">Минимальный размер, МиБ<input class="input" type="number" min="0" max="1048576" step="0.1" required v-model.number="minMb"></label><button class="btn" :disabled="busy">Применить фильтр</button></form>
         <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>ID</th><th>Тип</th><th>Размер</th><th>Отправлено</th><th>Целостность</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id"><td>{{row.id}}</td><td>{{kinds[row.kind]??row.kind}}</td><td>{{formatBytes(row.size)}}</td><td>{{row.attached?'Да':'Нет'}}</td><td>{{labels[row.integrity]??row.integrity}}</td></tr></tbody></table><p v-if="!rows.length&&!busy" class="text-muted">Нет вложений</p></div>
