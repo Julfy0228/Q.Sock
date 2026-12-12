@@ -30,7 +30,7 @@ test("private call restores signaling after an unexpected WebSocket closure",asy
             construct(target,args,newTarget){
                 const socket=Reflect.construct(target,args,newTarget);
                 const url=new URL(socket.url);
-                if(url.host===host || /(?:^|\\/)rtc(?:\\/|$)/.test(url.pathname))sockets.push(socket);
+                if(url.host===host && url.pathname.split("/").includes("rtc"))sockets.push(socket);
                 return socket;
             }
         });

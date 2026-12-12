@@ -45,4 +45,3 @@ test("admin slot accepts declared screens without inserting them in chat setting
     assert.deepEqual(composeSlot("settings",entries,patches),[]);
 });
 
-import "./chat-client.test.mjs";

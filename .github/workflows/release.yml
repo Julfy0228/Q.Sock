@@ -84,6 +84,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate browser test syntax
+        run: node --input-type=module -e "import { readdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; for (const file of readdirSync('tests/browser').filter(name => name.endsWith('.mjs'))) execFileSync(process.execPath, ['--check', 'tests/browser/' + file], {stdio:'inherit'})"
       - run: node --experimental-default-type=module --test tests/module-ui.test.mjs tests/chat-client.test.mjs
       - run: dotnet test Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj -c Release
       - name: Validate maintenance helpers
