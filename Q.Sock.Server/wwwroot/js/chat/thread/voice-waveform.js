@@ -29,3 +29,13 @@ export function audioTime(value) {
     const seconds = Number.isFinite(value) ? Math.max(0,Math.floor(value)) : 0;
     return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
 }
+
+export function waveformPaths(bars, progress) {
+    const fraction = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
+    const playedCount = Math.round(fraction * bars.length);
+    const segments = bars.map((bar, i) => {
+        const x = (i + .5) * 256 / bars.length, height = 3 + bar * 21;
+        return "M" + x.toFixed(2) + " " + ((28 - height) / 2).toFixed(2) + "v" + height.toFixed(2);
+    });
+    return {unplayed:segments.slice(playedCount).join(" "),played:segments.slice(0,playedCount).join(" ")};
+}

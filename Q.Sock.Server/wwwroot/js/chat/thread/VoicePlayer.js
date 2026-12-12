@@ -1,4 +1,4 @@
-import { waveformSize, waveformPeaks, compressWaveform, audioTime } from "./voice-waveform.js";
+import { waveformSize, waveformPeaks, compressWaveform, audioTime, waveformPaths } from "./voice-waveform.js";
 
 export default {
     props: { src: String, blob: Blob },
@@ -9,7 +9,6 @@ export default {
         const peaks=Vue.ref(Array(waveformSize).fill(.15));
         const bars=Vue.computed(()=>compressWaveform(peaks.value,count.value));
         const progress=Vue.computed(()=>duration.value>0?Math.min(1,Math.max(0,current.value/duration.value)):0);
-        const clipId="voice-progress-"+Vue.useId();
         let observer;
         Vue.onMounted(()=>{
             if(typeof ResizeObserver==="undefined")return;
@@ -45,19 +44,15 @@ export default {
         }
         function seek(event){if(audio.value&&duration.value>0){audio.value.currentTime=Number(event.target.value);sync();}}
         function changeRate(){const rates=[1,1.5,2];rate.value=rates[(rates.indexOf(rate.value)+1)%rates.length];if(audio.value)audio.value.playbackRate=rate.value;}
-        const barPath=Vue.computed(()=>bars.value.map((bar,i)=>{
-            const x=(i+.5)*256/bars.value.length, height=3+bar*21;
-            return "M"+x.toFixed(2)+" "+((28-height)/2).toFixed(2)+"v"+height.toFixed(2);
-        }).join(" "));
-        return {audio,wave,playing,current,duration,rate,progress,clipId,barPath,sync,toggle,seek,changeRate,time:audioTime};
+        const paths=Vue.computed(()=>waveformPaths(bars.value,progress.value));
+        return {audio,wave,playing,current,duration,rate,paths,sync,toggle,seek,changeRate,time:audioTime};
     },
     template:`<div class="chat-voice">
-        <audio ref="audio" :src="src" preload="metadata" @error="$emit('failed')" @timeupdate="sync" @durationchange="sync" @play="sync" @pause="sync" @ended="sync"></audio>
+        <audio ref="audio" :src="src" preload="metadata" @error="$emit('failed')" @timeupdate="sync" @seeked="sync" @durationchange="sync" @play="sync" @pause="sync" @ended="sync"></audio>
         <button type="button" class="chat-icon-btn chat-file-download voice-play" :aria-label="playing?'Пауза':'Воспроизвести голосовое'" :disabled="!src" @click="toggle"><material-icon :name="playing?'PauseOutlined':'PlayArrowOutlined'" :size="23"></material-icon></button>
         <div class="chat-wave-content"><div class="chat-wave" ref="wave">
             <svg viewBox="0 0 256 28" preserveAspectRatio="none" aria-hidden="true">
-                <defs><clipPath :id="clipId"><rect width="0" :width="256*progress" height="28"></rect></clipPath></defs>
-                <path :d="barPath" class="voice-wave-unplayed"></path><path :d="barPath" class="voice-wave-played" :clip-path="'url(#'+clipId+')'"></path>
+                <path :d="paths.unplayed" class="voice-wave-unplayed"></path><path :d="paths.played" class="voice-wave-played"></path>
             </svg>
             <input type="range" min="0" :max="duration||0" step="0.05" :value="current" :disabled="!duration" aria-label="Позиция в голосовом сообщении" @input="seek">
         </div><div class="voice-footer"><small>{{time(current)}} / {{time(duration)}}</small><button type="button" class="voice-rate" :aria-label="'Скорость воспроизведения '+rate+'; изменить'" @click="changeRate">{{rate}}×</button></div></div>

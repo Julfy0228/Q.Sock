@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {waveformPeaks,compressWaveform,audioTime} from "../Q.Sock.Server/wwwroot/js/chat/thread/voice-waveform.js";
+import {waveformPeaks,compressWaveform,audioTime,waveformPaths} from "../Q.Sock.Server/wwwroot/js/chat/thread/voice-waveform.js";
 import {groupMessages} from "../Q.Sock.Server/wwwroot/js/chat/thread/message-groups.js";
 
 test("voice waveform handles short, silent and stereo samples",()=>{
@@ -39,4 +39,18 @@ test("never flatten potentially animated image formats into JPEG",()=>{
     assert.equal(shouldCompressPhoto("image","image/png",false),true);
     assert.equal(shouldCompressPhoto("image","image/jpeg",true),false);
     assert.equal(shouldCompressPhoto("file","image/png",false),false);
+});
+
+test("voice progress paints completed bars directly and handles seeking",()=>{
+    const bars=[.2,.4,.6,.8];
+    const all=waveformPaths(bars,0).unplayed;
+    const half=waveformPaths(bars,.5);
+    assert.equal(half.played.split("M").length-1,2);
+    assert.equal(half.unplayed.split("M").length-1,2);
+    assert.equal(half.played+" "+half.unplayed,all);
+    assert.deepEqual(waveformPaths(bars,1),{played:all,unplayed:""});
+    assert.deepEqual(waveformPaths(bars,-1),{played:"",unplayed:all});
+    assert.deepEqual(waveformPaths(bars,Infinity),{played:"",unplayed:all});
+    assert.deepEqual(waveformPaths(bars,2),{played:all,unplayed:""});
+    assert.deepEqual(waveformPaths([],0.5),{played:"",unplayed:""});
 });

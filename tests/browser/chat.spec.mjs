@@ -76,6 +76,42 @@ test("two browser sessions exchange, edit and receive media messages",async({pag
         await expect(voice.locator(".voice-rate")).toHaveText("1.5×");
         await voice.getByRole("button",{name:"Воспроизвести голосовое"}).click();
         await expect.poll(()=>voice.locator("audio").evaluate(a=>a.currentTime),{timeout:10000}).toBeGreaterThan(0);
+        const played=voice.locator("svg .voice-wave-played");
+        const unplayed=voice.locator("svg .voice-wave-unplayed");
+        await expect(played).not.toHaveAttribute("d","");
+        await voice.locator("audio").evaluate(a=>a.pause());
+        const position=voice.getByRole("slider",{name:"Позиция в голосовом сообщении"});
+        const seek=async fraction=>{
+            await position.evaluate((input,part)=>{
+                input.value=String(Number(input.max)*part);
+                input.dispatchEvent(new Event("input",{bubbles:true}));
+            },fraction);
+        };
+        await seek(.5);
+        await expect(played).not.toHaveAttribute("d","");
+        await expect(unplayed).not.toHaveAttribute("d","");
+        const paints=await voice.locator("svg").evaluate(svg=>{
+            const played=svg.querySelector(".voice-wave-played"), unplayed=svg.querySelector(".voice-wave-unplayed");
+            return {
+                played:getComputedStyle(played).stroke,
+                unplayed:getComputedStyle(unplayed).stroke,
+                width:parseFloat(getComputedStyle(played).strokeWidth),
+                opacity:Number(getComputedStyle(played).opacity),
+                clipped:getComputedStyle(played).clipPath
+            };
+        });
+        expect(paints.played).not.toBe("none");
+        expect(paints.played).not.toBe(paints.unplayed);
+        expect(paints.width).toBeGreaterThan(0);
+        expect(paints.opacity).toBe(1);
+        expect(paints.clipped).toBe("none");
+        await seek(0);
+        await expect(played).toHaveAttribute("d","");
+        await voice.locator("audio").evaluate(a=>{a.currentTime=a.duration;});
+        await expect(unplayed).toHaveAttribute("d","");
+        await seek(.25);
+        await expect(played).not.toHaveAttribute("d","");
+        await expect(unplayed).not.toHaveAttribute("d","");
         expect(errors).toEqual([]);
     }finally{await other.close();}
 });
