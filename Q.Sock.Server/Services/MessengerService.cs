@@ -435,6 +435,7 @@ public sealed partial class MessengerService(
             SentAt = DateTimeOffset.UtcNow, ClientOperationId = operation,
             ForwardedFrom = source.ForwardedFrom ?? author,
         };
+        using var storageLease = await StorageMutationGate.Enter();
         var attachments = await db.Attachments.AsNoTracking().Where(a => a.MessageId == source.Id).ToArrayAsync();
         db.Messages.Add(message);
         var copies = attachments.Select(a => new AttachmentEntity
@@ -456,6 +457,7 @@ public sealed partial class MessengerService(
                 throw;
             return ExistingForward(existing, chatId);
         }
+        storageLease.Dispose();
         await NotifyNewMessage(chatId, message, copies);
         return message.Id;
     }
