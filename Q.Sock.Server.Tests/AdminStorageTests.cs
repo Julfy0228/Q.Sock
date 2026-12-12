@@ -42,4 +42,41 @@ public sealed class AdminStorageTests : ServerFixture
         Assert.That(filtered.GetProperty("total").GetInt32(),Is.EqualTo(2));
         Assert.That(filtered.GetProperty("items").GetArrayLength(),Is.EqualTo(1));
     }
+
+    [Test]
+    public async Task OrphanScanOnlyCountsOldUnreferencedRegularFiles()
+    {
+        var admin = await AddUser("admin",admin:true);
+        var member = await AddUser("member");
+        var chat = await AddChat(member,"group");
+        var root = Configuration["Storage:Directory"]!;
+        async Task<string> MakeFile(string name, int size, bool old)
+        {
+            var path = Path.Combine(root,name);
+            await File.WriteAllBytesAsync(path,new byte[size]);
+            if(old) File.SetLastWriteTimeUtc(path,DateTime.UtcNow.AddDays(-2));
+            return path;
+        }
+        var orphan = await MakeFile(Guid.NewGuid().ToString("N"),64,true);
+        var fresh = await MakeFile(Guid.NewGuid().ToString("N"),128,false);
+        var referenced = Guid.NewGuid().ToString("N");
+        await MakeFile(referenced,256,true);
+        await MakeFile("unrelated.txt",512,true);
+        Db.Attachments.Add(new AttachmentEntity
+        {
+            Id=Guid.NewGuid(),ChatId=chat.Id,UploadedBy=member.Id,
+            StorageKey=referenced,Size=256,Kind="file"
+        });
+        await Db.SaveChangesAsync();
+        Fails(403,()=>Admin(member.Id).Orphans());
+        var result=JsonSerializer.SerializeToElement(await Admin(admin.Id).Orphans());
+        Assert.That(result.GetProperty("count").GetInt32(),Is.EqualTo(1));
+        Assert.That(result.GetProperty("bytes").GetInt64(),Is.EqualTo(64));
+        Assert.That(result.GetProperty("skipped").GetInt32(),Is.EqualTo(1));
+        Assert.That(result.GetProperty("minimumAgeHours").GetInt32(),Is.EqualTo(24));
+        Assert.That(File.Exists(orphan),Is.True);
+        Assert.That(File.Exists(fresh),Is.True);
+        Assert.That(File.Exists(Path.Combine(root,referenced)),Is.True);
+        Assert.That(result.ToString(),Does.Not.Contain(referenced).And.Not.Contain(root));
+    }
 }
