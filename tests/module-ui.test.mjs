@@ -38,3 +38,9 @@ test("legacy module screens continue to work", () => {
     const entries=moduleEntries([{...manifest,screens:[{...screen,location:"sidebar"}]}]);
     assert.equal(composeSlot("sidebar",entries,[]).length,1);
 });
+
+test("admin slot accepts declared screens without inserting them in chat settings", () => {
+    const {entries,patches}=setup([{target:"admin.sections",operation:"append",screenId:"schedule"}]);
+    assert.deepEqual(composeSlot("admin",entries,patches).map(e=>e.key),["moodle/schedule"]);
+    assert.deepEqual(composeSlot("settings",entries,patches),[]);
+});

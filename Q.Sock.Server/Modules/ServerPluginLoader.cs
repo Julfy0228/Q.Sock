@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 
 namespace Q.Sock.Server.Modules;
@@ -14,6 +16,9 @@ public static partial class ServerModules
         if (!Directory.Exists(path))
             return;
 
+        var registry = builder.Services.Single(s => s.ServiceType == typeof(PluginRegistry)).ImplementationInstance as PluginRegistry
+            ?? throw new InvalidOperationException("Plugin registry missing.");
+        var shared = typeof(ModuleManifest).Assembly.GetName().Version;
         var discoveryOptions = new EnumerationOptions
         {
             RecurseSubdirectories = true,
@@ -26,18 +31,46 @@ public static partial class ServerModules
                 string.Equals(module.GetType().Assembly.Location, assemblyPath, StringComparison.Ordinal)))
                 continue;
 
+            ServerModule? module;
             try
             {
-                var module = ReadPlugin(assemblyPath);
-                if (module is not null)
-                    AddServerModule(builder, module, enabledByDefault: true);
+                var requested = ReadSharedReference(assemblyPath);
+                if (requested is null) continue;
+                if (!PluginRegistry.Compatible(requested, shared))
+                {
+                    registry.Report(new(Path.GetFileName(assemblyPath), requested.ToString(), "incompatible",
+                        "DLL собрана для несовместимой версии Shared."));
+                    continue;
+                }
+                module = ReadPlugin(assemblyPath);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-                ReflectionTypeLoadException or TypeLoadException or InvalidOperationException or TargetInvocationException)
+                ReflectionTypeLoadException or TypeLoadException or InvalidOperationException or TargetInvocationException
+                or BadImageFormatException)
             {
-                throw new InvalidOperationException($"Не удалось подключить серверный плагин из {assemblyPath}.", exception);
+                registry.Report(new(Path.GetFileName(assemblyPath), null, "failed",
+                    "Не удалось прочитать или создать плагин. Проверьте DLL и зависимости."));
+                continue;
             }
+
+            // Do not swallow registration errors: the module may have partially modified the DI container.
+            if (module is not null)
+                AddServerModule(builder, module, enabledByDefault: true);
         }
+    }
+
+    internal static Version? ReadSharedReference(string assemblyPath)
+    {
+        using var stream = File.OpenRead(assemblyPath);
+        using var pe = new PEReader(stream);
+        if (!pe.HasMetadata) return null;
+        var metadata = pe.GetMetadataReader();
+        foreach (var handle in metadata.AssemblyReferences)
+        {
+            var reference = metadata.GetAssemblyReference(handle);
+            if (metadata.GetString(reference.Name) == "Q.Sock.Shared") return reference.Version;
+        }
+        return null;
     }
 
     private static ServerModule? ReadPlugin(string assemblyPath)

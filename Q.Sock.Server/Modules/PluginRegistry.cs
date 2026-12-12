@@ -6,9 +6,14 @@ namespace Q.Sock.Server.Modules;
 public sealed record PluginRegistration(string Id, string Title, PluginMetadata Metadata, string SharedVersion,
     PluginSetting[] Settings, bool EnabledByDefault, string Status, string? Diagnostic);
 
+public sealed record PluginDiscoveryDiagnostic(string FileName, string? SharedVersion, string Status, string Message);
+
 public sealed class PluginRegistry
 {
     private readonly Dictionary<string,PluginRegistration> modules = new(StringComparer.Ordinal);
+    private readonly List<PluginDiscoveryDiagnostic> diagnostics = [];
+    public IReadOnlyList<PluginDiscoveryDiagnostic> Diagnostics => diagnostics;
+    internal void Report(PluginDiscoveryDiagnostic diagnostic) => diagnostics.Add(diagnostic);
     public IReadOnlyCollection<PluginRegistration> All => modules.Values;
     public PluginRegistration? Find(string id) => modules.GetValueOrDefault(id);
 

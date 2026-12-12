@@ -5,7 +5,7 @@ import { useModuleUi } from "../chat/modules/useModuleUi.js";
 export default {
     components:{ModuleScreen},
     setup(){
-        const rows=Vue.ref([]), selected=Vue.ref(null), enabled=Vue.ref(false), values=Vue.ref({}), reset=Vue.ref({});
+        const rows=Vue.ref([]), diagnostics=Vue.ref([]), selected=Vue.ref(null), enabled=Vue.ref(false), values=Vue.ref({}), reset=Vue.ref({});
         const busy=Vue.ref(false), error=Vue.ref(""), status=Vue.ref("");
         const context=Vue.ref({}), modules=useModuleUi(context), screen=Vue.ref(null);
         const screens=Vue.computed(()=>modules.at("admin"));
@@ -21,7 +21,8 @@ export default {
             try{await action();}catch(e){error.value=e.message;}finally{busy.value=false;}
         }
         function load(){return run(async()=>{
-            rows.value=await api("admin/plugins");
+            const data=await api("admin/plugins");
+            rows.value=data.items;diagnostics.value=data.diagnostics;
             const row=rows.value.find(r=>r.id===selected.value?.id);
             if(row)select(row);else selected.value=null;
             await modules.load();
@@ -40,7 +41,7 @@ export default {
         });}
         Vue.onMounted(load);
         Vue.onUnmounted(()=>{values.value={};});
-        return {rows,selected,enabled,values,reset,busy,error,status,labels,select,load,save,screens,screen,context};
+        return {rows,diagnostics,selected,enabled,values,reset,busy,error,status,labels,select,load,save,screens,screen,context};
     },
     template:`<section class="admin-section">
         <div class="admin-heading"><h2>Плагины</h2><button class="btn" :disabled="busy" @click="load">Обновить</button></div>
@@ -49,6 +50,7 @@ export default {
         <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Версия / автор</th><th>Состояние</th><th>Shared</th><th>Настройки</th></tr></thead><tbody>
             <tr v-for="row in rows" :key="row.id"><td>{{row.title}}<br><small>{{row.id}}</small></td><td>{{row.metadata.version||'—'}} / {{row.metadata.author||'—'}}</td><td>{{labels[row.status]||row.status}}<br><small v-if="row.restartRequired">Нужен перезапуск</small></td><td>{{row.sharedVersion}} / {{row.hostSharedVersion}}</td><td><button class="btn" :disabled="busy" @click="select(row)">Открыть</button></td></tr>
         </tbody></table><p v-if="!rows.length&&!busy">Нет обнаруженных плагинов.</p></div>
+        <section v-if="diagnostics.length" class="admin-section"><h3>Диагностика DLL</h3><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Файл</th><th>Shared</th><th>Причина</th></tr></thead><tbody><tr v-for="(row,i) in diagnostics" :key="i"><td>{{row.fileName}}</td><td>{{row.sharedVersion||'—'}}</td><td>{{row.message}}</td></tr></tbody></table></div></section>
         <form v-if="selected" class="form" @submit.prevent="save" :key="selected.id">
             <h3>{{selected.title}}</h3><p v-if="selected.metadata.description">{{selected.metadata.description}}</p><p v-if="selected.diagnostic">{{selected.diagnostic}}</p>
             <label class="field"><span><input type="checkbox" v-model="enabled" :disabled="busy"> Включить при следующем запуске</span></label>
@@ -63,6 +65,6 @@ export default {
             <button class="btn btn-primary" :disabled="busy||selected.status==='incompatible'">Сохранить</button>
         </form>
         <section v-if="screens.length" class="admin-section"><h3>Разделы плагинов</h3><div class="admin-actions"><button v-for="entry in screens" :key="entry.key" class="btn" @click="screen=entry">{{entry.title}}</button></div>
-        <module-screen v-if="screen" :key="screen.key" :entry="screen" :context="context" @navigate="target=>{if(target.type==='chat')location.assign('/chats')}"></module-screen></section>
+        <module-screen v-if="screen" :key="screen.key" :entry="screen" :context="context"></module-screen></section>
     </section>`
 };

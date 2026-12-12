@@ -19,7 +19,7 @@ public sealed class AdminPluginsController(PluginRegistry registry, PluginSettin
     public async Task<object> List()
     {
         await access.Admin(User.UserId());
-        return registry.All.OrderBy(p=>p.Id).Select(Row).ToArray();
+        return new { items = registry.All.OrderBy(p=>p.Id).Select(Row).ToArray(), diagnostics = registry.Diagnostics };
     }
 
     private object Row(PluginRegistration p)
@@ -61,11 +61,12 @@ public sealed class AdminPluginsController(PluginRegistry registry, PluginSettin
         await using var tx = await db.Database.BeginTransactionAsync();
         if (!await db.Users.AnyAsync(u=>u.Id==actor && u.Role==UserRole.Admin && !u.IsSuspended))
             throw new ApiException(403,"Только администратор сервера.");
-        // Audit the authorized attempt before touching the external file. No values are logged.
+        // Record only the action and module ID, never configuration values.
         access.Audit(actor,"plugin.settings.request",id);
         await db.SaveChangesAsync();
-        await tx.CommitAsync();
+        // Serialize changes with account-role mutations until the file write finishes.
         store.Save(id,changes);
+        await tx.CommitAsync();
         return Row(plugin);
     }
 }
