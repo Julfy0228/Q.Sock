@@ -46,8 +46,13 @@ async function jpegPhoto(file) {
     } finally { image.close(); }
 }
 
+// GIF and WebP may contain animation; canvas JPEG conversion retains only one frame.
+export function shouldCompressPhoto(kind, type, original) {
+    return kind === "image" && !original && !["image/gif","image/webp","image/avif"].includes(type.toLowerCase());
+}
+
 export async function uploadDraftAttachment(entry, chatId, original) {
-    const compress = entry.kind === "image" && !original;
+    const compress = shouldCompressPhoto(entry.kind,entry.file.type,original);
     const version = compress ? "jpeg" : "original";
     if (entry.uploaded[version]) return entry.uploaded[version];
     let file = entry.file;

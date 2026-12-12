@@ -13,7 +13,8 @@ export default {
     props: { people: Array, media: Object, profiles: Object, me: Object },
     setup(props) {
         const direct = Vue.computed(()=>props.media.active?.chat?.type==="direct");
-        const peer = Vue.computed(()=>props.people.some(person=>!person.local));
+        const peerPerson = Vue.computed(()=>props.people.find(person=>!person.local));
+        const peer = Vue.computed(()=>!!peerPerson.value);
         const voiceOnly = Vue.computed(()=>direct.value&&!props.people.some(person=>person.camera?.attach||person.screen?.attach));
         const answeredAt=Vue.ref(null), now=Vue.ref(Date.now());
         // useCall owns the timestamp so minimizing the stage doesn't reset the elapsed time.
@@ -81,12 +82,12 @@ export default {
             if (document.fullscreenElement) void document.exitFullscreen();
             else if (stage.value?.requestFullscreen) void stage.value.requestFullscreen().catch(() => {});
         }
-        return { direct, voiceOnly, directStatus, stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
+        return { direct, voiceOnly, directStatus, peerPerson, stage, grid, gridLayout, shareQualities, shareFrameRates, expandedId, activeTile, swaps, hideMini,
             settings, fullscreen, idle, wake, toggleTile, closeTileOverlay, nameOf };
     },
     template: `<section class="call-stage" ref="stage" :class="{idle, 'direct-call-stage':direct, 'direct-call-voice':voiceOnly}" @pointermove="wake" @pointerdown="wake"
         @focusin="wake" @keydown="wake" @keydown.esc="closeTileOverlay">
-        <div v-if="direct" class="direct-call-heading" role="status"><chat-avatar :chat="media.active.chat" :size="voiceOnly?112:40" decorative></chat-avatar><div><h2>{{media.active.chat.name}}</h2><p>{{directStatus}}</p></div></div>
+        <div v-if="direct" class="direct-call-heading" role="status"><chat-avatar :chat="media.active.chat" :size="voiceOnly?112:40" decorative></chat-avatar><div><h2>{{media.active.chat.name}}</h2><p>{{directStatus}}</p></div><label v-if="voiceOnly && peerPerson" class="direct-call-volume">Громкость <input type="range" min="0" max="100" :value="media.volume(peerPerson.userId,'voice')" @input="media.setVolume(peerPerson.userId,'voice',Number($event.target.value))"></label></div>
         <div v-show="!voiceOnly" ref="grid" class="call-grid" :style="gridLayout" :class="{ 'call-expanded': !!expandedId }">
             <article v-for="person in people" v-show="!expandedId || expandedId === person.id" :key="person.id"
                 class="call-tile" :class="{ 'call-speaking': person.speaking && !person.muted,

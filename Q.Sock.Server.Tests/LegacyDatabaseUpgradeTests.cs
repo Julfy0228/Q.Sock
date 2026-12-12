@@ -75,6 +75,16 @@ public sealed class LegacyDatabaseUpgradeTests
                 'device', 'Legacy device', 'test-token-hash', '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2027-01-01 00:00:00');
             """);
 
+        await db.GetService<IMigrator>().MigrateAsync("20261212130000_RegistrationInvites");
+        await Execute("""
+            INSERT INTO Attachments (Id, ChatId, UploadedBy, MessageId, Name, ContentType, StorageKey, Size, Kind)
+            VALUES ('66666666-6666-4666-8666-666666666667', '44444444-4444-4444-8444-444444444444',
+                '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
+                'animated.GIF', 'application/octet-stream', 'legacy-gif', 456, 'file'),
+            ('66666666-6666-4666-8666-666666666668', '44444444-4444-4444-8444-444444444444',
+                '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
+                'explicit.gif', 'image/gif', 'explicit-file', 789, 'file');
+            """);
         await db.Database.MigrateAsync();
         var user = await db.Users.SingleAsync();
         var space = await db.Spaces.SingleAsync();
@@ -90,8 +100,12 @@ public sealed class LegacyDatabaseUpgradeTests
             Assert.That(chat.SpaceId, Is.EqualTo(space.Id));
         });
         Assert.That((await db.Messages.SingleAsync()).Text, Is.EqualTo("Original message"));
-        Assert.That((await db.Attachments.SingleAsync()).StorageKey, Is.EqualTo("legacy-file"));
-        Assert.That((await db.Attachments.SingleAsync()).Kind, Is.EqualTo("image"));
+        Assert.That((await db.Attachments.SingleAsync(a=>a.StorageKey=="legacy-file")).Kind, Is.EqualTo("image"));
+        var gif = await db.Attachments.SingleAsync(a=>a.StorageKey=="legacy-gif");
+        Assert.That(gif.Kind, Is.EqualTo("image"));
+        Assert.That(gif.ContentType, Is.EqualTo("image/gif"));
+        Assert.That(gif.Size, Is.EqualTo(456));
+        Assert.That((await db.Attachments.SingleAsync(a=>a.StorageKey=="explicit-file")).Kind, Is.EqualTo("file"));
         Assert.That(await db.MessageReceipts.CountAsync(), Is.EqualTo(1));
         Assert.That(await db.SpaceRoleAssignments.CountAsync(), Is.EqualTo(1));
         Assert.That(await db.DeviceSessions.CountAsync(), Is.EqualTo(1));

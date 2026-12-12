@@ -32,3 +32,11 @@ test("private call distinguishes waiting, duration and reconnecting",()=>{
     assert.equal(directCallStatus("connected",false,0,65000),"Собеседник отключился");
     assert.equal(directCallStatus("reconnecting",true,0,65000),"Переподключение…");
 });
+
+import {shouldCompressPhoto} from "../Q.Sock.Server/wwwroot/js/chat/thread/draft-attachments.js";
+test("never flatten potentially animated image formats into JPEG",()=>{
+    for(const mime of ["image/gif","image/webp","image/avif"])assert.equal(shouldCompressPhoto("image",mime,false),false);
+    assert.equal(shouldCompressPhoto("image","image/png",false),true);
+    assert.equal(shouldCompressPhoto("image","image/jpeg",true),false);
+    assert.equal(shouldCompressPhoto("file","image/png",false),false);
+});

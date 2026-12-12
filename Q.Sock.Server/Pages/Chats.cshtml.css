@@ -1429,3 +1429,6 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
     .workspace-root ::deep .direct-call-voice .direct-call-heading {gap:12px;}
     .workspace-root ::deep .chat-incoming {inset:calc(env(safe-area-inset-top) + 10px) 12px auto;}
 }
+
+.workspace-root ::deep .direct-call-volume {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;}
+.workspace-root ::deep .direct-call-volume input {width:100px;accent-color:var(--accent);}
