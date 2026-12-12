@@ -1,0 +1,66 @@
+name: Publish verified 0.3.1 preview
+on:
+  push:
+    branches: [next]
+    paths: ['.github/workflows/publish-031.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-verified-031
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 168265ddb3704ccbd3ec8e9940d346d6194c8945
+      PACKAGE_RUN: '49009591657'
+      TEST_RUN: '49009591511'
+    steps:
+      - name: Verify the exact successful source runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for run in "$PACKAGE_RUN" "$TEST_RUN"; do
+            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .head_branch == "next" and .event == "push" and .conclusion == "success"'
+          done
+      - name: Download verified artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$PACKAGE_RUN" -n server-linux-x64 -n server-win-x64 -n shared-dll -D artifacts
+          test -s artifacts/server-linux-x64/Q.Sock.Server-0.3.1-linux-x64.zip
+          test -s artifacts/server-win-x64/Q.Sock.Server-0.3.1-win-x64.zip
+          test -s artifacts/shared-dll/Q.Sock.Shared.dll
+          unzip -tq artifacts/server-linux-x64/Q.Sock.Server-0.3.1-linux-x64.zip
+          unzip -tq artifacts/server-win-x64/Q.Sock.Server-0.3.1-win-x64.zip
+      - name: Publish only the approved pre-releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tag in shared/v0.2.0 server/v0.3.1; do
+            if gh release view "$tag" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "Release or tag already exists: $tag" >&2
+              exit 1
+            fi
+          done
+          gh release create shared/v0.2.0 artifacts/shared-dll/Q.Sock.Shared.dll \
+            --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "Q.Sock Shared 0.2.0" \
+            --notes "Совместимый SDK для Q.Sock Server 0.3.1. Новая система глобальных ролей, метаданные и защищённые настройки плагинов. Проверенный коммит: $SOURCE_SHA."
+          gh release create server/v0.3.1 \
+            artifacts/server-linux-x64/Q.Sock.Server-0.3.1-linux-x64.zip \
+            artifacts/server-win-x64/Q.Sock.Server-0.3.1-win-x64.zip \
+            --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "Q.Sock Server 0.3.1" \
+            --notes "Предварительная версия из next. Улучшения звонков и демонстрации экрана, переподключение LiveKit, админка, внешние плагины и обслуживание Linux/Windows. Совместима с Shared 0.2.0. Перед обновлением сохраните полную резервную копию. Мобильный клиент не входит в релиз. Проверенный коммит: $SOURCE_SHA; 95 серверных, 11 клиентских и 9 браузерных тестов. Moodle адаптируется отдельно."
+      - name: Confirm preview status and exact tag targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tag in shared/v0.2.0 server/v0.3.1; do
+            gh release view "$tag" --json isPrerelease,isDraft | jq -e '.isPrerelease and (.isDraft | not)'
+            gh api "repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha'
+          done
