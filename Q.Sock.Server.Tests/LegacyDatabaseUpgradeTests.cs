@@ -104,6 +104,8 @@ public sealed class LegacyDatabaseUpgradeTests
         await db.Database.MigrateAsync();
         Assert.That(await db.Spaces.CountAsync(), Is.EqualTo(2));
         Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
-        Assert.That(await db.Database.GetAppliedMigrationsAsync(), Has.Exactly(10).Items);
+        Assert.That(await db.Database.GetAppliedMigrationsAsync(), Is.EqualTo(db.Database.GetMigrations()));
+        Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
+        Assert.That(await db.RegistrationInvites.CountAsync(), Is.Zero);
     }
 }
