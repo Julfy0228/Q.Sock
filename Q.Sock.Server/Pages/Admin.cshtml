@@ -1,0 +1,9 @@
+@page "/admin"
+@{
+    ViewData["Title"] = "Администрирование";
+    ViewData["Workspace"] = true;
+}
+<admin-workspace></admin-workspace>
+@section Scripts {
+    <script type="module" src="~/Pages/Admin.cshtml.js" asp-append-version="true"></script>
+}
