@@ -180,6 +180,7 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:browser
           QSOCK_BROWSER_PLUGIN_RESTART=1 npm run test:browser -- plugins-restart.spec.mjs
+          QSOCK_BROWSER_PLUGIN_RESTART=2 npm run test:browser -- plugins-restart.spec.mjs
       - name: Collect LiveKit logs and stop container
         if: always() && runner.os == 'Linux'
         run: |
@@ -197,6 +198,8 @@ jobs:
             artifacts/browser-results
             artifacts/browser-restart-report
             artifacts/browser-restart-results
+            artifacts/browser-disabled-report
+            artifacts/browser-disabled-results
             artifacts/browser-livekit.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4

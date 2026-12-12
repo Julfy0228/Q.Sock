@@ -3,12 +3,13 @@ import { resolve } from "node:path";
 
 const root=resolve(process.env.QSOCK_BROWSER_PACKAGE??"package/server");
 const state=resolve(process.env.QSOCK_BROWSER_STATE??"artifacts/browser-state");
-const restart=process.env.QSOCK_BROWSER_PLUGIN_RESTART==="1";
+const phase=process.env.QSOCK_BROWSER_PLUGIN_RESTART;
+const reportSuffix=phase==="1"?"-restart":phase==="2"?"-disabled":"";
 const cert=resolve(process.env.QSOCK_BROWSER_CERT??"artifacts/browser-cert.pfx");
 export default defineConfig({
     testDir:".",testMatch:"*.spec.mjs",workers:1,fullyParallel:false,timeout:60000,
-    reporter:[["list"],["html",{open:"never",outputFolder:restart?"../../artifacts/browser-restart-report":"../../artifacts/browser-report"}]],
-    outputDir:restart?"../../artifacts/browser-restart-results":"../../artifacts/browser-results",
+    reporter:[["list"],["html",{open:"never",outputFolder:"../../artifacts/browser"+reportSuffix+"-report"}]],
+    outputDir:"../../artifacts/browser"+reportSuffix+"-results",
     use:{baseURL:"https://localhost:7443",ignoreHTTPSErrors:true,trace:"retain-on-failure",screenshot:"only-on-failure",
         viewport:{width:1280,height:800},launchOptions:{args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]}},
     webServer:{

@@ -22,3 +22,23 @@ test("external plugin applies protected overrides after server restart",async({p
     expect(result.body.fields.find(f=>f.key==="Limit").value).toBe("5");
     expect((await request(page,"modules/"+fixtureId+"/overview")).status).toBe(200);
 });
+
+test("disabled external plugin is absent from routes after restart",async({page})=>{
+    test.skip(process.env.QSOCK_BROWSER_PLUGIN_RESTART!=="2","Run after disabling the fixture");
+    await login(page,"browseradmin","browser admin password");
+    const row=await adminPlugins(page);
+    await expect(row).toContainText("Отключён");
+    await expect(row).not.toContainText("Нужен перезапуск");
+    const list=await request(page,"admin/plugins");
+    const plugin=list.body.items.find(p=>p.id===fixtureId);
+    expect(plugin.enabled).toBe(false);
+    expect(plugin.restartRequired).toBe(false);
+    expect(plugin.fields.find(f=>f.key==="Limit").value).toBe("5");
+    expect(plugin.fields.find(f=>f.key==="Mode").value).toBe("basic");
+    expect(plugin.fields.find(f=>f.key==="Flag").value).toBe("false");
+    expect(plugin.fields.find(f=>f.key==="Token")).toMatchObject({value:null,hasValue:true});
+    const catalog=await request(page,"modules");
+    expect(catalog.body.some(m=>m.id===fixtureId)).toBe(false);
+    expect((await request(page,"modules/"+fixtureId+"/overview")).status).toBe(404);
+    await expect(page.getByRole("button",{name:"Fixture overview",exact:true})).toHaveCount(0);
+});

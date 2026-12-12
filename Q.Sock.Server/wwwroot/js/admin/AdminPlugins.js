@@ -55,12 +55,12 @@ export default {
             <h3>{{selected.title}}</h3><p v-if="selected.metadata.description">{{selected.metadata.description}}</p><p v-if="selected.diagnostic">{{selected.diagnostic}}</p>
             <label class="field"><span><input type="checkbox" v-model="enabled" :disabled="busy"> Включить при следующем запуске</span></label>
             <div v-for="f in selected.fields" :key="f.key" class="field">
-                <label>{{f.label}}
-                    <select v-if="f.kind==='boolean'" class="input" v-model="values[f.key]" :disabled="busy||reset[f.key]"><option value="">Не задано</option><option value="true">Да</option><option value="false">Нет</option></select>
-                    <select v-else-if="f.kind==='select'" class="input" v-model="values[f.key]" :disabled="busy||reset[f.key]"><option value="">Не задано</option><option v-for="o in f.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
-                    <input v-else class="input" :type="f.kind==='secret'?'password':f.kind==='integer'?'number':'text'" v-model="values[f.key]" :min="f.minimum" :max="f.maximum" :disabled="busy||reset[f.key]" :placeholder="f.kind==='secret'&&f.hasValue?'Сохранён; пустое поле не изменяет значение':''" autocomplete="off">
-                </label><small v-if="f.description">{{f.description}}</small>
-                <label><input type="checkbox" v-model="reset[f.key]"> Вернуть значение из конфигурации сервера</label>
+                <label :for="'plugin-field-'+f.key">{{f.label}}</label>
+                    <select :id="'plugin-field-'+f.key" v-if="f.kind==='boolean'" class="input" v-model="values[f.key]" :disabled="busy||reset[f.key]"><option value="">Не задано</option><option value="true">Да</option><option value="false">Нет</option></select>
+                    <select :id="'plugin-field-'+f.key" v-else-if="f.kind==='select'" class="input" v-model="values[f.key]" :disabled="busy||reset[f.key]"><option value="">Не задано</option><option v-for="o in f.options" :key="o.value" :value="o.value">{{o.label}}</option></select>
+                    <input :id="'plugin-field-'+f.key" v-else class="input" :type="f.kind==='secret'?'password':f.kind==='integer'?'number':'text'" v-model="values[f.key]" :min="f.minimum" :max="f.maximum" :disabled="busy||reset[f.key]" :placeholder="f.kind==='secret'&&f.hasValue?'Сохранён; пустое поле не изменяет значение':''" autocomplete="off">
+                <small v-if="f.description">{{f.description}}</small>
+                <label><input type="checkbox" v-model="reset[f.key]" :disabled="busy"> Вернуть значение из конфигурации сервера</label>
             </div>
             <button class="btn btn-primary" :disabled="busy||selected.status==='incompatible'">Сохранить</button>
         </form>
