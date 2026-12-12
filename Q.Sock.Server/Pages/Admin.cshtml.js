@@ -1,16 +1,17 @@
 import { app } from "../js/app.js";
 import AdminUsers from "../js/admin/AdminUsers.js";
 import AdminSpaces from "../js/admin/AdminSpaces.js";
+import AdminStorage from "../js/admin/AdminStorage.js";
 import { api } from "../js/chat/chat-api.js";
 
 app.component("admin-workspace", {
-    components: { AdminUsers, AdminSpaces },
+    components: { AdminUsers, AdminSpaces, AdminStorage },
     setup() {
         const ready = Vue.ref(false), allowed = Vue.ref(false), error = Vue.ref("");
         const tab = Vue.ref("overview"), policy = Vue.ref(null), audit = Vue.ref([]), spaces = Vue.ref([]);
         const busy = Vue.ref(false), status = Vue.ref(""), total = Vue.ref(0);
         const tabs = [{id:"overview",title:"Обзор",icon:"DashboardOutlined"},{id:"users",title:"Пользователи",icon:"PeopleOutlineOutlined"},
-            {id:"spaces",title:"Пространства",icon:"GroupsOutlined"},{id:"audit",title:"Журнал действий",icon:"HistoryOutlined"},
+            {id:"spaces",title:"Пространства",icon:"GroupsOutlined"},{id:"storage",title:"Хранилище",icon:"StorageOutlined"},{id:"audit",title:"Журнал действий",icon:"HistoryOutlined"},
             {id:"settings",title:"Настройки",icon:"SettingsOutlined"},{id:"backup",title:"Резервные копии",icon:"BackupOutlined"}];
         async function run(action) {
             if (busy.value) return;
@@ -54,6 +55,7 @@ app.component("admin-workspace", {
                 <section v-if="tab === 'overview'" class="admin-section"><h2>Обзор сервера</h2><div class="admin-stats"><div><small>Пользователи</small><strong>{{total}}</strong></div><div><small>Пространства</small><strong>{{spaces.length}}</strong></div></div><button class="btn" :disabled="busy" @click="load">Обновить</button></section>
                 <admin-users v-else-if="tab === 'users'"></admin-users>
                 <admin-spaces v-else-if="tab === 'spaces'"></admin-spaces>
+                <admin-storage v-else-if="tab === 'storage'"></admin-storage>
                 <section v-else-if="tab === 'audit'" class="admin-section"><h2>Журнал действий</h2><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Действие</th><th>Объект</th><th>Время</th></tr></thead><tbody><tr v-for="row in audit" :key="row.id"><td>{{row.action}}</td><td>{{row.target}}</td><td>{{dateLabel(row.atUtc)}}</td></tr></tbody></table></div></section>
                 <section v-else-if="tab === 'settings'" class="admin-section"><h2>Настройки</h2><form v-if="policy" class="form" @submit.prevent="save"><label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="policy.allowRegistration">Разрешить регистрацию</label><label class="field">Лимит файла, МБ<input class="input" type="number" min="1" max="100" required v-model.number="policy.maxUploadMb"></label><button class="btn btn-primary" :disabled="busy">Сохранить</button></form></section>
                 <section v-else-if="tab === 'backup'" class="admin-section"><h2>Резервные копии</h2><p>Снимок базы SQLite. Вложения и конфигурация не входят в этот файл.</p><button class="btn" :disabled="busy" @click="backup">Скачать базу</button></section>
