@@ -229,11 +229,14 @@ export function useCall(error) {
             });
             client.on(events.Disconnected, () => {
                 if (room !== client) return;
+                const disconnectedCall = active.value?.call ?? attemptedCall;
                 resetRoom();
                 updateConnection("disconnected");
+                if (disconnectedCall) void api("calls/" + disconnectedCall.id + "/leave", { method: "POST" }).catch(() => {});
             });
 
             await client.connect(credentials.url, credentials.token);
+            if (room !== client) throw new Error("Связь с медиасервером прервана.");
             active.value = { call, chat, canModerateAudio: credentials.canModerateAudio };
             minimized.value = false;
             sync();
@@ -250,9 +253,11 @@ export function useCall(error) {
             });
         } catch (failure) {
             const client = room;
+            const failedCall = attemptedCall;
             resetRoom();
             updateConnection("disconnected");
             await client?.disconnect().catch(() => {});
+            if (failedCall) await api("calls/" + failedCall.id + "/leave", { method: "POST" }).catch(() => {});
             error.value = failure.message;
         } finally { connecting.value = false; }
     }

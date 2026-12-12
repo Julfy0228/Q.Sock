@@ -1381,3 +1381,16 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 .workspace-root ::deep .inline-channel-name { position: relative; }
 .workspace-root ::deep .inline-channel-suggestions { inset: calc(100% + 4px) auto auto 0; z-index: 4; }
 .workspace-root ::deep .chat-typing { min-block-size: 15px; line-height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Keep audio-only avatars circular in both compact and expanded tiles. */
+.workspace-root ::deep .call-avatar > .user-avatar {
+    width: min(74px, 42%);
+    height: auto;
+    aspect-ratio: 1;
+    flex: none;
+    border-radius: 50%;
+    overflow: hidden;
+}
+.workspace-root ::deep .call-avatar > .user-avatar img {
+    width: 100%; height: 100%; object-fit: cover; border-radius: inherit;
+}

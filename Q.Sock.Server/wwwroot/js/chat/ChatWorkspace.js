@@ -227,8 +227,17 @@ export default {
                 camera:!!person.camera.attach, sharing:!!person.screen.attach
             }));
         }
-        const activeCalls = Vue.computed(() => calls.value.map(call => ({ ...call, chat: chats.value.find(c => c.id === call.chatId) }))
-            .filter(call => call.chat && (call.chat.type !== "room" || roomPresence.value[call.chatId]?.length)));
+        const activeCalls = Vue.computed(() => {
+            const current = media.active;
+            const live = calls.value.filter(call => call.status === "live");
+            if (current && !live.some(call => call.id === current.call.id))
+                live.unshift(current.call);
+            return live.map(call => ({
+                ...call,
+                chat: current?.call.id === call.id ? current.chat : chats.value.find(c => c.id === call.chatId),
+                connected: current?.call.id === call.id
+            })).filter(call => call.chat);
+        });
         const threadTypists = Vue.computed(() => Object.values(typists).filter(t => t.chatId === thread.value?.id).map(t => t.name));
 
         function pick(chat, preservePanel = false) {
@@ -424,10 +433,14 @@ export default {
                 event?.kind === "custom-status" && members.value.some(member => member.userId === event.userId))
                 void refreshParticipants();
         });
-        Vue.watch(() => media.people.map(person => person.userId).join(","), async () => {
-            if (!media.active) return;
+        Vue.watch(() => [media.active?.chat.id, media.people.map(person => person.userId).join(",")], async ([chatId], _, cleanup) => {
+            if (!chatId) return;
+            const controller = new AbortController();
+            cleanup(() => controller.abort());
             try {
-                for (const person of await api("chats/" + media.active.chat.id + "/members"))
+                const rows = await api("chats/" + chatId + "/members", { signal: controller.signal });
+                if (controller.signal.aborted || media.active?.chat.id !== chatId) return;
+                for (const person of rows)
                     callProfiles[person.userId] = { ...person, name: nameOf(person) };
             } catch { }
         });
@@ -778,9 +791,11 @@ export default {
               <p v-if="!filteredSpaces.length" class="chat-empty">{{ listQuery ? 'Ничего не найдено' : 'Пространств пока нет' }}</p>
             </template>
             <template v-else-if="sidebarPage === 'calls'">
-              <button v-for="call in activeCalls" :key="call.id" type="button" class="chat-list-row" @click="join(call.chat, call)">
-                <chat-avatar v-if="call.chat.type === 'group'" :chat="call.chat" :size="32" decorative></chat-avatar>
-                <material-icon v-else name="CallOutlined" :size="23"></material-icon><span><b>{{ call.chat.name }}</b><small>{{ space?.name || 'Подключиться' }}</small></span></button>
+              <button v-for="call in activeCalls" :key="call.id" type="button" class="chat-list-row" :disabled="media.connecting"
+                :aria-label="(call.connected ? 'Открыть звонок: ' : 'Подключиться: ') + call.chat.name"
+                @click="call.connected ? resumeCall() : join(call.chat, call)">
+                <chat-avatar v-if="call.chat.type !== 'room'" :chat="call.chat" :size="32" decorative></chat-avatar>
+                <material-icon v-else name="CallOutlined" :size="23"></material-icon><span><b>{{ call.chat.name }}</b><small>{{ call.connected ? 'Вы в звонке' : 'Подключиться' }}</small></span></button>
               <p v-if="!activeCalls.length" class="chat-empty">Сейчас нет активных звонков</p>
             </template>
             <template v-else-if="space">

@@ -54,7 +54,7 @@ export default {
             event.stopPropagation();
         }
         function nameOf(person) {
-            return person.local ? props.me.displayName || props.me.userName : props.profiles[person.userId]?.name || person.name;
+            return person.local ? props.me?.displayName || props.me?.userName || person.name : props.profiles[person.userId]?.name || person.name;
         }
         Vue.onMounted(() => {
             document.addEventListener("fullscreenchange", wake);
@@ -83,7 +83,7 @@ export default {
                     :track="person.screen.attach && (!swaps[person.id] || !person.camera.attach) ? person.screen : person.camera"></track-video>
                 <call-avatar v-else :id="person.userId"
                     :name="nameOf(person)"
-                    :version="person.local ? me.avatarVersion : profiles[person.userId]?.avatarVersion"></call-avatar>
+                    :version="person.local ? me?.avatarVersion : profiles[person.userId]?.avatarVersion"></call-avatar>
                 <button type="button" class="call-tile-target" :aria-label="'Развернуть или свернуть карточку: ' + nameOf(person)"
                     :aria-pressed="expandedId === person.id" @click="toggleTile(person.id)"></button>
                 <div v-if="person.screen.attach && person.camera.attach && !hideMini[person.id]" class="call-mini"><button type="button"
