@@ -30,9 +30,7 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         {
             var root = Root;
             var drive = DriveInfo.GetDrives().Where(d =>
-                root.StartsWith(Path.TrimEndingDirectorySeparator(d.RootDirectory.FullName)
-                    + Path.DirectorySeparatorChar, OperatingSystem.IsWindows()
-                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                IsOnDrive(root, d.RootDirectory.FullName))
                 .OrderByDescending(d => d.RootDirectory.FullName.Length).FirstOrDefault();
             if (drive is not null && drive.IsReady)
             {
@@ -106,6 +104,17 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         catch (IOException) { throw new ApiException(503, "Хранилище недоступно."); }
         catch (UnauthorizedAccessException) { throw new ApiException(503, "Хранилище недоступно."); }
         return new { count, bytes, skipped, minimumAgeHours = 24 };
+    }
+
+    private static bool IsOnDrive(string root, string driveRoot)
+    {
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var prefix = Path.EndsInDirectorySeparator(driveRoot)
+            ? driveRoot : driveRoot + Path.DirectorySeparatorChar;
+        return root.StartsWith(prefix, comparison)
+            || string.Equals(Path.TrimEndingDirectorySeparator(root),
+                Path.TrimEndingDirectorySeparator(driveRoot), comparison);
     }
 
     private static string CheckFile(string root, string key, long expectedSize)
