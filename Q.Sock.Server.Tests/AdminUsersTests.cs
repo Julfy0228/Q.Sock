@@ -7,6 +7,14 @@ namespace Q.Sock.Server.Tests;
 
 public sealed class AdminUsersTests : ServerFixture
 {
+    [TestCase("{\"role\":1}")]
+    [TestCase("{\"isSuspended\":false}")]
+    public void AccessChangeRequiresBothFields(string json)
+    {
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize<AdminUsersController.AccessChange>(json,System.Text.Json.JsonSerializerOptions.Web));
+    }
+
     private AdminUsersController Admin(Guid id) => As(new AdminUsersController(Db, Access, Hub), id);
 
     [Test]

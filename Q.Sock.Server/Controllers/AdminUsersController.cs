@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -16,7 +17,7 @@ public sealed class AdminUsersController(ChatDbContext db, AccessService access,
 
     public sealed record UserRow(Guid Id, string? UserName, string DisplayName, UserRole Role,
         bool IsSuspended, DateTime? RegisteredAtUtc);
-    public sealed record AccessChange(UserRole Role, bool IsSuspended);
+    public sealed record AccessChange([property: JsonRequired] UserRole Role, [property: JsonRequired] bool IsSuspended);
 
     [HttpGet("users")]
     public async Task<object> Users(string? search = null, int offset = 0, int limit = 50)

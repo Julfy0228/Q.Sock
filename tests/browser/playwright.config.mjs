@@ -9,7 +9,7 @@ export default defineConfig({
     reporter:[["list"],["html",{open:"never",outputFolder:"../../artifacts/browser-report"}]],
     outputDir:"../../artifacts/browser-results",
     use:{baseURL:"https://localhost:7443",ignoreHTTPSErrors:true,trace:"retain-on-failure",screenshot:"only-on-failure",
-        viewport:{width:1280,height:800}},
+        viewport:{width:1280,height:800},launchOptions:{args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]}},
     webServer:{
         command:"dotnet Q.Sock.Server.dll",cwd:root,url:"https://localhost:7443/health",ignoreHTTPSErrors:true,
         timeout:120000,reuseExistingServer:false,
