@@ -42,12 +42,17 @@ public abstract class ServerFixture
     protected MessengerService Messenger => new(Db, Access, Hub, Presence);
     protected JwtTokenService Tokens => new(Configuration, Users, Db, Hub);
 
+    protected virtual bool UseFileDatabase => false;
+
     [SetUp]
     public async Task SetUp()
     {
-        connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
-        await connection.OpenAsync();
         storage = new TempDirectory();
+        var connectionString = UseFileDatabase
+            ? new SqliteConnectionStringBuilder { DataSource = System.IO.Path.Combine(storage.Path, "test.db"), ForeignKeys = true, Pooling = false }.ToString()
+            : "Data Source=:memory:;Foreign Keys=True";
+        connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync();
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -69,7 +74,11 @@ public abstract class ServerFixture
         registrations.AddLogging();
         registrations.AddAuthentication();
         registrations.AddHttpContextAccessor();
-        registrations.AddDbContextFactory<ChatDbContext>(options => options.UseSqlite(connection));
+        registrations.AddDbContextFactory<ChatDbContext>(options =>
+        {
+            if (UseFileDatabase) options.UseSqlite(connectionString);
+            else options.UseSqlite(connection);
+        });
         registrations.AddIdentityCore<UserEntity>(options =>
         {
             options.User.AllowedUserNameCharacters = string.Empty;
@@ -139,9 +148,18 @@ public abstract class ServerFixture
 
     protected SpacesController Spaces(Guid userId) => As(new SpacesController(Db, Access, Messenger), userId);
 
-    protected AuthController Auth() => As(new AuthController(Users,
-        scope.ServiceProvider.GetRequiredService<SignInManager<UserEntity>>(),
-        Tokens, Access, new EphemeralDataProtectionProvider(), Configuration, host, Db), null);
+    protected AuthController Auth() => Auth(Services);
+
+    protected AuthController Auth(IServiceProvider provider)
+    {
+        var db = provider.GetRequiredService<ChatDbContext>();
+        var users = provider.GetRequiredService<UserManager<UserEntity>>();
+        return As(new AuthController(users, provider.GetRequiredService<SignInManager<UserEntity>>(),
+            new JwtTokenService(Configuration, users, db, Hub), new AccessService(db),
+            new EphemeralDataProtectionProvider(), Configuration, host, db), null);
+    }
+
+    protected AsyncServiceScope NewScope() => services.CreateAsyncScope();
 
     protected AvatarsController Avatars(Guid userId) => As(new AvatarsController(Db, Access, Hub), userId);
 
