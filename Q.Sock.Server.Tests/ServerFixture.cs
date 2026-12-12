@@ -17,6 +17,7 @@ using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
 using Q.Sock.Server.Hubs;
 using Q.Sock.Server.Services;
+using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Tests;
 
@@ -113,7 +114,7 @@ public abstract class ServerFixture
         var user = new UserEntity
         {
             Id = Guid.NewGuid(), UserName = name,
-            DisplayName = display ?? name, IsAdmin = admin, IsSuspended = suspended,
+            DisplayName = display ?? name, Role = admin ? UserRole.Admin : UserRole.User, IsSuspended = suspended,
         };
         var result = await Users.CreateAsync(user);
         Assert.That(result.Succeeded, Is.True, string.Join("\n", result.Errors.Select(error => error.Description)));
