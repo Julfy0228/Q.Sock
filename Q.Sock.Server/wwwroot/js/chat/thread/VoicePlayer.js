@@ -1,81 +1,65 @@
+import { waveformSize, waveformPeaks, compressWaveform, audioTime } from "./voice-waveform.js";
+
 export default {
     props: { src: String, blob: Blob },
     emits: ["failed"],
     setup(props) {
-        const audio = Vue.ref(null);
-        const playing = Vue.ref(false);
-        const current = Vue.ref(0);
-        const duration = Vue.ref(0);
-        const wave = Vue.ref(null), count = Vue.ref(42);
+        const audio=Vue.ref(null), wave=Vue.ref(null), playing=Vue.ref(false);
+        const current=Vue.ref(0), duration=Vue.ref(0), count=Vue.ref(42), rate=Vue.ref(1);
+        const peaks=Vue.ref(Array(waveformSize).fill(.15));
+        const bars=Vue.computed(()=>compressWaveform(peaks.value,count.value));
+        const progress=Vue.computed(()=>duration.value>0?Math.min(1,Math.max(0,current.value/duration.value)):0);
+        const clipId="voice-progress-"+Vue.useId();
         let observer;
-        Vue.onMounted(() => {
-            observer = new ResizeObserver(([entry]) => { count.value = Math.max(1, Math.min(42, Math.floor((entry.contentRect.width + 2) / 5))); });
+        Vue.onMounted(()=>{
+            if(typeof ResizeObserver==="undefined")return;
+            observer=new ResizeObserver(([entry])=>{count.value=Math.max(8,Math.min(waveformSize,Math.floor(entry.contentRect.width/4)));});
             observer.observe(wave.value);
         });
-        Vue.onBeforeUnmount(() => observer?.disconnect());
-        const bars = Vue.ref(Array(42).fill(0.18));
-        Vue.watch(() => props.blob, async (blob, _, cleanup) => {
-            if (!blob || !window.AudioContext) return;
-            let currentFile = true;
-            cleanup(() => { currentFile = false; });
-            let context;
-            try {
-                context = new AudioContext();
-                const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-                if (!currentFile) return;
-                duration.value = decoded.duration;
-                const samples = decoded.getChannelData(0);
-                const segments = bars.value.length;
-                const peaks = Array.from({ length: segments }, (_, index) => {
-                    const start = Math.floor(samples.length * index / segments);
-                    const end = Math.floor(samples.length * (index + 1) / segments);
-                    let sum = 0;
-                    for (let cursor = start; cursor < end; cursor++) sum += samples[cursor] ** 2;
-                    return Math.sqrt(sum / Math.max(1, end - start));
-                });
-                const max = Math.max(...peaks, 0.06);
-                bars.value = peaks.map(peak => Math.max(0.12, peak / max));
-            } catch {
-                // The native player can play formats that Web Audio cannot decode.
-            } finally { await context?.close().catch(() => {}); }
-        }, { immediate: true });
-
-        function sync() {
-            if (!audio.value) return;
-            playing.value = !audio.value.paused;
-            current.value = audio.value.currentTime;
-            if (Number.isFinite(audio.value.duration)) duration.value = audio.value.duration;
+        Vue.onBeforeUnmount(()=>{observer?.disconnect();audio.value?.pause();});
+        Vue.watch(()=>props.src,()=>{playing.value=false;current.value=duration.value=0;});
+        Vue.watch(()=>props.blob,async(blob,_,cleanup)=>{
+            peaks.value=Array(waveformSize).fill(.15);
+            const Audio=window.AudioContext||window.webkitAudioContext;
+            if(!blob||!Audio)return;
+            let alive=true, context;
+            cleanup(()=>{alive=false;});
+            try{
+                context=new Audio();
+                const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+                if(!alive)return;
+                duration.value=decoded.duration;
+                peaks.value=waveformPeaks(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i)));
+            }catch{/* Native playback remains available. */}
+            finally{await context?.close().catch(()=>{});}
+        },{immediate:true});
+        function sync(){
+            const player=audio.value;if(!player)return;
+            playing.value=!player.paused;current.value=player.currentTime;
+            if(Number.isFinite(player.duration))duration.value=player.duration;
         }
-
-        function toggle() {
-            if (!audio.value) return;
-            if (audio.value.paused) void audio.value.play().catch(() => {});
+        async function toggle(){
+            if(!audio.value)return;
+            if(audio.value.paused){try{await audio.value.play();}catch{}}
             else audio.value.pause();
         }
-
-        function seek(event) {
-            if (!audio.value || !duration.value) return;
-            audio.value.currentTime = Number(event.target.value);
-            sync();
-        }
-
-        const time = value => Math.floor(value / 60) + ":" + String(Math.floor(value) % 60).padStart(2, "0");
-        return { audio, playing, current, duration, wave, bars: Vue.computed(() => Array.from({length: count.value}, (_, i) => Math.max(...bars.value.slice(Math.floor(i*42/count.value), Math.floor((i+1)*42/count.value))))), sync, seek, toggle, time };
+        function seek(event){if(audio.value&&duration.value>0){audio.value.currentTime=Number(event.target.value);sync();}}
+        function changeRate(){const rates=[1,1.5,2];rate.value=rates[(rates.indexOf(rate.value)+1)%rates.length];if(audio.value)audio.value.playbackRate=rate.value;}
+        const barPath=Vue.computed(()=>bars.value.map((bar,i)=>{
+            const x=(i+.5)*256/bars.value.length, height=3+bar*21;
+            return "M"+x.toFixed(2)+" "+((28-height)/2).toFixed(2)+"v"+height.toFixed(2);
+        }).join(" "));
+        return {audio,wave,playing,current,duration,rate,progress,clipId,barPath,sync,toggle,seek,changeRate,time:audioTime};
     },
-    template: `<div class="chat-voice">
-        <audio ref="audio" :src="src" preload="metadata" @error="$emit('failed')" @timeupdate="sync"
-            @durationchange="sync" @play="sync" @pause="sync" @ended="sync"></audio>
-        <button type="button" class="chat-icon-btn chat-file-download"
-            :aria-label="playing ? 'Пауза' : 'Воспроизвести голосовое'" :disabled="!src" @click="toggle">
-            <material-icon :name="playing ? 'PauseOutlined' : 'PlayArrowOutlined'" :size="21"></material-icon></button>
-        <div class="chat-wave-content">
-            <div class="chat-wave" ref="wave">
-                <span v-for="(bar, index) in bars" :key="index" :class="{ 'chat-wave-played': duration && index / bars.length <= current / duration }"
-                    :style="{ height: (4 + bar * 25) + 'px' }"></span>
-                <input type="range" min="0" :max="duration || 0" step="0.05" :value="current" :disabled="!duration"
-                    aria-label="Позиция в голосовом сообщении" @input="seek">
-            </div>
-            <small>{{ time(playing || current ? current : duration) }}</small>
-        </div>
+    template:`<div class="chat-voice">
+        <audio ref="audio" :src="src" preload="metadata" @error="$emit('failed')" @timeupdate="sync" @durationchange="sync" @play="sync" @pause="sync" @ended="sync"></audio>
+        <button type="button" class="chat-icon-btn chat-file-download voice-play" :aria-label="playing?'Пауза':'Воспроизвести голосовое'" :disabled="!src" @click="toggle"><material-icon :name="playing?'PauseOutlined':'PlayArrowOutlined'" :size="23"></material-icon></button>
+        <div class="chat-wave-content"><div class="chat-wave" ref="wave">
+            <svg viewBox="0 0 256 28" preserveAspectRatio="none" aria-hidden="true">
+                <defs><clipPath :id="clipId"><rect width="0" :width="256*progress" height="28"></rect></clipPath></defs>
+                <path :d="barPath" class="voice-wave-unplayed"></path><path :d="barPath" class="voice-wave-played" :clip-path="'url(#'+clipId+')'"></path>
+            </svg>
+            <input type="range" min="0" :max="duration||0" step="0.05" :value="current" :disabled="!duration" aria-label="Позиция в голосовом сообщении" @input="seek">
+        </div><div class="voice-footer"><small>{{time(current)}} / {{time(duration)}}</small><button type="button" class="voice-rate" :aria-label="'Скорость воспроизведения '+rate+'; изменить'" @click="changeRate">{{rate}}×</button></div></div>
     </div>`
 };

@@ -14,11 +14,11 @@ export default {
     },
     template: `<div class="chat-message-avatar"><avatar v-if="!grouped" :id="message.senderId" :name="message.senderName"
                             :version="message.avatarVersion" :presence="presence[message.senderId]" :size="34"></avatar>
-                            <time v-else class="chat-hover-time"><material-icon v-if="message.editedAtUtc" name="EditOutlined" :size="12" title="Изменено"></material-icon>{{ timeLabel(message.sentAtUtc) }}</time></div>
+                            <time v-else class="chat-hover-time" :datetime="message.sentAtUtc" :title="new Date(message.sentAtUtc).toLocaleString()">{{ timeLabel(message.sentAtUtc) }}</time></div>
                         <div class="chat-message-body">
                             <header v-if="!grouped" class="chat-byline">
                                 <b :style="{ color: message.senderRoleColor || undefined }">{{ message.senderName }}</b>
-                                <material-icon v-if="message.editedAtUtc" name="EditOutlined" :size="13" title="Изменено"></material-icon><time>{{ timeLabel(message.sentAtUtc) }}</time>
+                                <time :datetime="message.sentAtUtc" :title="new Date(message.sentAtUtc).toLocaleString()">{{ timeLabel(message.sentAtUtc) }}</time>
                                 <material-icon v-if="message.senderId === me.id && message.readCount" name="DoneAllOutlined"
                                     :size="16" title="Прочитано" aria-label="Прочитано"></material-icon>
                             </header>
@@ -31,6 +31,7 @@ export default {
                                 <small v-else>Сообщение удалено</small>
                             </div>
                             <message-text v-if="message.text" :text="message.text" :enlarge-emoji="!message.attachments.length"></message-text>
+                            <small v-if="message.editedAtUtc" class="message-edited" :title="new Date(message.editedAtUtc).toLocaleString()">изменено</small>
                             
                             <div v-if="message.attachments.length" class="chat-attachments">
                                 <photo-album v-if="photos.length" :photos="photos" :chat-id="message.chatId" @jump="$emit('photo-jump', $event)"></photo-album>

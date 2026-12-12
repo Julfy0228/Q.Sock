@@ -44,3 +44,5 @@ test("admin slot accepts declared screens without inserting them in chat setting
     assert.deepEqual(composeSlot("admin",entries,patches).map(e=>e.key),["moodle/schedule"]);
     assert.deepEqual(composeSlot("settings",entries,patches),[]);
 });
+
+import "./chat-client.test.mjs";

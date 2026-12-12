@@ -1,3 +1,4 @@
+import { groupMessages } from "./message-groups.js";
 import ComposerInput from "./ComposerInput.js";
 import { useMessageTimeline } from "./useMessageTimeline.js";
 import MessageFormatMenu from "./MessageFormatMenu.js";
@@ -187,15 +188,7 @@ export default {
         let disposed = false;
         let lastAttempt = null;
 
-        const rows = Vue.computed(() => messages.value.map((message, index) => {
-            const previous = messages.value[index - 1];
-            const day = !previous || dayLabel(previous.sentAtUtc) !== dayLabel(message.sentAtUtc);
-            const unread = message.id === unreadId.value;
-            const grouped = !day && !unread && !message.isSystem && !previous?.isSystem &&
-                previous?.senderId === message.senderId &&
-                Date.parse(message.sentAtUtc) - Date.parse(previous.sentAtUtc) <= 5 * 60 * 1000;
-            return { message, day, grouped, unread };
-        }));
+        const rows = Vue.computed(() => groupMessages(messages.value, unreadId.value, dayLabel));
 
         Vue.watch(() => props.chat.id, () => {
             stopRecording(true);

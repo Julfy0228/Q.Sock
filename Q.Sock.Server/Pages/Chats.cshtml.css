@@ -1394,3 +1394,21 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 .workspace-root ::deep .call-avatar > .user-avatar img {
     width: 100%; height: 100%; object-fit: cover; border-radius: inherit;
 }
+
+/* Compact scalable voice player and stable message metadata. */
+.workspace-root ::deep .chat-voice {width:248px;max-width:100%;gap:10px;align-items:center;}
+.workspace-root ::deep .voice-play {flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--background);}
+.workspace-root ::deep .chat-wave {height:28px;width:100%;overflow:visible;}
+.workspace-root ::deep .chat-wave svg {display:block;width:100%;height:100%;overflow:hidden;}
+.workspace-root ::deep .chat-wave path {fill:none;stroke-width:2.5;stroke-linecap:round;vector-effect:non-scaling-stroke;}
+.workspace-root ::deep .voice-wave-unplayed {stroke:var(--muted);opacity:.65;}
+.workspace-root ::deep .voice-wave-played {stroke:var(--accent);}
+.workspace-root ::deep .voice-footer {display:flex;align-items:center;justify-content:space-between;gap:4px;}
+.workspace-root ::deep .voice-rate {border:0;border-radius:8px;background:var(--panel);color:var(--muted);font:inherit;font-size:11px;padding:2px 6px;cursor:pointer;}
+.workspace-root ::deep .voice-rate:focus-visible {outline:2px solid var(--accent);}
+.workspace-root ::deep .message-edited {font-size:11px;color:var(--muted);display:block;}
+.workspace-root ::deep .chat-message:focus-visible {outline:1px solid var(--accent);outline-offset:-1px;}
+@media (pointer:coarse) {
+    .workspace-root ::deep .chat-hover-time {visibility:visible;}
+    .workspace-root ::deep .voice-rate {min-height:28px;}
+}
