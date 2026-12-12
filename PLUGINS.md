@@ -235,7 +235,7 @@ routes.MapGet("/resources/logo.svg", () =>
 
 ### Шаблон собственного EF Core-контекста
 
-При необходимости используйте `Microsoft.EntityFrameworkCore.Sqlite` совместимой версии. Добавьте в проект `<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />`. Пример регистрации внутри `ConfigureServices`:
+При необходимости используйте `Microsoft.EntityFrameworkCore.Sqlite` совместимой версии. Добавьте в проект `<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />`. Пример регистрации внутри `ConfigureServices`:
 
 ```csharp
 services.AddDbContext<HelloDbContext>((provider, options) =>
