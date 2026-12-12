@@ -129,6 +129,144 @@ jobs:
             & ./verify-package/scripts/install.ps1 -Check
           }
           if (-not (Test-Path verify-package/server/Q.Sock.Shared.dll -PathType Leaf)) { throw 'Missing Shared DLL' }
+          # A distributable archive must not contain local state, credentials or test fixtures.
+          $serverRoot = (Resolve-Path verify-package/server).Path
+          $forbidden = Get-ChildItem $serverRoot -Recurse -Force | Where-Object {
+            $relative = [IO.Path]::GetRelativePath($serverRoot, $_.FullName) -replace '\\', '/'
+            $relative -match '^(state|storage|Plugins)(/|$)' -or
+              (-not $_.PSIsContainer -and $_.Name -match '^(appsettings\.Local\.json|instance\.json|jwt\.key|.*\.(db|db-wal|db-shm|pfx|pem|key)|BrowserFixture.*\.dll)
+          "archive=$archive" >> $env:GITHUB_OUTPUT
+      - name: Test full Linux maintenance lifecycle on disposable runner
+        if: runner.os == 'Linux'
+        run: bash tests/maintenance-integration.sh verify-package
+      - name: Test full Windows maintenance lifecycle on disposable runner
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tests/maintenance-integration.ps1 -Package verify-package
+      - name: Start isolated LiveKit for browser tests
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cat > artifacts/browser-livekit.yaml <<'YAML'
+          port: 7880
+          bind_addresses: ["127.0.0.1"]
+          rtc:
+            tcp_port: 7881
+            udp_port: 7882
+            use_external_ip: false
+            enable_loopback_candidate: true
+          keys:
+            browserkey: qsock-browser-only-test-secret-0123456789
+          YAML
+          docker run -d --name qsock-browser-livekit --network host \
+            -v "$PWD/artifacts/browser-livekit.yaml:/etc/livekit.yaml:ro" \
+            livekit/livekit-server:v1.9.4 --config /etc/livekit.yaml --node-ip 127.0.0.1
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:7880/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs qsock-browser-livekit
+          exit 1
+      - name: Build independent browser test plugin against published Shared
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/browser-plugins
+          dotnet build tests/browser/plugin-fixture/BrowserFixture.csproj -c Release \
+            -p:QSockSharedDll="$PWD/verify-package/server/Q.Sock.Shared.dll" -o artifacts/browser-plugin-build
+          cp artifacts/browser-plugin-build/BrowserFixture.dll artifacts/browser-plugins/BrowserFixture-1.0.0.dll
+      - name: Browser smoke tests against extracted release
+        if: runner.os == 'Linux'
+        env:
+          QSOCK_BROWSER_PACKAGE: verify-package/server
+          QSOCK_BROWSER_LIVEKIT_URL: http://127.0.0.1:7880
+          QSOCK_BROWSER_PLUGINS: artifacts/browser-plugins
+        run: |
+          mkdir -p artifacts
+          dotnet dev-certs https -ep artifacts/browser-cert.pfx -p qsock-browser-test
+          npx playwright install --with-deps chromium
+          set -euo pipefail
+          # Each suite has its own server process and state. Authentication
+          # throttling stays enabled and is not shared across unrelated suites.
+          result=0
+          for suite in admin admin-management calls chat group-calls reconnect; do
+            if ! QSOCK_BROWSER_SUITE="$suite" npm run test:browser -- "(^|/)$suite\\.spec\\.mjs$"; then
+              result=1
+            fi
+          done
+          # Only the three plugin phases share state, deliberately testing restart.
+          if QSOCK_BROWSER_SUITE=plugins npm run test:browser -- plugins.spec.mjs; then
+            if QSOCK_BROWSER_SUITE=plugins QSOCK_BROWSER_PLUGIN_RESTART=1 npm run test:browser -- plugins-restart.spec.mjs; then
+              if ! QSOCK_BROWSER_SUITE=plugins QSOCK_BROWSER_PLUGIN_RESTART=2 npm run test:browser -- plugins-restart.spec.mjs; then
+                result=1
+              fi
+            else
+              result=1
+            fi
+          else
+            result=1
+          fi
+          exit "$result"
+      - name: Collect LiveKit logs and stop container
+        if: always() && runner.os == 'Linux'
+        run: |
+          mkdir -p artifacts
+          if docker inspect qsock-browser-livekit >/dev/null 2>&1; then
+            docker logs qsock-browser-livekit > artifacts/browser-livekit.log 2>&1
+            docker rm -f qsock-browser-livekit
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: browser-test-report
+          path: |
+            artifacts/browser-*-report
+            artifacts/browser-*-results
+            artifacts/browser-livekit.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.rid }}
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+  release-server:
+    needs: server
+    if: startsWith(github.ref, 'refs/tags/server/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine release channel
+        id: channel
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin master:refs/remotes/origin/master
+          if git merge-base --is-ancestor HEAD origin/master && [[ "$GITHUB_REF_NAME" != *-* ]]; then
+            echo 'preview=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'preview=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: server-*
+          merge-multiple: true
+          path: artifacts
+      - name: Publish server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW: ${{ steps.channel.outputs.preview }}
+        run: |
+          args=(--latest)
+          if [[ "$PREVIEW" == true ]]; then args=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" artifacts/*.zip --verify-tag --title "Q.Sock Server ${GITHUB_REF_NAME#server/v}" --generate-notes "${args[@]}"
+)
+          }
+          if ($forbidden) { throw ('Unexpected local data in release: ' + (($forbidden | ForEach-Object { $_.Name }) -join ', ')) }
           "archive=$archive" >> $env:GITHUB_OUTPUT
       - name: Test full Linux maintenance lifecycle on disposable runner
         if: runner.os == 'Linux'

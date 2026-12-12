@@ -53,5 +53,23 @@ test("published client supports admin settings, one-use invitation and mobile wo
     await expect(page.getByText("Нет звонков.",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Хранилище",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Хранилище",exact:true})).toBeVisible();
+    // The administrator's own workspace must remain usable on a narrow phone.
+    // Wide tables and the navigation may scroll inside their own containers,
+    // but they must never widen the document itself.
+    await page.setViewportSize({width:320,height:740});
+    const nav=page.getByRole("navigation",{name:"Разделы администрирования"});
+    for(const [tab,heading] of [["Обзор","Обзор сервера"],["Пользователи","Пользователи"],["Настройки","Настройки"],["Хранилище","Хранилище"],["Резервные копии","Резервные копии"]]){
+        const control=nav.getByRole("button",{name:tab,exact:true});
+        await control.click();
+        await expect(control).toHaveAttribute("aria-current","page");
+        await expect(page.getByRole("heading",{name:heading,exact:true}).first()).toBeVisible();
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+    }
+    await nav.getByRole("button",{name:"Пользователи",exact:true}).click();
+    await page.getByRole("button",{name:"Создать аккаунт",exact:true}).click();
+    await expect(page.getByLabel("Логин",{exact:true})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+    await page.getByRole("button",{name:"Закрыть",exact:true}).click();
+    await expect(page.getByRole("link",{name:"К чатам"})).toBeVisible();
     expect(errors).toEqual([]);
 });
