@@ -197,6 +197,48 @@ public sealed class AdminSpacesController(ChatDbContext db, AccessService access
         return NoContent();
     }
 
+    [HttpPost("{id:guid}/roles")]
+    public async Task<SpaceRoleInfo> SaveRole(Guid id, SpaceRoleInfo request)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await RequireSpace(id);
+        var name = request.Name?.Trim() ?? "";
+        var color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color.Trim();
+        if (name.Length is < 1 or > 64 || request.Position is < 1 or > 1000 ||
+            (color is not null && (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(Uri.IsHexDigit))))
+            throw new ApiException(400, "Проверьте название, цвет и приоритет роли (1–1000).");
+        var creating = request.Id == Guid.Empty;
+        var role = creating ? new SpaceRoleEntity { SpaceId = id, Id = Guid.NewGuid() }
+            : await db.SpaceRoles.FindAsync(id, request.Id)
+                ?? throw new ApiException(404, "Роль не найдена.");
+        role.Name = name;
+        role.Color = color;
+        role.Position = request.Position;
+        role.SeparateSection = request.SeparateSection;
+        role.CanAdminister = request.CanAdminister;
+        if (creating) db.SpaceRoles.Add(role);
+        access.Audit(Me, creating ? "space.role.create" : "space.role.update", $"{id}/{role.Id}");
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await messenger.NotifySpaceRoles(id);
+        return SpaceRolesControllerData.Info(role);
+    }
+
+    [HttpDelete("{id:guid}/roles/{roleId:guid}")]
+    public async Task<IActionResult> DeleteRole(Guid id, Guid roleId)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await RequireSpace(id);
+        var role = await db.SpaceRoles.FindAsync(id, roleId)
+            ?? throw new ApiException(404, "Роль не найдена.");
+        db.SpaceRoles.Remove(role);
+        access.Audit(Me, "space.role.delete", $"{id}/{roleId}");
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await messenger.NotifySpaceRoles(id);
+        return NoContent();
+    }
+
     [HttpPut("{id:guid}/roles/{roleId:guid}/members/{userId:guid}")]
     public async Task<IActionResult> AssignRole(Guid id, Guid roleId, Guid userId, AssignmentChange request)
     {
