@@ -1,0 +1,114 @@
+import {test,expect} from "@playwright/test";
+import {login,request} from "./plugin-helpers.mjs";
+
+const button=(page,name)=>page.getByRole("button",{name,exact:true});
+const row=(page,text)=>page.getByRole("row").filter({hasText:text});
+
+test("admin manages accounts, sessions, space roles and audit",async({page,browser})=>{
+    test.setTimeout(120000);
+    const errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    page.on("dialog",dialog=>dialog.accept());
+    await login(page,"browseradmin","browser admin password");
+    await page.goto("/admin");
+    await button(page,"Пользователи").click();
+    await button(page,"Создать аккаунт").click();
+    const editor=page.locator(".admin-editor");
+    await editor.getByLabel("Логин",{exact:true}).fill("adminmanaged");
+    await editor.getByLabel("Имя",{exact:true}).fill("Browser managed account");
+    await editor.getByLabel("Пароль",{exact:true}).fill("browser managed password");
+    await editor.getByRole("button",{name:"Создать",exact:true}).click();
+    await expect(page.getByText("Профиль сохранён.",{exact:true})).toBeVisible();
+    await page.getByRole("textbox",{name:"Поиск пользователей"}).fill("adminmanaged");
+    await button(page,"Найти").click();
+    const userRow=row(page,"@adminmanaged");
+    await expect(userRow).toContainText("Пользователь");
+    await userRow.getByRole("button",{name:"Изменить"}).click();
+    await editor.getByLabel("Имя",{exact:true}).fill("Managed account updated");
+    await editor.getByRole("button",{name:"Сохранить профиль"}).click();
+    await expect(userRow).toContainText("Managed account updated");
+    const users=(await request(page,"admin/users?search=adminmanaged")).body.items;
+    expect(users).toHaveLength(1);
+    const userId=users[0].id;
+    const me=(await request(page,"me")).body;
+    expect((await request(page,"admin/users/"+me.id+"/access","PUT",{role:0,isSuspended:false})).status).toBe(409);
+
+    const other=await browser.newContext({baseURL:"https://localhost:7443",ignoreHTTPSErrors:true});
+    try{
+        const peer=await other.newPage();
+        peer.on("pageerror",error=>errors.push(error.message));
+        await login(peer,"adminmanaged","browser managed password");
+        expect((await request(peer,"admin/users")).status).toBe(403);
+        const oldToken=await peer.evaluate(async()=>{
+            const {token}=await import("/js/chat/chat-api.js");
+            return token();
+        });
+        await editor.getByLabel("Новый пароль",{exact:true}).fill("browser changed password");
+        await editor.getByRole("button",{name:"Сбросить пароль",exact:true}).click();
+        await expect(page.getByText("Пароль изменён.",{exact:true})).toBeVisible();
+        await expect(editor.getByLabel("Новый пароль",{exact:true})).toHaveValue("");
+        const revoked=await other.request.get("/api/me",{headers:{Authorization:"Bearer "+oldToken}});
+        expect(revoked.status()).toBe(401);
+        await peer.reload();
+        await expect(peer).toHaveURL(/\/login(?:\?|$)/,{timeout:15000});
+        await login(peer,"adminmanaged","browser changed password");
+        const currentToken=await peer.evaluate(async()=>{
+            const {token}=await import("/js/chat/chat-api.js");
+            return token();
+        });
+        await editor.getByRole("checkbox",{name:"Заблокировать аккаунт"}).check();
+        await editor.getByRole("button",{name:"Сохранить права",exact:true}).click();
+        await expect(userRow).toContainText("Заблокирован");
+        const blocked=await other.request.get("/api/me",{headers:{Authorization:"Bearer "+currentToken}});
+        expect(blocked.status()).toBe(401);
+        await editor.getByRole("checkbox",{name:"Заблокировать аккаунт"}).uncheck();
+        await editor.getByRole("button",{name:"Сохранить права",exact:true}).click();
+        await expect(userRow).toContainText("Активен");
+    }finally{await other.close();}
+
+    const space=await request(page,"spaces","POST",{name:"Browser admin space"});
+    expect(space.status).toBeLessThan(300);
+    expect(space.body.id).toBeTruthy();
+    const spaceId=space.body.id;
+    await button(page,"Пространства").click();
+    await row(page,"Browser admin space").getByRole("button",{name:"Открыть"}).click();
+    await page.getByPlaceholder("Найти пользователя по имени или логину").fill("adminmanaged");
+    await button(page,"Найти").click();
+    const addForm=page.locator("form").filter({has:button(page,"Добавить")});
+    await addForm.getByRole("combobox").first().selectOption(userId);
+    await addForm.getByRole("button",{name:"Добавить",exact:true}).click();
+    const memberRow=row(page,"@adminmanaged");
+    await expect(memberRow).toBeVisible();
+    await button(page,"Создать роль").click();
+    const roleEditor=page.locator("form").filter({has:page.getByRole("heading",{name:"Редактор роли"})});
+    await roleEditor.getByLabel("Название",{exact:true}).fill("Browser role");
+    await roleEditor.getByLabel("Цвет (необязательно)",{exact:true}).fill("#5865f2");
+    await roleEditor.getByLabel("Приоритет",{exact:true}).fill("10");
+    await roleEditor.getByRole("checkbox",{name:"Отдельная группа участников"}).check();
+    await roleEditor.getByRole("button",{name:"Сохранить",exact:true}).click();
+    await expect(row(page,"Browser role").filter({hasText:"Обычная роль"})).toBeVisible();
+    await memberRow.getByRole("checkbox",{name:"Browser role",exact:true}).check();
+    await expect(page.getByText("Изменения сохранены.",{exact:true})).toBeVisible();
+    const detail=(await request(page,"admin/spaces/"+spaceId)).body;
+    const role=detail.roles.find(item=>item.name==="Browser role");
+    expect(role.position).toBe(10);
+    expect(role.separateSection).toBe(true);
+    expect(detail.members.find(item=>item.userId===userId).roleIds).toContain(role.id);
+    // Transfer is destructive only inside the isolated test database.
+    const transfer=page.locator("form").filter({has:button(page,"Передать владение")});
+    await transfer.getByRole("combobox").selectOption(userId);
+    await transfer.getByRole("button",{name:"Передать владение",exact:true}).click();
+    await expect(memberRow).toContainText("Владелец");
+    const after=(await request(page,"admin/spaces/"+spaceId)).body;
+    expect(after.ownerId).toBe(userId);
+
+    await button(page,"Хранилище").click();
+    await button(page,"Проверить хранилище").click();
+    await expect(page.getByText("Кандидаты на очистку",{exact:true})).toBeVisible();
+    await expect(button(page,"Удалить до 100 бесхозных файлов")).toBeDisabled();
+    await button(page,"Журнал действий").click();
+    for(const action of ["user.create","user.profile.update","user.password.reset","user.access.update","space.role.create","space.role.assign","space.owner.transfer"]){
+        await expect(page.getByRole("cell",{name:action,exact:true}).first()).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+});

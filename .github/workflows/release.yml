@@ -182,7 +182,7 @@ jobs:
           # Each suite has its own server process and state. Authentication
           # throttling stays enabled and is not shared across unrelated suites.
           result=0
-          for suite in admin calls chat group-calls reconnect; do
+          for suite in admin admin-management calls chat group-calls reconnect; do
             if ! QSOCK_BROWSER_SUITE="$suite" npm run test:browser -- "(^|/)$suite\\.spec\\.mjs$"; then
               result=1
             fi
