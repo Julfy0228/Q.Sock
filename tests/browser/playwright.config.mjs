@@ -3,11 +3,12 @@ import { resolve } from "node:path";
 
 const root=resolve(process.env.QSOCK_BROWSER_PACKAGE??"package/server");
 const state=resolve(process.env.QSOCK_BROWSER_STATE??"artifacts/browser-state");
+const restart=process.env.QSOCK_BROWSER_PLUGIN_RESTART==="1";
 const cert=resolve(process.env.QSOCK_BROWSER_CERT??"artifacts/browser-cert.pfx");
 export default defineConfig({
     testDir:".",testMatch:"*.spec.mjs",workers:1,fullyParallel:false,timeout:60000,
-    reporter:[["list"],["html",{open:"never",outputFolder:"../../artifacts/browser-report"}]],
-    outputDir:"../../artifacts/browser-results",
+    reporter:[["list"],["html",{open:"never",outputFolder:restart?"../../artifacts/browser-restart-report":"../../artifacts/browser-report"}]],
+    outputDir:restart?"../../artifacts/browser-restart-results":"../../artifacts/browser-results",
     use:{baseURL:"https://localhost:7443",ignoreHTTPSErrors:true,trace:"retain-on-failure",screenshot:"only-on-failure",
         viewport:{width:1280,height:800},launchOptions:{args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]}},
     webServer:{
@@ -19,6 +20,13 @@ export default defineConfig({
             ...(process.env.QSOCK_BROWSER_LIVEKIT_URL ? {
                 LiveKit__Url:process.env.QSOCK_BROWSER_LIVEKIT_URL,
                 LiveKit__ApiKey:"browserkey",LiveKit__ApiSecret:"qsock-browser-only-test-secret-0123456789"
+            } : {}),
+            ...(process.env.QSOCK_BROWSER_PLUGINS ? {
+                Plugins__Directory:resolve(process.env.QSOCK_BROWSER_PLUGINS),
+                Modules__browserfixture__Token:"browser-fixture-baseline-secret",
+                Modules__browserfixture__Limit:"5",
+                Modules__browserfixture__Mode:"basic",
+                Modules__browserfixture__Flag:"false"
             } : {}),
             Bootstrap__AdminUser:"browseradmin",Bootstrap__AdminPassword:"browser admin password"},
         stdout:"pipe",stderr:"pipe"

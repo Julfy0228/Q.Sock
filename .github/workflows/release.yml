@@ -160,16 +160,26 @@ jobs:
           done
           docker logs qsock-browser-livekit
           exit 1
+      - name: Build independent browser test plugin against published Shared
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/browser-plugins
+          dotnet build tests/browser/plugin-fixture/BrowserFixture.csproj -c Release \
+            -p:QSockSharedDll="$PWD/verify-package/server/Q.Sock.Shared.dll" -o artifacts/browser-plugin-build
+          cp artifacts/browser-plugin-build/BrowserFixture.dll artifacts/browser-plugins/BrowserFixture-1.0.0.dll
       - name: Browser smoke tests against extracted release
         if: runner.os == 'Linux'
         env:
           QSOCK_BROWSER_PACKAGE: verify-package/server
           QSOCK_BROWSER_LIVEKIT_URL: http://127.0.0.1:7880
+          QSOCK_BROWSER_PLUGINS: artifacts/browser-plugins
         run: |
           mkdir -p artifacts
           dotnet dev-certs https -ep artifacts/browser-cert.pfx -p qsock-browser-test
           npx playwright install --with-deps chromium
           npm run test:browser
+          QSOCK_BROWSER_PLUGIN_RESTART=1 npm run test:browser -- plugins-restart.spec.mjs
       - name: Collect LiveKit logs and stop container
         if: always() && runner.os == 'Linux'
         run: |
@@ -185,6 +195,8 @@ jobs:
           path: |
             artifacts/browser-report
             artifacts/browser-results
+            artifacts/browser-restart-report
+            artifacts/browser-restart-results
             artifacts/browser-livekit.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
