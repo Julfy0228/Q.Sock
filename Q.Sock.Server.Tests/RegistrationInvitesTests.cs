@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Q.Sock.Server.Controllers;
 using Q.Sock.Shared.Models;
 using Q.Sock.Shared.Models.Auth;
@@ -9,6 +10,32 @@ namespace Q.Sock.Server.Tests;
 
 public sealed class RegistrationInvitesTests : ServerFixture
 {
+    protected override bool UseFileDatabase => true;
+
+    [Test]
+    public async Task ConcurrentRegistrationCannotExceedOneUse()
+    {
+        var admin = await AddUser("admin", admin:true);
+        await Spaces(admin.Id).Policy(new ServerPolicy { RegistrationMode = RegistrationMode.InviteOnly });
+        var (id,code) = await Create(admin.Id);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = 0;
+        Task<int> Attempt(string login) => Task.Run(async () =>
+        {
+            await using var scope = NewScope();
+            var auth = Auth(scope.ServiceProvider);
+            if (Interlocked.Increment(ref waiting) == 2) ready.TrySetResult();
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var response = await auth.Register(Request(login,code));
+            return ((ObjectResult)response.Result!).StatusCode ?? 200;
+        });
+        var results = await Task.WhenAll(Attempt("alice"),Attempt("bob"));
+        Assert.That(results, Is.EquivalentTo(new[]{200,403}));
+        Assert.That(await Db.RegistrationInvites.Where(x => x.Id == id).Select(x => x.UsedCount).SingleAsync(), Is.EqualTo(1));
+        Assert.That(await Db.Users.CountAsync(), Is.EqualTo(2));
+        Assert.That(await Db.DeviceSessions.CountAsync(), Is.EqualTo(1));
+    }
+
     private AdminInvitesController Invites(Guid id) => As(new AdminInvitesController(Db, Access), id);
 
     private static RegisterRequest Request(string login, string? code = null) => new()
