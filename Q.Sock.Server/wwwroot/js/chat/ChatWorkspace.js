@@ -1,5 +1,4 @@
 import SpaceChannelList from "./layout/SpaceChannelList.js";
-import AdminPanel from "./settings/AdminPanel.js";
 import ChatListItem from "./layout/ChatListItem.js";
 import DateField from "../components/DateField.js";
 import EmojiField from "./emoji/EmojiField.js";
@@ -37,7 +36,7 @@ const nameOf = user => user?.displayName || user?.name || user?.userName || "";
 const chatIcon = chat => ({ channel: "TagOutlined", room: "VolumeUpOutlined", group: "GroupOutlined", direct: "PersonOutlineOutlined" })[chat?.type];
 
 export default {
-    components: { ChatAvatar, CallRecipients, AdminPanel, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
+    components: { ChatAvatar, CallRecipients, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
     setup() {
         const me = Vue.ref(null);
         const profileId = Vue.ref(null);
@@ -942,7 +941,7 @@ export default {
         </div>
         <div v-if="dialog" class="chat-modal-backdrop" @click.self="closeDialog" @keydown.esc="closeDialog">
           <section v-resize-transition="dialog === 'new' ? draft.type : dialog" class="chat-modal card" :class="{ 'profile-window': dialog === 'profile', 'module-window': dialog === 'module' }" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-            <header :class="{ 'profile-controls': dialog === 'profile', 'profile-subpage-controls': dialog === 'profile' && settingsPage }"><h2 id="dialog-title" :class="{ 'sr-only': dialog === 'profile' }">{{ {module:moduleTitle, callRecipients:'Кому позвонить', admin:'Панель администратора', spaceSettings:'Настройки пространства', profile:'Профиль', sectionDelete:'Удалить раздел', channelDelete:'Удалить канал', new:'Новый чат', space:'Добавить пространство', channel:'Создать канал', details:'Настройки чата', forward:'Переслать сообщение'}[dialog] }}</h2>
+            <header :class="{ 'profile-controls': dialog === 'profile', 'profile-subpage-controls': dialog === 'profile' && settingsPage }"><h2 id="dialog-title" :class="{ 'sr-only': dialog === 'profile' }">{{ {module:moduleTitle, callRecipients:'Кому позвонить', spaceSettings:'Настройки пространства', profile:'Профиль', sectionDelete:'Удалить раздел', channelDelete:'Удалить канал', new:'Новый чат', space:'Добавить пространство', channel:'Создать канал', details:'Настройки чата', forward:'Переслать сообщение'}[dialog] }}</h2>
               <icon-button v-if="dialog === 'profile' && settingsPage" class="profile-page-back" icon="ArrowBackOutlined" label="Назад"
                 @click="settingsPage = ''"></icon-button>
               <icon-button icon="CloseOutlined" label="Закрыть" :disabled="saving || moduleBusy" @click="closeDialog"></icon-button></header>
@@ -951,9 +950,6 @@ export default {
               @busy="moduleBusy = $event" @title="moduleTitle = $event" @updated="updatedModule"></module-screen>
             <call-recipients v-else-if="dialog === 'callRecipients'" :chat="callDraft.chat" :user-id="me.id"
               :camera="callDraft.camera" @start="placeGroupCall"></call-recipients>
-            <admin-panel v-else-if="dialog === 'admin' && me.isAdmin" @space-deleted="spaceDeleted">
-              <template #extensions><module-open-buttons :screens="moduleUi.at('settings')" with-labels @open="openModule"></module-open-buttons></template>
-            </admin-panel>
             <space-settings v-else-if="dialog==='spaceSettings' && space" :space="space" @updated="scheduleRefresh"
               @deleted="spaceDeleted"></space-settings>
             <profile-panel v-else-if="dialog === 'profile'" class="profile-window-body" :id="profileId" :me="me"

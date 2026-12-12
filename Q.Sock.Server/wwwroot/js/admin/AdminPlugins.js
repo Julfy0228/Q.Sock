@@ -8,7 +8,7 @@ export default {
         const rows=Vue.ref([]), diagnostics=Vue.ref([]), selected=Vue.ref(null), enabled=Vue.ref(false), values=Vue.ref({}), reset=Vue.ref({});
         const busy=Vue.ref(false), error=Vue.ref(""), status=Vue.ref("");
         const context=Vue.ref({}), modules=useModuleUi(context), screen=Vue.ref(null);
-        const screens=Vue.computed(()=>modules.at("admin"));
+        const screens=Vue.computed(()=>[...new Map([...modules.at("admin"),...modules.at("settings")].map(entry=>[entry.key,entry])).values()]);
         const labels={loaded:"Загружен",disabled:"Отключён",unconfigured:"Не настроен",incompatible:"Несовместим"};
         function select(row){
             selected.value=row;enabled.value=row.enabled;

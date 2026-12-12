@@ -402,6 +402,8 @@ a {
     block-size: 32%;
     border-radius: 50%;
     background: var(--status-offline);
+    box-sizing: border-box;
+    border: max(2px, calc(var(--avatar-size) * .055)) solid var(--panel);
 }
 
 .user-avatar-status.is-online {
@@ -960,3 +962,6 @@ html:not(.keyboard-input) :is(input,textarea):focus { outline: none; box-shadow:
 .message-format-dialog header { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); }
 .message-format-dialog form { display: grid; gap: var(--spacing-md); padding-block-start: var(--spacing-md); }
 .message-format-error { color: var(--error); }
+
+/* Static startup fallback also works if a module cannot load. */
+.boot-status {min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:20px;box-sizing:border-box;text-align:center;}

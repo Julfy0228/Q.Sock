@@ -148,7 +148,7 @@
                     Запомнить меня
                 </label>
 
-                <button class="btn btn-primary w-full" type="submit" :disabled="$auth.busy">
+                <button class="btn btn-primary w-full" type="submit" :disabled="$auth.busy || ($auth.isRegister && !$auth.policyKnown)">
                     <material-icon :name="$auth.isRegister ? 'PersonAddOutlined' : 'LoginOutlined'"
                                    :size="20" aria-hidden="true"></material-icon>
                     {{ $auth.isRegister
@@ -158,6 +158,7 @@
 
             </form>
 
+            <button v-if="!$auth.policyKnown" type="button" class="btn w-full" v-on:click="$auth.initialize()">Повторить подключение</button>
             <div class="auth-footer" v-if="$auth.canRegister">
                 <span class="text-muted">
                     {{ $auth.isRegister

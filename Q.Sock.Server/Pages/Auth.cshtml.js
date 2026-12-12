@@ -28,19 +28,19 @@ function browserDeviceId() {
     return id;
 }
 
-function browserSession(operation) {
+function browserSession(operation, signal) {
     return navigator.locks
-        ? navigator.locks.request("qsock.browser.session", operation)
+        ? navigator.locks.request("qsock.browser.session", signal ? { signal } : {}, operation)
         : operation();
 }
 
-function post(path, body, mode = "session") {
+function post(path, body, mode = "session", signal) {
     const headers = { [browserHeader]: mode };
     if (body) headers["Content-Type"] = "application/json";
 
     return fetch("/api/auth/" + path, {
         method: "POST",
-        headers,
+        headers, signal,
         body: body ? JSON.stringify(body) : undefined
     });
 }
@@ -85,6 +85,7 @@ function createAuth({ loginRules, registrationRules }) {
         showPassword: false,
         rememberMe: false,
         registrationMode: 0,
+        policyKnown: false,
         inviteCode,
         get canRegister() { return this.registrationMode === 1 || this.registrationMode === 2; },
         get needsInvite() { return this.registrationMode === 2; },
@@ -110,14 +111,16 @@ function createAuth({ loginRules, registrationRules }) {
                 // Storage may be disabled.
             }
 
-            const policy = fetch("/api/server").then(response => response.ok ? response.json() : null)
+            const policy = fetch("/api/server", { signal: AbortSignal.timeout(8000) }).then(response => { if (!response.ok) throw new Error("policy"); return response.json(); })
                 .then(info => {
+                    this.policyKnown = !!info?.policy;
                     this.registrationMode = info?.policy?.registrationMode
                         ?? (info?.policy?.allowRegistration === true ? 1 : 0);
                 })
-                .catch(() => {});
+                .catch(() => { this.policyKnown = false; });
             try {
-                const session = await browserSession(() => post("web/refresh"));
+                const signal = AbortSignal.timeout(8000);
+                const session = await browserSession(() => post("web/refresh", undefined, "session", signal), signal);
                 if (session.ok) {
                     location.replace(location.pathname.toLowerCase() === "/profile" ? "/chats?profile=me" : "/chats");
                     return;
@@ -128,7 +131,9 @@ function createAuth({ loginRules, registrationRules }) {
             }
 
             await policy;
-            if (this.isRegister && !this.canRegister) {
+            if (this.isRegister && !this.policyKnown) {
+                this.showMessage("Не удалось проверить режим регистрации. Повторите подключение.", "warning");
+            } else if (this.isRegister && !this.canRegister) {
                 history.replaceState(null, "", loginRoute);
                 this.isRegister = false;
                 if (!this.message)
@@ -155,7 +160,7 @@ function createAuth({ loginRules, registrationRules }) {
         },
 
         async submit() {
-            if (this.busy) return;
+            if (this.busy || this.isRegister && !this.policyKnown) return;
             this.message = null;
             const userName = this.login.trim();
             if (!userName) {
