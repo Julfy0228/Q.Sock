@@ -13,7 +13,8 @@ public sealed class Profile
     public string DisplayName { get; set; } = "";
     public Guid? AvatarVersion { get; set; }
     public Guid? BannerImageVersion { get; set; }
-    public bool IsAdmin { get; set; }
+    public UserRole Role { get; set; }
+    public bool IsAdmin => Role == UserRole.Admin;
 }
 
 public sealed class UserPresenceInfo
@@ -87,7 +88,8 @@ public sealed class MemberInfo
 {
     public Guid UserId { get; set; }
     public string CustomStatus { get; set; } = "";
-    public bool IsServerAdmin { get; set; }
+    public UserRole ServerRole { get; set; }
+    public bool IsServerAdmin => ServerRole == UserRole.Admin;
     public string UserName { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string Role { get; set; } = "member";

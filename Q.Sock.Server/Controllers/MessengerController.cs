@@ -72,7 +72,7 @@ public sealed class MessengerController(
         CustomStatus = user.CustomStatus,
         AvatarVersion = user.AvatarVersion,
         BannerImageVersion = user.BannerImageVersion,
-        IsAdmin = user.IsAdmin,
+        Role = user.Role,
     };
 
     [HttpGet("users")]
@@ -177,7 +177,7 @@ public sealed class MessengerController(
                         ChannelPosition = c.ChannelPosition,
                         CanWrite = p.CanWrite,
                         CanModerateMessages = c.Type != "direct" && (p.Role == "owner" || p.Role == "moderator" ||
-                            user.IsAdmin || c.SpaceId.HasValue && managedSpaces.Contains(c.SpaceId.Value)),
+                            user.Role == UserRole.Admin || c.SpaceId.HasValue && managedSpaces.Contains(c.SpaceId.Value)),
                         DiscussionChannelId = db.Chats.Any(channel =>
                             channel.Id == c.DiscussionChannelId && channel.Type == "channel" && channel.SpaceId == c.SpaceId &&
                             db.ChatParticipants.Any(member => member.ChatId == channel.Id && member.UserId == Me && member.Active))
@@ -185,7 +185,7 @@ public sealed class MessengerController(
                         DirectUserId = c.Type == "direct" ? db.ChatParticipants
                             .Where(other => other.ChatId == c.Id && other.UserId != Me && other.Active)
                             .Select(other => (Guid?)other.UserId).FirstOrDefault() : null,
-                        CanManage = p.Role == "owner" || p.Role == "moderator" || user.IsAdmin ||
+                        CanManage = p.Role == "owner" || p.Role == "moderator" || user.Role == UserRole.Admin ||
                             c.SpaceId.HasValue && managedSpaces.Contains(c.SpaceId.Value),
                     }
             )
@@ -406,7 +406,7 @@ public sealed class MessengerController(
                         CustomStatus = u.CustomStatus,
                         AvatarVersion = u.AvatarVersion,
                         Role = p.Role,
-                        IsServerAdmin = u.IsAdmin,
+                        ServerRole = u.Role,
                         CanWrite = p.CanWrite,
                         CanSpeak = p.CanSpeak,
                         CanConnect = p.CanConnect,
@@ -439,13 +439,13 @@ public sealed class MessengerController(
             r.Role == "moderator"
             && p?.Role != "moderator"
             && (await access.Chat(id, Me)).Role != "owner"
-            && !(await access.User(Me)).IsAdmin
+            && (await access.User(Me)).Role != UserRole.Admin
         )
             throw new ApiException(403, "Модератора назначает владелец.");
         if (
             p?.Role == "moderator"
             && (await access.Chat(id, Me)).Role != "owner"
-            && !(await access.User(Me)).IsAdmin
+            && (await access.User(Me)).Role != UserRole.Admin
         )
             throw new ApiException(403, "Модератора меняет владелец.");
         await access.User(userId);
@@ -492,7 +492,7 @@ public sealed class MessengerController(
         if (member.Role == "owner" || userId == Me)
             throw new ApiException(403, "Нельзя менять владельца или собственные права.");
         if (member.Role == "moderator"
-            && (await access.Chat(id, Me)).Role != "owner" && !(await access.User(Me)).IsAdmin)
+            && (await access.Chat(id, Me)).Role != "owner" && (await access.User(Me)).Role != UserRole.Admin)
             throw new ApiException(403, "Модератора меняет владелец.");
 
         member.CanWrite = request.CanWrite ?? member.CanWrite;
@@ -519,7 +519,7 @@ public sealed class MessengerController(
             ?? throw new ApiException(404, "Участник не найден.");
         if (
             p.Role == "owner"
-            || p.Role == "moderator" && (await access.Chat(id, Me)).Role != "owner" && !(await access.User(Me)).IsAdmin
+            || p.Role == "moderator" && (await access.Chat(id, Me)).Role != "owner" && (await access.User(Me)).Role != UserRole.Admin
         )
             throw new ApiException(403, "Недостаточно прав.");
         if (!p.Active)

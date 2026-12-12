@@ -37,10 +37,10 @@ public sealed partial class SpacesController(
                         OwnerId = g.OwnerId,
                         AvatarVersion = g.AvatarVersion,
                         Name = g.Name,
-                        CanManage = user.IsAdmin || managedSpaces.Contains(g.Id),
-                        CanManageMembers = user.IsAdmin || membershipManagement.Contains(g.Id),
-                        CanManageAdministrativeRoles = user.IsAdmin || g.OwnerId == Me,
-                        CanDelete = user.IsAdmin || g.OwnerId == Me,
+                        CanManage = user.Role == UserRole.Admin || managedSpaces.Contains(g.Id),
+                        CanManageMembers = user.Role == UserRole.Admin || membershipManagement.Contains(g.Id),
+                        CanManageAdministrativeRoles = user.Role == UserRole.Admin || g.OwnerId == Me,
+                        CanDelete = user.Role == UserRole.Admin || g.OwnerId == Me,
                     }
             )
             .ToArrayAsync();

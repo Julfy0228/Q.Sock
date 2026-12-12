@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Entities;
 
@@ -11,7 +12,7 @@ public sealed class UserEntity : IdentityUser<Guid>
     public byte[]? AvatarData { get; set; }
     public string DisplayName { get; set; } = "";
     public string CustomStatus { get; set; } = "";
-    public bool IsAdmin { get; set; }
+    public UserRole Role { get; set; }
     public bool IsSuspended { get; set; }
     public string UniversityLogin { get; set; } = "";
 }

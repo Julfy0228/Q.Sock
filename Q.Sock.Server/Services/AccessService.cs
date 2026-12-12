@@ -8,10 +8,10 @@ namespace Q.Sock.Server.Services;
 
 public sealed class AccessService(ChatDbContext db) : IPluginAccess
 {
-    async Task<bool> IPluginAccess.IsAdmin(Guid userId) => (await User(userId)).IsAdmin;
+    async Task<UserRole> IPluginAccess.GetUserRole(Guid userId) => (await User(userId)).Role;
 
     async Task<bool> IPluginAccess.CanManageSpace(Guid spaceId, Guid userId, CancellationToken token) =>
-        (await User(userId)).IsAdmin || await SpaceManagers(userId).ContainsAsync(spaceId, token);
+        (await User(userId)).Role == UserRole.Admin || await SpaceManagers(userId).ContainsAsync(spaceId, token);
 
     Task IPluginAccess.RequireAdmin(Guid userId) => Admin(userId);
 
@@ -32,7 +32,7 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
 
     public async Task Admin(Guid id)
     {
-        if (!(await User(id)).IsAdmin)
+        if ((await User(id)).Role != UserRole.Admin)
             throw new ApiException(403, "Только администратор сервера.");
     }
 
@@ -52,7 +52,7 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
         var p = await Chat(chatId, userId);
         var chat =
             await db.Chats.FindAsync(chatId) ?? throw new ApiException(404, "Чат не найден.");
-        if (p.Role is not ("owner" or "moderator") && !(await User(userId)).IsAdmin &&
+        if (p.Role is not ("owner" or "moderator") && (await User(userId)).Role != UserRole.Admin &&
             (chat.SpaceId is not Guid spaceId || !await SpaceManagers(userId).ContainsAsync(spaceId)))
             throw new ApiException(403, "Недостаточно прав.");
         return chat;
@@ -64,7 +64,7 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
         var chat = await db.Chats.FindAsync(chatId);
         if (chat?.Type == "direct")
             return false;
-        if (participant.Role is "owner" or "moderator" || (await User(userId)).IsAdmin)
+        if (participant.Role is "owner" or "moderator" || (await User(userId)).Role == UserRole.Admin)
             return true;
         return chat?.SpaceId is Guid spaceId && await SpaceManagers(userId).ContainsAsync(spaceId);
     }
@@ -75,7 +75,7 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
             await db.Spaces.FindAsync(spaceId)
             ?? throw new ApiException(404, "Пространство не найдено.");
         var user = await User(userId);
-        var allowed = user.IsAdmin
+        var allowed = user.Role == UserRole.Admin
             ? await db.SpaceMembers.AnyAsync(member => member.SpaceId == spaceId && member.UserId == userId && member.Active)
             : await SpaceManagers(userId).ContainsAsync(spaceId);
         if (!allowed)
@@ -92,14 +92,14 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
             .Select(member => member.SpaceId);
 
     public async Task<bool> HasSpaceOwnerAuthority(SpaceEntity space, Guid userId) =>
-        (await User(userId)).IsAdmin || space.OwnerId == userId;
+        (await User(userId)).Role == UserRole.Admin || space.OwnerId == userId;
 
     public async Task EnsureSpaceMemberManagement(SpaceEntity space, Guid actor, Guid target, bool grantsModerator = false)
     {
         if (space.OwnerId == target || target == actor)
             throw new ApiException(403, "Нельзя менять владельца или собственные права.");
-        var globalAdmin = (await User(actor)).IsAdmin;
-        if (!globalAdmin && await db.Users.AnyAsync(user => user.Id == target && user.IsAdmin))
+        var globalAdmin = (await User(actor)).Role == UserRole.Admin;
+        if (!globalAdmin && await db.Users.AnyAsync(user => user.Id == target && user.Role == UserRole.Admin))
             throw new ApiException(403, "Нельзя ограничить администратора сервера.");
         if (!globalAdmin && space.OwnerId != actor &&
             (grantsModerator || !await SpaceManagers(actor, includeModerators: false).ContainsAsync(space.Id) ||
@@ -109,11 +109,11 @@ public sealed class AccessService(ChatDbContext db) : IPluginAccess
 
     public async Task EnsureSpaceChatTarget(ChatEntity chat, Guid actor, Guid target)
     {
-        if (chat.SpaceId is not Guid spaceId || (await User(actor)).IsAdmin)
+        if (chat.SpaceId is not Guid spaceId || (await User(actor)).Role == UserRole.Admin)
             return;
         var owner = await db.Spaces.Where(space => space.Id == spaceId)
             .Select(space => space.OwnerId).SingleAsync();
-        if (target == owner || await db.Users.AnyAsync(user => user.Id == target && user.IsAdmin)
+        if (target == owner || await db.Users.AnyAsync(user => user.Id == target && user.Role == UserRole.Admin)
             || actor != owner && await SpaceManagers(target).ContainsAsync(spaceId))
             throw new ApiException(403, "Недостаточно прав для управления этим участником.");
     }

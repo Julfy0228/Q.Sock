@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Data;
 using Q.Sock.Server.Entities;
 using Q.Sock.Shared.Models.Auth;
+using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Server.Services;
 
@@ -16,7 +17,7 @@ public static class DatabaseBootstrap
         var login = cfg["Bootstrap:AdminUser"]?.Trim();
         var password = cfg["Bootstrap:AdminPassword"];
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password) ||
-            await db.Users.AnyAsync(existing => existing.IsAdmin))
+            await db.Users.AnyAsync(existing => existing.Role == UserRole.Admin && !existing.IsSuspended))
             return;
 
         var request = new RegisterRequest { UserName = login, Password = password };
@@ -29,7 +30,7 @@ public static class DatabaseBootstrap
         {
             if (user.IsSuspended || !await manager.CheckPasswordAsync(user, request.Password))
                 throw new InvalidOperationException("Bootstrap: логин занят. Для назначения администратора укажите пароль этой учётной записи или другой логин.");
-            user.IsAdmin = true;
+            user.Role = UserRole.Admin;
             EnsureSuccess(await manager.UpdateAsync(user));
             return;
         }
@@ -39,7 +40,7 @@ public static class DatabaseBootstrap
             Id = Guid.NewGuid(),
             UserName = request.UserName.ToLowerInvariant(),
             DisplayName = login,
-            IsAdmin = true,
+            Role = UserRole.Admin,
         };
         EnsureSuccess(await manager.CreateAsync(admin, request.Password));
     }

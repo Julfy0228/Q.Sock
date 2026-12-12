@@ -179,12 +179,12 @@ public sealed class CallService(
         var permission = await access.Chat(c.ChatId, target);
         if (chat is not null)
             await access.EnsureSpaceChatTarget(chat, actor, target);
-        if (!(await access.User(actor)).IsAdmin)
+        if ((await access.User(actor)).Role != UserRole.Admin)
         {
             var spaceOwnerId = chat?.SpaceId is Guid spaceId
                 ? (await db.Spaces.FindAsync(spaceId))?.OwnerId
                 : null;
-            if ((await access.User(target)).IsAdmin || chat?.OwnerId == target || spaceOwnerId == target
+            if ((await access.User(target)).Role == UserRole.Admin || chat?.OwnerId == target || spaceOwnerId == target
                 || chat?.OwnerId != actor && spaceOwnerId != actor &&
                 await access.CanModerateMessages(c.ChatId, target))
                 throw new ApiException(403, "У этого участника достаточно прав, чтобы отклонить ограничение.");

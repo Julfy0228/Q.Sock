@@ -6,7 +6,8 @@ public sealed record PluginChat(Guid Id, Guid? SpaceId, string Type);
 
 public interface IPluginAccess
 {
-    Task<bool> IsAdmin(Guid userId);
+    Task<UserRole> GetUserRole(Guid userId);
+    async Task<bool> IsAdmin(Guid userId) => await GetUserRole(userId) == UserRole.Admin;
     Task<bool> CanManageSpace(Guid spaceId, Guid userId, CancellationToken token = default);
     Task RequireAdmin(Guid userId);
     Task RequireChat(Guid chatId, Guid userId);

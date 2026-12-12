@@ -632,9 +632,6 @@ namespace Q.Sock.Server.Data.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsAdmin")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("INTEGER");
 
@@ -663,6 +660,9 @@ namespace Q.Sock.Server.Data.Migrations
 
                     b.Property<DateTime?>("RegisteredAtUtc")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");

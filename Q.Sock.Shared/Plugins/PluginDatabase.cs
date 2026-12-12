@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Q.Sock.Shared.Models;
 
 namespace Q.Sock.Shared.Plugins;
 
@@ -21,7 +22,7 @@ public sealed class PluginUserRow
     public string? SecurityStamp { get; set; }
     public string? ConcurrencyStamp { get; set; } = Guid.NewGuid().ToString();
     public DateTime? RegisteredAtUtc { get; set; } = DateTime.UtcNow;
-    public bool IsAdmin { get; set; }
+    public UserRole Role { get; set; }
     public bool IsSuspended { get; set; }
     public int AccessFailedCount { get; set; }
     public bool EmailConfirmed { get; set; }
