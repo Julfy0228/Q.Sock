@@ -1,0 +1,46 @@
+import { api } from "../chat/chat-api.js";
+
+export default {
+    setup() {
+        const summary=Vue.ref(null),rows=Vue.ref([]),total=Vue.ref(0),offset=Vue.ref(0);
+        const kind=Vue.ref(""),minMb=Vue.ref(0),busy=Vue.ref(false),error=Vue.ref("");
+        const limit=50;
+        const labels={ok:"В порядке",missing:"Файл отсутствует","size-mismatch":"Размер отличается","invalid-key":"Некорректный ключ",unsafe:"Небезопасный файл",unavailable:"Недоступен"};
+        const kinds={file:"Файлы",image:"Изображения",video:"Видео",audio:"Аудио",voice:"Голосовые",gif:"GIF"};
+        function formatBytes(n){
+            if(n==null)return "Недоступно";
+            const units=["Б","КиБ","МиБ","ГиБ","ТиБ"];
+            let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}
+            return new Intl.NumberFormat("ru-RU",{maximumFractionDigits:i===0?0:1}).format(n)+" "+units[i];
+        }
+        async function run(action){
+            if(busy.value)return;
+            busy.value=true;error.value="";
+            try{await action();}catch(e){error.value=e.message;}finally{busy.value=false;}
+        }
+        async function loadRows(){
+            const data=await api("admin/storage/attachments?"+new URLSearchParams({kind:kind.value,minBytes:Math.round(minMb.value*1048576),offset:offset.value,limit}));
+            rows.value=data.items;total.value=data.total;
+        }
+        function refresh(){return run(async()=>{summary.value=await api("admin/storage/summary");await loadRows();});}
+        function filter(){return run(async()=>{offset.value=0;await loadRows();});}
+        function page(delta){return run(async()=>{offset.value=Math.max(0,offset.value+delta*limit);await loadRows();});}
+        Vue.onMounted(refresh);
+        return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page};
+    },
+    template:`<section class="admin-section">
+        <div class="admin-heading"><h2>Хранилище</h2><button class="btn" :disabled="busy" @click="refresh">Обновить</button></div>
+        <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
+        <div v-if="summary" class="admin-stats">
+            <div><small>Вложения</small><strong>{{summary.total}}</strong></div>
+            <div><small>Объём по данным БД</small><strong>{{formatBytes(summary.bytes)}}</strong></div>
+            <div><small>Неотправленные</small><strong>{{summary.drafts}}</strong></div>
+            <div><small>Свободно на диске</small><strong>{{formatBytes(summary.diskFreeBytes)}}</strong><small>Всего: {{formatBytes(summary.diskTotalBytes)}}</small></div>
+        </div>
+        <section v-if="summary" class="admin-section"><h3>По типам</h3><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Тип</th><th>Количество</th><th>Объём</th></tr></thead><tbody><tr v-for="row in summary.byKind" :key="row.kind"><td>{{kinds[row.kind]??row.kind}}</td><td>{{row.count}}</td><td>{{formatBytes(row.bytes)}}</td></tr></tbody></table></div></section>
+        <h3>Проверка вложений</h3><p class="text-muted">Проверяется наличие и размер файлов. Содержимое, имена и пути скрыты. Неотправленное вложение не считается бесхозным.</p>
+        <form class="form" @submit.prevent="filter"><label class="field">Тип<select class="select" v-model="kind"><option value="">Все типы</option><option v-for="row in summary?.byKind??[]" :key="row.kind" :value="row.kind">{{kinds[row.kind]??row.kind}}</option></select></label><label class="field">Минимальный размер, МиБ<input class="input" type="number" min="0" max="1048576" step="0.1" required v-model.number="minMb"></label><button class="btn" :disabled="busy">Применить фильтр</button></form>
+        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>ID</th><th>Тип</th><th>Размер</th><th>Отправлено</th><th>Целостность</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id"><td>{{row.id}}</td><td>{{kinds[row.kind]??row.kind}}</td><td>{{formatBytes(row.size)}}</td><td>{{row.attached?'Да':'Нет'}}</td><td>{{labels[row.integrity]??row.integrity}}</td></tr></tbody></table><p v-if="!rows.length&&!busy" class="text-muted">Нет вложений</p></div>
+        <div class="admin-heading"><span>Всего: {{total}}</span><div class="admin-actions"><button class="btn" :disabled="busy||offset===0" @click="page(-1)">Назад</button><button class="btn" :disabled="busy||offset+limit>=total" @click="page(1)">Далее</button></div></div>
+    </section>`
+};
