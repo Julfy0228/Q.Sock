@@ -178,9 +178,28 @@ jobs:
           mkdir -p artifacts
           dotnet dev-certs https -ep artifacts/browser-cert.pfx -p qsock-browser-test
           npx playwright install --with-deps chromium
-          npm run test:browser
-          QSOCK_BROWSER_PLUGIN_RESTART=1 npm run test:browser -- plugins-restart.spec.mjs
-          QSOCK_BROWSER_PLUGIN_RESTART=2 npm run test:browser -- plugins-restart.spec.mjs
+          set -euo pipefail
+          # Each suite has its own server process and state. Authentication
+          # throttling stays enabled and is not shared across unrelated suites.
+          result=0
+          for suite in admin calls chat group-calls reconnect; do
+            if ! QSOCK_BROWSER_SUITE="$suite" npm run test:browser -- "(^|/)$suite\\.spec\\.mjs$"; then
+              result=1
+            fi
+          done
+          # Only the three plugin phases share state, deliberately testing restart.
+          if QSOCK_BROWSER_SUITE=plugins npm run test:browser -- plugins.spec.mjs; then
+            if QSOCK_BROWSER_SUITE=plugins QSOCK_BROWSER_PLUGIN_RESTART=1 npm run test:browser -- plugins-restart.spec.mjs; then
+              if ! QSOCK_BROWSER_SUITE=plugins QSOCK_BROWSER_PLUGIN_RESTART=2 npm run test:browser -- plugins-restart.spec.mjs; then
+                result=1
+              fi
+            else
+              result=1
+            fi
+          else
+            result=1
+          fi
+          exit "$result"
       - name: Collect LiveKit logs and stop container
         if: always() && runner.os == 'Linux'
         run: |
@@ -194,12 +213,8 @@ jobs:
         with:
           name: browser-test-report
           path: |
-            artifacts/browser-report
-            artifacts/browser-results
-            artifacts/browser-restart-report
-            artifacts/browser-restart-results
-            artifacts/browser-disabled-report
-            artifacts/browser-disabled-results
+            artifacts/browser-*-report
+            artifacts/browser-*-results
             artifacts/browser-livekit.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4

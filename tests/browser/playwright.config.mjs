@@ -2,9 +2,11 @@ import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 
 const root=resolve(process.env.QSOCK_BROWSER_PACKAGE??"package/server");
-const state=resolve(process.env.QSOCK_BROWSER_STATE??"artifacts/browser-state");
+const suite=process.env.QSOCK_BROWSER_SUITE??"";
+if(suite&&!/^[a-z][a-z-]*$/.test(suite))throw new Error("Invalid browser suite name");
+const state=resolve(process.env.QSOCK_BROWSER_STATE??"artifacts/browser-state"+(suite?"-"+suite:""));
 const phase=process.env.QSOCK_BROWSER_PLUGIN_RESTART;
-const reportSuffix=phase==="1"?"-restart":phase==="2"?"-disabled":"";
+const reportSuffix=(suite?"-"+suite:"")+(phase==="1"?"-restart":phase==="2"?"-disabled":"");
 const cert=resolve(process.env.QSOCK_BROWSER_CERT??"artifacts/browser-cert.pfx");
 export default defineConfig({
     testDir:".",testMatch:"*.spec.mjs",workers:1,fullyParallel:false,timeout:60000,
