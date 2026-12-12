@@ -52,6 +52,7 @@ export default {
             } catch (e) { dialog.value = ""; error.value = e.message; }
         }
         const settingsPage = Vue.ref("");
+        function openAdmin() { location.assign("/admin"); }
         function openProfile(id) {
             if (mobileLayout.value && id === me.value?.id) {
                 openMobileTab("profile");
@@ -720,7 +721,7 @@ export default {
 
         return { mobileTabs, mobileLayout, activeMobileTab, filteredSpaces, openMobileTab, mobileProfilePage,
             moduleUi, moduleScreen, moduleTitle, moduleBusy, decorations, openModule, closeDialog, updatedModule, navigateModule,
-            pinsOnPhone, pinsScreen, pinsTrigger, closeMobilePins, minimizeCall, commitSearch, forward, settingsPage, logout, profileId, openProfile, openSharedChat, sections, channelList, deleteTarget, confirmDelete, openChannel, refreshChannels, me, chats, spaces, selected, space, spaceId, thread, media, showCall, mobileChat, sidebarPage, listSearch,
+            pinsOnPhone, pinsScreen, pinsTrigger, closeMobilePins, minimizeCall, commitSearch, forward, settingsPage, openAdmin, logout, profileId, openProfile, openSharedChat, sections, channelList, deleteTarget, confirmDelete, openChannel, refreshChannels, me, chats, spaces, selected, space, spaceId, thread, media, showCall, mobileChat, sidebarPage, listSearch,
             listInput, listQuery, right, error, incoming, liveEvent, presence, roomPresence, participantsIn, callProfiles, activeCalls, members, sidebarChats,
             channelGroups, dialog, draft, userQuery, people, dialogError, saving, forwarded, pins, jumpTo, hoverSpace,
             search, filterOpen, refreshParticipants, results, searched, searching, searchMore, threadTypists, pinsMore, pinsLoading, loadPins,
@@ -745,7 +746,7 @@ export default {
           <module-control :ui="moduleUi" target="workspace.active-calls" icon="CallOutlined" label="Активные звонки" :active="sidebarPage === 'calls'"
             @activate="sidebarPage = 'calls'; mobileChat = false; scheduleRefresh()" @open="openModule"></module-control>
           <icon-button v-if="me.isAdmin" icon="AdminPanelSettingsOutlined" label="Панель администратора"
-            @click="openDialog('admin')"></icon-button>
+            @click="openAdmin"></icon-button>
           <module-open-buttons :screens="moduleUi.at('sidebar')" @open="openModule"></module-open-buttons>
         </nav>
         <aside class="chat-sidebar"><panel-divider side="left"></panel-divider>
@@ -776,7 +777,7 @@ export default {
           <profile-panel v-if="sidebarPage === 'profile'" class="chat-mobile-profile" :id="me.id" :me="me"
             :presence="presence[me.id]" v-model:page="mobileProfilePage" @updated="me=$event;scheduleRefresh()" @logout="logout">
             <template #actions>
-              <button v-if="me.isAdmin" class="btn" type="button" @click="openDialog('admin')">
+              <button v-if="me.isAdmin" class="btn" type="button" @click="openAdmin">
                 <material-icon name="AdminPanelSettingsOutlined" :size="18"></material-icon>Панель администратора
               </button>
             </template>
