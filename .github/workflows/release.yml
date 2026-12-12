@@ -3,7 +3,7 @@ on:
   push:
     tags: ['server/v*', 'shared/v*']
     branches: [next]
-    paths: ['.github/workflows/release.yml', 'Q.Sock.Shared/Q.Sock.Shared.csproj', 'Q.Sock.Server/Q.Sock.Server.csproj', 'scripts/**', 'tools/**', 'package.json', 'tests/browser/**', 'tests/maintenance-integration.sh', 'tests/maintenance-integration.ps1', 'Q.Sock.Server/wwwroot/js/**', 'Q.Sock.Server/wwwroot/css/**', 'Q.Sock.Server/Pages/**']
+    paths: ['.github/workflows/**', 'Q.Sock.Shared/**', 'Q.Sock.Server/**', 'Q.Sock.Server.Tests/**', 'Q.Sock.slnx', 'scripts/**', 'tools/**', 'package.json', 'tests/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-default-type=module --test tests/module-ui.test.mjs
+      - run: node --experimental-default-type=module --test tests/module-ui.test.mjs tests/chat-client.test.mjs
       - run: dotnet test Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj -c Release
       - name: Validate maintenance helpers
         if: runner.os == 'Linux'

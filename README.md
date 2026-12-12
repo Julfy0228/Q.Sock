@@ -4,20 +4,20 @@
 
 ## Сборка и тестирование
 
-Требуется .NET 10 SDK. Для тестов JSON UI также нужен Node.js 22.
+Требуется .NET 10 SDK. Для тестов JSON UI, переписки и звонков также нужен Node.js 22.
 
 ```sh
 dotnet restore Q.Sock.slnx
 dotnet build Q.Sock.slnx -c Release --no-restore
 dotnet test Q.Sock.slnx -c Release --no-build --no-restore
-node --experimental-default-type=module --test tests/module-ui.test.mjs
+node --experimental-default-type=module --test tests/module-ui.test.mjs tests/chat-client.test.mjs
 ```
 
 GitHub Actions публикует сервер по тегам `server/v*`, а `Q.Sock.Shared.dll` — по тегам `shared/v*`.
 Теги на коммитах, ещё не вошедших в `master`, автоматически публикуются как pre-release и не получают Latest. Теги с суффиксом предварительной версии также публикуются как pre-release. Стабильные серверные релизы разрешены только на коммитах из `master`; Shared никогда не перехватывает Latest.
 Shared не публикуется в NuGet. Для внешнего плагина используется DLL совместимой версии.
 Версия Shared задаётся в его `.csproj` и должна совпадать с тегом `shared/v*`, чтобы серверная и отдельно опубликованная сборки имели одинаковую версию. Имя DLL остаётся `Q.Sock.Shared.dll`.
-Ветка next при изменении release workflow, проектов или установщиков собирает проверочные архивы для обеих ОС без публикации релиза. Ручной запуск Publish components также не публикует релизы без соответствующего тега.
+Ветка next при изменении workflows, исходников сервера и Shared, тестов или установщиков собирает проверочные архивы для обеих ОС без публикации релиза. Ручной запуск Publish components также не публикует релизы без соответствующего тега.
 
 Для локальной сборки Linux:
 
@@ -31,8 +31,8 @@ dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r linux-x64 --self
 
 | Архив | Содержимое |
 | --- | --- |
-| `Q.Sock.Server-0.3.0-win-x64.zip` | Сервер, рантайм .NET и Windows-скрипты обслуживания |
-| `Q.Sock.Server-0.3.0-linux-x64.zip` | Сервер, рантайм .NET и Linux-скрипты обслуживания |
+| `Q.Sock.Server-0.3.1-win-x64.zip` | Сервер, рантайм .NET и Windows-скрипты обслуживания |
+| `Q.Sock.Server-0.3.1-linux-x64.zip` | Сервер, рантайм .NET и Linux-скрипты обслуживания |
 
 ## Установка
 
