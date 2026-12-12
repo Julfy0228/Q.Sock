@@ -98,14 +98,17 @@ jobs:
           dotnet publish Q.Sock.Server/Q.Sock.Server.csproj -c Release -r '${{ matrix.rid }}' --self-contained true "-p:QSockServerVersion=$version" -o package/server
           if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
           New-Item -ItemType Directory -Force package/scripts | Out-Null
-          Copy-Item '${{ matrix.installer }}' package/scripts/
+          $extension = if ('${{ matrix.rid }}' -eq 'linux-x64') { 'sh' } else { 'ps1' }
+          Copy-Item "scripts/*.$extension" package/scripts/
           Copy-Item LICENSE.txt package/
           $archive = "Q.Sock.Server-$version-${{ matrix.rid }}.zip"
           [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path package).Path, (Join-Path $PWD $archive))
           [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $PWD $archive), (Join-Path $PWD 'verify-package'))
           if ('${{ matrix.rid }}' -eq 'linux-x64') {
-            bash -n verify-package/scripts/install.sh
-            if ($LASTEXITCODE -ne 0) { throw 'Invalid installer' }
+            foreach ($script in Get-ChildItem verify-package/scripts/*.sh) {
+              bash -n $script.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Invalid script: $script" }
+            }
             bash verify-package/scripts/install.sh --check
             if ($LASTEXITCODE -ne 0) { throw 'Invalid Linux payload' }
           } else {
