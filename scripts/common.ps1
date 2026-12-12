@@ -84,7 +84,7 @@ function Get-ManagedRelease {
     $release = [IO.Path]::GetFullPath([IO.Path]::GetDirectoryName($action.Execute))
     if (-not $release.StartsWith($releases + '\',[StringComparison]::OrdinalIgnoreCase) -or
         [IO.Path]::GetFileName($action.Execute) -ne 'Q.Sock.Server.exe' -or
-        $action.Argument -ne "--InstanceConfiguration `"$configuration`"" -or
+        $action.Arguments -ne "--InstanceConfiguration `"$configuration`"" -or
         $action.WorkingDirectory -ne $release -or
         -not (Test-Path -LiteralPath $action.Execute -PathType Leaf)) { throw 'Unmanaged startup task.' }
     $c = Get-Content -LiteralPath $configuration -Raw | ConvertFrom-Json
