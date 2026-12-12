@@ -483,6 +483,22 @@ namespace Q.Sock.Server.Data.Migrations
                     b.ToTable("MessageReceipts");
                 });
 
+            modelBuilder.Entity("Q.Sock.Server.Entities.RegistrationInviteEntity", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<string>("CodeHash").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<string>("Label").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<Guid>("CreatedBy").HasColumnType("TEXT");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("ExpiresAtUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("RevokedAtUtc").HasColumnType("TEXT");
+                    b.Property<int>("MaxUses").HasColumnType("INTEGER");
+                    b.Property<int>("UsedCount").HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("CodeHash").IsUnique();
+                    b.ToTable("RegistrationInvites");
+                });
+
             modelBuilder.Entity("Q.Sock.Server.Entities.SettingEntity", b =>
                 {
                     b.Property<string>("Id")

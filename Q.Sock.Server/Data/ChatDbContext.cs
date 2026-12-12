@@ -11,6 +11,8 @@ public partial class ChatDbContext : IdentityDbContext<UserEntity, IdentityRole<
 
     protected ChatDbContext(DbContextOptions options) : base(options) { }
 
+    public DbSet<RegistrationInviteEntity> RegistrationInvites => Set<RegistrationInviteEntity>();
+
     public DbSet<MessageEntity> Messages => Set<MessageEntity>();
     public DbSet<DeviceSessionEntity> DeviceSessions => Set<DeviceSessionEntity>();
 
@@ -20,6 +22,12 @@ public partial class ChatDbContext : IdentityDbContext<UserEntity, IdentityRole<
     {
         base.OnModelCreating(modelBuilder);
         ConfigureMessenger(modelBuilder);
+        modelBuilder.Entity<RegistrationInviteEntity>(entity =>
+        {
+            entity.Property(invite => invite.CodeHash).IsRequired().HasMaxLength(64);
+            entity.Property(invite => invite.Label).IsRequired().HasMaxLength(100);
+            entity.HasIndex(invite => invite.CodeHash).IsUnique();
+        });
 
         modelBuilder
             .Entity<UserEntity>()
