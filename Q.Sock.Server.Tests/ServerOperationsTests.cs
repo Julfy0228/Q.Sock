@@ -25,7 +25,7 @@ public sealed class ServerOperationsTests : ServerFixture
         var admin = await Db.Users.SingleAsync();
 
         Assert.That(admin.UserName, Is.EqualTo("initialadmin"));
-        Assert.That(admin.IsAdmin, Is.True);
+        Assert.That(admin.Role, Is.EqualTo(UserRole.Admin));
         Assert.That(await Users.CheckPasswordAsync(admin, "Fixture password"), Is.True);
     }
 
@@ -37,10 +37,10 @@ public sealed class ServerOperationsTests : ServerFixture
         Configuration["Bootstrap:AdminUser"] = user.UserName;
         Configuration["Bootstrap:AdminPassword"] = "Wrong password";
         Assert.ThrowsAsync<InvalidOperationException>(() => DatabaseBootstrap.Initialize(Services));
-        Assert.That(user.IsAdmin, Is.False);
+        Assert.That(user.Role, Is.EqualTo(UserRole.User));
         Configuration["Bootstrap:AdminPassword"] = "Account password";
         await DatabaseBootstrap.Initialize(Services);
-        Assert.That(user.IsAdmin, Is.True);
+        Assert.That(user.Role, Is.EqualTo(UserRole.Admin));
     }
 
     [Test]
