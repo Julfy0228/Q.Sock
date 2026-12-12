@@ -112,6 +112,11 @@ jobs:
             bash verify-package/scripts/install.sh --check
             if ($LASTEXITCODE -ne 0) { throw 'Invalid Linux payload' }
           } else {
+            foreach ($script in Get-ChildItem verify-package/scripts/*.ps1) {
+              $tokens = $null; $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
+              if ($errors.Count) { throw ($errors | Out-String) }
+            }
             & ./verify-package/scripts/install.ps1 -Check
           }
           if (-not (Test-Path verify-package/server/Q.Sock.Shared.dll -PathType Leaf)) { throw 'Missing Shared DLL' }

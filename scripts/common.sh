@@ -114,7 +114,7 @@ backup_stopped(){
     # No symlinked data or external mounts are followed; custom installations need manual backup.
     [[ -z $(find "$instance" "$data" "$current" -type l -print -quit) ]] || die "Symlinked data: use manual backup."
     temp=$(mktemp "$(dirname "$output")/.qsock-backup-XXXXXXXX")
-    if ! tar --create --gzip --file "$temp" --directory / \
+    if ! tar --create --gzip --hard-dereference --file "$temp" --directory / \
         "${instance#/}" "${data#/}" "${current#/}" "${unit#/}"; then
         rm -f "$temp"; die "Backup failed."
     fi
