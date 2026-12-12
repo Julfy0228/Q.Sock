@@ -238,9 +238,33 @@ public sealed class CallInfo
     public string Status { get; set; } = "live";
 }
 
+public enum RegistrationMode
+{
+    Closed = 0,
+    Open = 1,
+    InviteOnly = 2,
+}
+
 public sealed class ServerPolicy
 {
-    public bool AllowRegistration { get; set; } = true;
+    private RegistrationMode? registrationMode;
+    private bool legacyAllowRegistration = true;
+
+    // Legacy persisted policies and older clients remain readable.
+    // An explicit mode wins regardless of JSON property order.
+    public RegistrationMode RegistrationMode
+    {
+        get => registrationMode ?? (legacyAllowRegistration
+            ? RegistrationMode.Open : RegistrationMode.Closed);
+        set => registrationMode = value;
+    }
+
+    public bool AllowRegistration
+    {
+        get => RegistrationMode == RegistrationMode.Open;
+        set => legacyAllowRegistration = value;
+    }
+
     public int MaxUploadMb { get; set; } = 25;
 }
 
