@@ -162,6 +162,29 @@ test("two browser sessions exchange, edit and receive media messages",async({pag
         await seek(.25);
         await expect(played).not.toHaveAttribute("d","");
         await expect(unplayed).not.toHaveAttribute("d","");
+        const originalSource = await voice.locator("audio").evaluate(audio => {
+            const source = audio.src;
+            Object.defineProperty(audio, "error", {
+                configurable: true, value: { code: 2, message: "Simulated blob read failure" }
+            });
+            audio.dispatchEvent(new Event("error"));
+            delete audio.error;
+            return source;
+        });
+        await expect.poll(() => voice.locator("audio").evaluate(audio => audio.src))
+            .not.toBe(originalSource);
+        await expect.poll(() => voice.locator("audio").evaluate(audio => audio.readyState))
+            .toBeGreaterThanOrEqual(2);
+        expect(await voice.locator("audio").evaluate(async audio => {
+            const response = await fetch(audio.src);
+            return response.headers.get("Content-Type");
+        })).toBe("audio/wav");
+        await expect.poll(() => voice.locator("audio").evaluate(audio => audio.playbackRate)).toBe(1.5);
+        await voice.locator("audio").evaluate(audio => audio.pause());
+        await seek(0);
+        await voice.getByRole("button", { name: "Воспроизвести голосовое" }).click();
+        await expect.poll(() => voice.locator("audio").evaluate(audio => audio.currentTime))
+            .toBeGreaterThan(0);
         expect(errors).toEqual([]);
     }finally{await other.close();}
 });
