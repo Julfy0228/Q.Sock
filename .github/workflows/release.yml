@@ -289,7 +289,7 @@ jobs:
             QSOCK_BROWSER_SUITE=plugins QSOCK_BROWSER_PLUGIN_RESTART=1 npm run test:browser -- plugins-restart.spec.mjs
             QSOCK_BROWSER_SUITE=plugins QSOCK_BROWSER_PLUGIN_RESTART=2 npm run test:browser -- plugins-restart.spec.mjs
           else
-            if [[ "$SUITE" == interface ]]; then suites=(admin admin-management chat); else suites=(calls group-calls reconnect); fi
+            if [[ "$SUITE" == interface ]]; then suites=(admin admin-management chat profile); else suites=(calls group-calls reconnect); fi
             result=0
             for suite in "${suites[@]}"; do
               if ! QSOCK_BROWSER_SUITE="$suite" npm run test:browser -- "(^|/)$suite\.spec\.mjs$"; then result=1; fi

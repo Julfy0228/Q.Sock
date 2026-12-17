@@ -20,7 +20,8 @@ public sealed class MessengerController(
     MessengerService messenger,
     IWebHostEnvironment env,
     IConfiguration configuration,
-    ILogger<MessengerController> logger
+    ILogger<MessengerController> logger,
+    S3AttachmentStorage? objects = null
 ) : ControllerBase
 {
     private Guid Me => User.UserId();
@@ -602,7 +603,7 @@ public sealed class MessengerController(
             throw new ApiException(403, "Можно редактировать свои сообщения.");
         if (r.Text.Trim().Length is < 1 or > 2000)
             throw new ApiException(400, "Текст: 1–2000 символов.");
-        m.Text = r.Text.Trim();
+        await messenger.SetMessageBody(m, r.Text.Trim(), HttpContext.RequestAborted);
         m.EditedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
         await messenger.NotifyChat(chatId, "message", new { changedIds = new[] { id } });
@@ -683,7 +684,13 @@ public sealed class MessengerController(
             await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 await file.CopyToAsync(output, HttpContext.RequestAborted);
             using var storageLease = await StorageMutationGate.Enter(HttpContext.RequestAborted);
-            System.IO.File.Move(staged, Path.Combine(dir, key));
+            if (objects?.Enabled == true)
+            {
+                await using var input = System.IO.File.OpenRead(staged);
+                await objects.PutAttachment(key, input, HttpContext.RequestAborted);
+            }
+            else
+                System.IO.File.Move(staged, Path.Combine(dir, key));
             var entity = new AttachmentEntity
             {
                 Id = Guid.NewGuid(),
@@ -710,15 +717,56 @@ public sealed class MessengerController(
     [HttpGet("files/{id:guid}")]
     public async Task<IActionResult> Download(Guid id)
     {
-        var f =
-            await db.Attachments.FindAsync(id) ?? throw new ApiException(404, "Файл не найден.");
-        await access.Chat(f.ChatId, Me);
-        if (f.MessageId == null && f.UploadedBy != Me)
-            throw new ApiException(403, "Файл ещё не отправлен.");
+        var f = await db.Attachments.FindAsync(id);
+        if (f is null)
+        {
+            logger.LogDebug("Attachment {AttachmentId} has no database record", id);
+            throw new ApiException(404, "Файл не найден.");
+        }
+        try
+        {
+            await access.Chat(f.ChatId, Me);
+            if (f.MessageId == null && f.UploadedBy != Me)
+                throw new ApiException(403, "Файл ещё не отправлен.");
+        }
+        catch (ApiException)
+        {
+            logger.LogDebug("Access check rejected attachment {AttachmentId} in chat {ChatId}", id, f.ChatId);
+            throw;
+        }
         var directory = configuration["Storage:Directory"] ?? Path.Combine(env.ContentRootPath, "storage");
         var file = new FileInfo(Path.Combine(directory, f.StorageKey));
+        if (objects?.Enabled == true)
+        {
+            // Keep an open handle to the local copy while migration can unlink it.
+            try
+            {
+                var local = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                    65536, useAsync: true);
+                Response.Headers.CacheControl = "private, no-cache";
+                return File(local, "application/octet-stream", f.Name);
+            }
+            catch (IOException failure) when (failure is FileNotFoundException or DirectoryNotFoundException) { }
+
+            var response = await objects.OpenAttachment(f.StorageKey, HttpContext.RequestAborted);
+            if (response is not null)
+            {
+                HttpContext.Response.RegisterForDispose(response);
+                if (response.ContentLength != f.Size)
+                    logger.LogWarning("S3 attachment {AttachmentId} has {ActualBytes} bytes instead of {ExpectedBytes}",
+                        id, response.ContentLength, f.Size);
+                Response.Headers.CacheControl = "private, no-cache";
+                return File(response.ResponseStream, "application/octet-stream", f.Name);
+            }
+        }
         if (!file.Exists)
+        {
+            logger.LogWarning("Attachment {AttachmentId} ({Kind}) in chat {ChatId} is missing from storage", id, f.Kind, f.ChatId);
             throw new ApiException(404, "Файл не найден.");
+        }
+        if (file.Length != f.Size)
+            logger.LogWarning("Attachment {AttachmentId} size differs from metadata: {ActualBytes} bytes instead of {ExpectedBytes}",
+                id, file.Length, f.Size);
 
         Response.Headers.CacheControl = "private, no-cache";
         return new PhysicalFileResult(file.FullName, "application/octet-stream")

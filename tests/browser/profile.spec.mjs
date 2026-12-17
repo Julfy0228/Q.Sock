@@ -34,4 +34,24 @@ test("profile opens from both identity blocks and displays saved details and sha
     await profile.getByRole("button", { name: "Profile test peer" }).click();
     await expect(profile).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Сообщение", exact: true })).toBeVisible();
+
+    await page.route("https://raw.githubusercontent.com/Julfy0228/Q.Sock.Docs/main/docs/**", route => {
+        const path = new URL(route.request().url()).pathname.split("/").at(-1);
+        const body = path === "navigation.json"
+            ? JSON.stringify({ home: "index.md", pages: [{ path: "index.md", title: "Начало" }, { path: "chat.md", title: "Разговоры" }] })
+            : path === "chat.md" ? "# Как отправить сообщение\n\nОткройте чат." : "# Руководство";
+        return route.fulfill({ body, headers: { "Access-Control-Allow-Origin": "*" } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Назад к списку", exact: true }).click();
+    await page.getByRole("button", { name: "Профиль", exact: true }).click();
+    await page.getByRole("button", { name: "Справка", exact: true }).click();
+    const help = page.locator(".help-workspace");
+    await expect(help.getByRole("navigation", { name: "Статьи" })).toBeVisible();
+    await expect(help.locator(".help-article")).not.toBeVisible();
+    await help.getByRole("button", { name: "Разговоры", exact: true }).click();
+    await expect(help.getByRole("heading", { name: "Как отправить сообщение" })).toBeVisible();
+    await expect(help.getByRole("navigation", { name: "Статьи" })).not.toBeVisible();
+    await help.getByRole("button", { name: "К списку статей" }).click();
+    await expect(help.getByRole("navigation", { name: "Статьи" })).toBeVisible();
 });

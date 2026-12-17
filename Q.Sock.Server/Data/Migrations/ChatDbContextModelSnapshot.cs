@@ -462,6 +462,8 @@ namespace Q.Sock.Server.Data.Migrations
                     b.HasIndex("SenderId", "ClientOperationId")
                         .IsUnique();
 
+                    b.Property<Guid?>("BodyVersion").HasColumnType("TEXT");
+
                     b.ToTable("Messages");
                 });
 
@@ -605,6 +607,10 @@ namespace Q.Sock.Server.Data.Migrations
 
                     b.HasKey("SpaceId", "Id");
 
+                    b.Property<string>("MentionId").HasColumnType("TEXT");
+
+                    b.HasIndex("SpaceId", "MentionId").IsUnique();
+
                     b.ToTable("SpaceRoles");
                 });
 
@@ -684,6 +690,9 @@ namespace Q.Sock.Server.Data.Migrations
                     b.Property<DateTime?>("RegisteredAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("RegistrationInviteId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Role")
                         .HasColumnType("INTEGER");
 
@@ -710,6 +719,8 @@ namespace Q.Sock.Server.Data.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("RegistrationInviteId");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });

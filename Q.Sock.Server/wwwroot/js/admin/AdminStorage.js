@@ -8,6 +8,36 @@ export default {
         const kind=Vue.ref(""),minMb=Vue.ref(0),busy=Vue.ref(false),error=Vue.ref("");
         const limit=50;
         const orphans=Vue.ref(null),cleanupResult=Vue.ref(null);
+        const migration = Vue.ref(null);
+        const migrating = Vue.ref(false);
+        let migrationRequest;
+        function stopMigration() { migrationRequest?.abort(); }
+        Vue.onBeforeUnmount(stopMigration);
+        function migrate() {
+            if (busy.value || !confirm("Перенести данные в S3? Сервер удалит локальные файлы и изображения только после проверки.")) return;
+            return run(async () => {
+                migrationRequest = new AbortController();
+                const { signal } = migrationRequest;
+                migrating.value = true;
+                migration.value = { migrated: 0, complete: false };
+                try {
+                    while (!signal.aborted) {
+                        const batch = await api("admin/storage/s3/migrate", { method: "POST", signal });
+                        migration.value.migrated += batch.migrated;
+                        if (!batch.more) {
+                            migration.value.complete = true;
+                            await loadRows();
+                            break;
+                        }
+                    }
+                } catch (failure) {
+                    if (!signal.aborted) throw failure;
+                } finally {
+                    migrating.value = false;
+                    migrationRequest = null;
+                }
+            });
+        }
         function cleanup(){
             if(busy.value||!orphans.value?.count)return;
             if(!confirm("Безвозвратно удалить до 100 бесхозных файлов старше 24 часов? Сервер повторно проверит отсутствие ссылок в базе."))return;
@@ -41,7 +71,7 @@ export default {
         function filter(){return run(async()=>{offset.value=0;await loadRows();});}
         function page(delta){return run(async()=>{offset.value=Math.max(0,offset.value+delta*limit);await loadRows();});}
         Vue.onMounted(refresh);
-        return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan,cleanup,cleanupResult};
+        return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan,cleanup,cleanupResult,migrate,migration,migrating,stopMigration};
     },
     template:`<section class="admin-section">
         <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
@@ -54,6 +84,15 @@ export default {
         </div>
         <section v-if="summary" class="admin-section"><h3>По типам</h3><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Тип</th><th>Количество</th><th>Объём</th></tr></thead><tbody><tr v-for="row in summary.byKind" :key="row.kind"><td>{{kinds[row.kind]??row.kind}}</td><td>{{row.count}}</td><td>{{formatBytes(row.bytes)}}</td></tr></tbody></table></div></section>
         <section class="admin-section"><h3>Бесхозные файлы</h3><p class="text-muted">Поиск файлов старше 24 часов, на которые нет ссылок в базе. Проверка не удаляет данные.</p><div class="admin-actions"><button class="btn" :disabled="busy" @click="scan"><material-icon name="SearchOutlined" :size="18"></material-icon>Проверить хранилище</button><button class="btn chat-danger" :disabled="busy||!orphans?.count" @click="cleanup"><material-icon name="DeleteOutlineOutlined" :size="18"></material-icon>Удалить до 100 бесхозных файлов</button></div><p v-if="cleanupResult" role="status">Удалено: {{cleanupResult.deleted}}. Освобождено: {{formatBytes(cleanupResult.bytes)}}. Пропущено: {{cleanupResult.skipped}}. Ошибок: {{cleanupResult.failed}}.</p><div v-if="orphans" class="admin-stats" role="status"><div><small>Кандидаты на очистку</small><strong>{{orphans.count}}</strong></div><div><small>Потенциально освободится</small><strong>{{formatBytes(orphans.bytes)}}</strong></div><div><small>Пропущено</small><strong>{{orphans.skipped}}</strong></div></div></section>
+        <section v-if="summary?.s3Enabled" class="admin-section">
+            <button type="button" class="btn" :disabled="busy" @click="migrate">
+                <material-icon name="CloudUploadOutlined" :size="18" aria-hidden="true"></material-icon>Перенести данные в S3
+            </button>
+            <button v-if="migrating" type="button" class="btn" @click="stopMigration">
+                <material-icon name="StopOutlined" :size="18" aria-hidden="true"></material-icon>Остановить перенос
+            </button>
+            <p v-if="migration" role="status">Перенесено {{ migration.migrated }}. {{ migration.complete ? 'Перенос завершён.' : migrating ? 'Перенос продолжается.' : 'Перенос можно продолжить.' }}</p>
+        </section>
         <h3>Проверка вложений</h3><p class="text-muted">Проверяется наличие и размер файлов. Содержимое, имена и пути скрыты. Неотправленное вложение не считается бесхозным.</p>
         <form class="form" @submit.prevent="filter"><label class="field">Тип<span class="select-wrap"><select class="select" v-model="kind"><option value="">Все типы</option><option v-for="row in summary?.byKind??[]" :key="row.kind" :value="row.kind">{{kinds[row.kind]??row.kind}}</option></select></span></label><label class="field">Минимальный размер, МиБ<input-shell icon="AttachFileOutlined"><input class="input" type="number" min="0" max="1048576" step="0.1" placeholder="Например, 10" required v-model.number="minMb"></input-shell></label><button class="btn" :disabled="busy"><material-icon name="FilterListOutlined" :size="18"></material-icon>Применить фильтр</button></form>
         <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>ID</th><th>Тип</th><th>Размер</th><th>Отправлено</th><th>Целостность</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id"><td>{{row.id}}</td><td>{{kinds[row.kind]??row.kind}}</td><td>{{formatBytes(row.size)}}</td><td>{{row.attached?'Да':'Нет'}}</td><td>{{labels[row.integrity]??row.integrity}}</td></tr></tbody></table><p v-if="!rows.length&&!busy" class="admin-table-empty text-muted">Нет вложений</p></div>

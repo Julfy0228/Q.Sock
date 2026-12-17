@@ -20,7 +20,7 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
     await editor.getByLabel("Пароль",{exact:true}).fill("browser managed password");
     await editor.getByRole("button",{name:"Создать",exact:true}).click();
     await expect(page.getByText("Профиль сохранён.",{exact:true})).toBeVisible();
-    await page.getByRole("textbox",{name:"Поиск пользователей"}).fill("adminmanaged");
+    await page.getByRole("searchbox",{name:"Поиск пользователей"}).fill("adminmanaged");
     await button(page,"Найти").click();
     const userRow=row(page,"@adminmanaged");
     await expect(userRow).toContainText("Пользователь");
@@ -74,7 +74,7 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
         userName:"unusedaccount",displayName:"Unused account",password:"Unused test password"
     });
     expect(discarded.status).toBe(201);
-    await page.getByRole("textbox",{name:"Поиск пользователей"}).fill("unusedaccount");
+    await page.getByRole("searchbox",{name:"Поиск пользователей"}).fill("unusedaccount");
     await button(page,"Найти").click();
     await row(page,"@unusedaccount").getByRole("button",{name:"Изменить"}).click();
     await profileEditor.getByRole("button",{name:"Удалить аккаунт",exact:true}).click();
@@ -136,7 +136,7 @@ test("admin manages accounts, sessions, space roles and audit",async({page,brows
     await expect(page.getByText("Кандидаты на очистку",{exact:true})).toBeVisible();
     await expect(button(page,"Удалить до 100 бесхозных файлов")).toBeDisabled();
     await button(page,"Журнал действий").click();
-    for(const action of ["user.create","user.profile.update","user.password.reset","user.access.update","user.delete","space.role.create","space.role.assign","space.owner.transfer"]){
+    for(const action of ["Создан аккаунт","Изменён профиль аккаунта","Сброшен пароль","Изменены права аккаунта","Удалён аккаунт","Создана роль","Изменены роли участника","Передано владение пространством"]){
         await expect(page.getByRole("cell",{name:action,exact:true}).first()).toBeVisible();
     }
     expect(errors).toEqual([]);

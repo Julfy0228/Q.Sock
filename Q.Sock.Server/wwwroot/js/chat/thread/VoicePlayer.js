@@ -3,7 +3,7 @@ import { waveformSize, waveformPeaks, compressWaveform, audioTime, waveformPaths
 export default {
     props: { src: String, blob: Blob },
     emits: ["failed"],
-    setup(props) {
+    setup(props, { emit }) {
         const audio=Vue.ref(null), wave=Vue.ref(null), playing=Vue.ref(false);
         const current=Vue.ref(0), duration=Vue.ref(0), count=Vue.ref(42), rate=Vue.ref(1);
         const peaks=Vue.ref(Array(waveformSize).fill(.15));
@@ -29,7 +29,9 @@ export default {
                 if(!alive)return;
                 duration.value=decoded.duration;
                 peaks.value=waveformPeaks(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i)));
-            }catch{/* Native playback remains available. */}
+            } catch (error) {
+                if (alive) emit("failed", { source: "waveform", errorName: error.name, terminal: false });
+            }
             finally{await context?.close().catch(()=>{});}
         },{immediate:true});
         function sync(){
@@ -37,18 +39,33 @@ export default {
             playing.value=!player.paused;current.value=player.currentTime;
             if(Number.isFinite(player.duration))duration.value=player.duration;
         }
-        async function toggle(){
-            if(!audio.value)return;
-            if(audio.value.paused){try{await audio.value.play();}catch{}}
-            else audio.value.pause();
+        function mediaError(event) {
+            const player = event.target;
+            if (!player.error) return;
+            emit("failed", {
+                source: "audio.error", code: player.error.code, readyState: player.readyState,
+                networkState: player.networkState, terminal: true
+            });
+        }
+        async function toggle() {
+            const player = audio.value;
+            if (!player) return;
+            if (!player.paused) { player.pause(); return; }
+            try { await player.play(); }
+            catch (error) {
+                if (audio.value === player && error.name !== "AbortError")
+                    emit("failed", { source: "audio.play", errorName: error.name,
+                        code: player.error?.code, readyState: player.readyState,
+                        networkState: player.networkState, terminal: error.name === "NotSupportedError" });
+            }
         }
         function seek(event){if(audio.value&&duration.value>0){audio.value.currentTime=Number(event.target.value);sync();}}
         function changeRate(){const rates=[1,1.5,2];rate.value=rates[(rates.indexOf(rate.value)+1)%rates.length];if(audio.value)audio.value.playbackRate=rate.value;}
         const paths=Vue.computed(()=>waveformPaths(bars.value,progress.value));
-        return {audio,wave,playing,current,duration,rate,paths,sync,toggle,seek,changeRate,time:audioTime};
+        return {audio,wave,playing,current,duration,rate,paths,sync,toggle,seek,changeRate,mediaError,time:audioTime};
     },
     template:`<div class="chat-voice">
-        <audio ref="audio" :src="src" preload="metadata" @error="$emit('failed')" @timeupdate="sync" @seeked="sync" @durationchange="sync" @play="sync" @pause="sync" @ended="sync"></audio>
+        <audio v-if="src" ref="audio" :src="src" preload="metadata" @error="mediaError" @timeupdate="sync" @seeked="sync" @durationchange="sync" @play="sync" @pause="sync" @ended="sync"></audio>
         <button type="button" class="chat-icon-btn chat-file-download voice-play" :aria-label="playing?'Пауза':'Воспроизвести голосовое'" :disabled="!src" @click="toggle"><material-icon :name="playing?'PauseOutlined':'PlayArrowOutlined'" :size="23"></material-icon></button>
         <div class="chat-wave-content"><div class="chat-wave" ref="wave">
             <svg viewBox="0 0 256 28" preserveAspectRatio="none" aria-hidden="true">

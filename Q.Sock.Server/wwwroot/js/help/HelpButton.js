@@ -3,7 +3,9 @@ import { loadArticle, loadHelpIndex } from "../services/help.js";
 
 export default {
     components: { MarkdownArticle },
-    setup() {
+    props: { inline: Boolean },
+    emits: ["exit"],
+    setup(props, { emit }) {
         const dialog = Vue.ref(null);
         const body = Vue.ref(null);
         const pages = Vue.ref([]);
@@ -12,6 +14,7 @@ export default {
         const trail = Vue.ref([]);
         const loading = Vue.ref(false);
         const error = Vue.ref("");
+        const articleOpen = Vue.ref(false);
         let revision = 0;
 
         async function navigate(path, hash = "", remember = true) {
@@ -71,23 +74,37 @@ export default {
             if (!source.value) void load();
         }
 
-        return { dialog, body, pages, source, current, trail, loading, error, navigate, back, load, show };
+        function choose(path) {
+            articleOpen.value = true;
+            void navigate(path);
+        }
+
+        function exit() {
+            if (props.inline) emit("exit");
+            else dialog.value.close();
+        }
+
+        Vue.onMounted(() => { if (props.inline) void load(); });
+
+        return { dialog, body, pages, source, current, trail, loading, error, navigate, back, load, show, choose, exit, articleOpen };
     },
-    template: `<button type="button" class="btn help-button" aria-label="Справка" title="Справка" @click="show">
+    template: `<button v-if="!inline" type="button" class="btn help-button" aria-label="Справка" title="Справка" @click="show">
         <material-icon name="HelpOutlineOutlined" :size="21"></material-icon></button>
-        <teleport to="body"><dialog ref="dialog" class="help-dialog" aria-label="Справка" @click.self="dialog.close()">
-            <section class="help-window">
+        <teleport to="body" :disabled="inline"><component :is="inline ? 'div' : 'dialog'" ref="dialog" :class="inline ? 'help-workspace' : 'help-dialog'" aria-label="Справка" @click.self="!inline && exit()">
+            <section class="help-window" :class="{ 'help-article-open': articleOpen }">
                 <header class="help-header">
                     <button class="btn help-icon" type="button" aria-label="Вернуться к предыдущей статье" :disabled="!trail.length" @click="back">
                         <material-icon name="ArrowBackOutlined" :size="20"></material-icon></button>
                     <h2>Справка</h2>
-                    <button class="btn help-icon" type="button" aria-label="Закрыть справку" @click="dialog.close()">
+                    <button v-if="articleOpen" class="btn help-icon help-mobile-back" type="button" aria-label="К списку статей" @click="articleOpen = false">
+                        <material-icon name="ListOutlined" :size="20"></material-icon></button>
+                    <button class="btn help-icon" type="button" aria-label="Закрыть справку" @click="exit">
                         <material-icon name="CloseOutlined" :size="20"></material-icon></button>
                 </header>
                 <div class="help-layout">
                     <nav v-if="pages.length" class="help-nav" aria-label="Статьи">
                         <button v-for="page in pages" :key="page.path" type="button" class="btn"
-                            :aria-current="page.path === current?.path ? 'page' : null" @click="navigate(page.path)">
+                            :aria-current="page.path === current?.path ? 'page' : null" @click="choose(page.path)">
                             {{ page.title }}</button>
                     </nav>
                     <div class="help-content" ref="body" :aria-busy="loading">
@@ -101,5 +118,5 @@ export default {
                     </div>
                 </div>
             </section>
-        </dialog></teleport>`
+        </component></teleport>`
 };

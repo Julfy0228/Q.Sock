@@ -100,6 +100,7 @@ public sealed class LegacyDatabaseUpgradeTests
             Assert.That(user.UserName, Is.EqualTo("legacyuser"));
             Assert.That(user.PasswordHash, Is.EqualTo("test-hash"));
             Assert.That(user.Role, Is.EqualTo(UserRole.Admin));
+            Assert.That(user.RegisteredAtUtc, Is.EqualTo(new DateTime(2026, 12, 1, 10, 0, 0)));
             Assert.That(user.AvatarData, Is.EqualTo(new byte[] { 1, 2, 3 }));
             Assert.That(space.Name, Is.EqualTo("Legacy space"));
             Assert.That(space.AvatarData, Is.EqualTo(new byte[] { 4, 5 }));

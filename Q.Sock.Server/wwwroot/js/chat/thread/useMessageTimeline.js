@@ -87,7 +87,8 @@ export function useMessageTimeline(props, error, onRead, onResize) {
         if (!node?.clientHeight) return;
         const previous = lastTop;
         lastTop = node.scrollTop;
-        followEnd = !hasNewer.value && bottomDistance() < endThreshold;
+        if (hasNewer.value || Math.abs(node.scrollTop - previous) > 1 || bottomDistance() < endThreshold)
+            followEnd = !hasNewer.value && bottomDistance() < endThreshold;
         if (!loading.value && node.scrollTop < previous - 1 && node.scrollTop < pageThreshold && hasOlder.value)
             void load({ older: true });
         else if (!loading.value && node.scrollTop > previous + 1 && bottomDistance() < pageThreshold && hasNewer.value)

@@ -35,6 +35,17 @@ public sealed partial class SpacesController
             ? new SpaceRoleEntity { SpaceId = id, Id = Guid.NewGuid() }
             : await db.SpaceRoles.FindAsync(id, request.Id)
                 ?? throw new ApiException(404, "Роль не найдена.");
+        if (request.MentionId is { } input)
+        {
+            var mentionId = input.Trim().ToLowerInvariant();
+            if (mentionId.Length > 32 || mentionId == "all" || mentionId.StartsWith("role-", StringComparison.Ordinal) ||
+                mentionId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-')))
+                throw new ApiException(400, "ID упоминания может содержать латинские буквы, цифры, дефис или подчёркивание.");
+            if (mentionId.Length != 0 && await db.SpaceRoles.AnyAsync(other =>
+                    other.SpaceId == id && other.Id != role.Id && other.MentionId == mentionId))
+                throw new ApiException(409, "Такое упоминание уже занято другой ролью.");
+            role.MentionId = mentionId.Length == 0 ? null : mentionId;
+        }
         if (role.CanAdminister || request.CanAdminister)
             await RequireAdministrativeRoleAccess(space);
         role.CanAdminister = request.CanAdminister;
@@ -124,6 +135,7 @@ internal static class SpaceRolesControllerData
     {
         Id = role.Id,
         Name = role.Name,
+        MentionId = role.MentionId,
         Color = role.Color,
         Position = role.Position,
         SeparateSection = role.SeparateSection,

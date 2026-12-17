@@ -385,6 +385,7 @@ export default {
             const edit = editing.value;
             if (edit && !editText.value.trim()) return;
             const original = sendOriginal.value;
+            const focusWasInComposer = document.activeElement?.closest(".chat-compose-area")?.contains(composer.value);
             let sent = false;
             sending.value = true;
             error.value = "";
@@ -410,6 +411,11 @@ export default {
                 if (props.chat.id === chatId && !disposed) error.value = failure.message;
             } finally {
                 sending.value = false;
+                if (focusWasInComposer && props.chat.id === chatId && !disposed) {
+                    await Vue.nextTick();
+                    if (document.activeElement === document.body || document.activeElement?.closest(".chat-compose-area")?.contains(composer.value))
+                        composer.value?.focus({ preventScroll: true });
+                }
                 if (sent && props.chat.id === chatId && !disposed) {
                     if (edit) await refreshVisible([edit.id]);
                     else if (hasNewer.value) await load({ latest: true });

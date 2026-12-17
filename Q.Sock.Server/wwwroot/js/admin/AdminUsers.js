@@ -2,9 +2,10 @@ import { api } from "../chat/chat-api.js";
 import IconButton from "../components/IconButton.js";
 import SelectField from "../components/SelectField.js";
 import TextField from "../components/TextField.js";
+import Avatar from "../chat/components/Avatar.js";
 
 export default {
-    components: { IconButton, SelectField, TextField },
+    components: { Avatar, IconButton, SelectField, TextField },
     setup() {
         const rows = Vue.ref([]), total = Vue.ref(0), offset = Vue.ref(0), search = Vue.ref("");
         const selected = Vue.ref(null), creating = Vue.ref(false), password = Vue.ref("");
@@ -98,16 +99,15 @@ export default {
             confirmDelete,find,page,open,close,resetEditor,saveProfile,saveAccess,resetPassword,revoke,deleteAccount };
     },
     template: `<section class="admin-section" aria-label="Пользователи">
-        <div class="admin-heading"><button class="btn btn-primary" type="button" :disabled="busy" @click="open(null)">
-            <material-icon name="PersonAddOutlined" :size="18"></material-icon>Создать аккаунт</button></div>
         <p v-if="error && !selected && !creating" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <p v-if="status && !selected && !creating" class="feedback" data-kind="success" role="status">{{status}}</p>
         <form class="admin-search" @submit.prevent="find">
-            <input-shell icon="SearchOutlined"><input class="input" v-model="search" maxlength="100" placeholder="Логин или имя" aria-label="Поиск пользователей"></input-shell>
+            <search-box><input class="input" type="search" v-model="search" maxlength="100" placeholder="Логин или имя" aria-label="Поиск пользователей"></search-box>
             <button class="btn" :disabled="busy"><material-icon name="SearchOutlined" :size="18"></material-icon>Найти</button>
+            <button class="btn btn-primary" type="button" :disabled="busy" @click="open(null)"><material-icon name="PersonAddOutlined" :size="18"></material-icon>Создать аккаунт</button>
         </form>
-        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Пользователь</th><th>Роль</th><th>Статус</th><th></th></tr></thead>
-        <tbody><tr v-for="row in rows" :key="row.id"><td><strong>{{row.displayName}}</strong><small class="text-muted">{{'@' + row.userName}}</small></td>
+        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Пользователь</th><th>Роль</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody><tr v-for="row in rows" :key="row.id"><td><div class="admin-user-cell"><avatar :id="row.id" :name="row.displayName" :version="row.avatarVersion" :size="30" decorative></avatar><span><strong>{{row.displayName}}</strong><small class="text-muted">{{'@' + row.userName}}</small></span></div></td>
         <td>{{row.role === 1 ? 'Администратор' : 'Пользователь'}}</td><td>{{row.isSuspended ? 'Заблокирован' : 'Активен'}}</td>
         <td><icon-button icon="EditOutlined" label="Изменить" :disabled="busy" @click="open(row)"></icon-button></td></tr></tbody></table>
         <p v-if="!rows.length && !busy" class="text-muted">Нет записей</p></div>

@@ -10,6 +10,7 @@ export default {
         const label = Vue.ref(""), maxUses = Vue.ref(1), validHours = Vue.ref(24);
         const created = Vue.ref(null), mode = Vue.ref(null);
         const editor = Vue.ref(null), editorOpen = Vue.ref(false);
+        const usage = Vue.ref(null), usageDialog = Vue.ref(null), usageOffset = Vue.ref(0), usagePage = Vue.ref(null);
         const editorTitle = Vue.useId();
         const limit = 50;
         const now = Vue.ref(Date.now());
@@ -85,10 +86,22 @@ export default {
                 await loadRows();
             });
         }
+        function listUses(offset = 0) {
+            return run(async () => {
+                usagePage.value = await api("admin/invites/" + usage.value.id + "/users?" + new URLSearchParams({ offset, limit }));
+                usageOffset.value = offset;
+            });
+        }
+        async function openUses(row) {
+            usage.value = row;
+            usagePage.value = null;
+            usageDialog.value.showModal();
+            await listUses();
+        }
         const dateLabel = value => new Date(value).toLocaleString("ru-RU");
         Vue.onMounted(refresh);
         return {rows,total,offset,limit,busy,error,status,label,maxUses,validHours,created,mode,state,dateLabel,refresh,page,create,copy,
-            editor,editorOpen,editorTitle,openEditor,closeEditor,resetEditor,revoke};
+            editor,editorOpen,editorTitle,openEditor,closeEditor,resetEditor,revoke,usage,usageDialog,usageOffset,usagePage,listUses,openUses};
     },
     template: `<section class="admin-section">
         <div class="admin-heading">
@@ -96,18 +109,30 @@ export default {
             <button class="btn btn-primary" type="button" :disabled="busy" @click="openEditor"><material-icon name="PersonAddOutlined" :size="18"></material-icon>Создать приглашение</button>
         </div>
         <p v-if="mode !== null && mode !== 2" class="text-muted">Сейчас регистрация не требует приглашений или закрыта. Включите режим «По приглашениям» в настройках сервера.</p>
-        <p v-if="error && !editorOpen" class="feedback" data-kind="error" role="alert">{{error}}</p>
+        <p v-if="error && !editorOpen && !usage" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <p v-if="status && !editorOpen" class="feedback" data-kind="success" role="status">{{status}}</p>
-        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название / ID</th><th>Создано</th><th>Действует до</th><th>Использовано</th><th>Осталось</th><th>Статус</th><th>Действия</th></tr></thead>
-            <tbody><tr v-for="row in rows" :key="row.id"><td>{{row.label||'Без названия'}}<small>{{row.id}}</small></td><td>{{dateLabel(row.createdAtUtc)}}</td><td>{{dateLabel(row.expiresAtUtc)}}</td><td>{{row.usedCount}} / {{row.maxUses}}</td><td>{{state(row)==='Действует'?Math.max(0,row.maxUses-row.usedCount):0}}</td><td>{{state(row)}}</td><td>
-                <button class="btn chat-danger" type="button" :disabled="busy||!!row.revokedAtUtc" @click="revoke(row)">
-                    <material-icon name="BlockOutlined" :size="18"></material-icon>Отозвать
-                </button></td></tr></tbody>
+        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Кто создал</th><th>Создано</th><th>Действует до</th><th>Использовано</th><th>Осталось</th><th>Статус</th><th>Действия</th></tr></thead>
+            <tbody><tr v-for="row in rows" :key="row.id"><td>{{row.label||'Без названия'}}</td><td>{{row.creatorLogin ? '@' + row.creatorLogin : '—'}}</td><td>{{dateLabel(row.createdAtUtc)}}</td><td>{{dateLabel(row.expiresAtUtc)}}</td><td>{{row.usedCount}} / {{row.maxUses}}</td><td>{{state(row)==='Действует'?Math.max(0,row.maxUses-row.usedCount):0}}</td><td>{{state(row)}}</td><td><div class="admin-actions">
+                <icon-button icon="PeopleOutlineOutlined" label="Кто использовал" :disabled="busy || !row.usedCount" @click="openUses(row)"></icon-button>
+                <icon-button icon="BlockOutlined" label="Отозвать" danger :disabled="busy || !!row.revokedAtUtc" @click="revoke(row)"></icon-button>
+                </div></td></tr></tbody>
         </table><p v-if="!rows.length&&!busy" class="admin-table-empty text-muted">Приглашений пока нет.</p></div>
         <div class="admin-heading"><span>Всего: {{total}}</span><div class="admin-actions">
             <icon-button icon="ChevronLeftOutlined" label="Назад" :disabled="busy||offset===0" @click="page(-1)"></icon-button>
             <icon-button icon="ChevronRightOutlined" label="Далее" :disabled="busy||offset+limit>=total" @click="page(1)"></icon-button>
         </div></div>
+        <dialog ref="usageDialog" class="card chat-modal admin-editor" aria-label="Кто использовал приглашение" @close="usage = null" @cancel="busy && $event.preventDefault()">
+            <header><h2>Кто использовал приглашение</h2><icon-button icon="CloseOutlined" label="Закрыть" :disabled="busy" @click="usageDialog.close()"></icon-button></header>
+            <p v-if="error && usage" class="feedback" data-kind="error" role="alert">{{ error }}</p>
+            <template v-if="usagePage">
+                <ul><li v-for="user in usagePage.items" :key="user.userName">{{ user.displayName }} · @{{ user.userName }}</li></ul>
+                <p v-if="usagePage.untracked" class="text-muted">Регистраций без доступных сведений: {{ usagePage.untracked }}</p>
+                <div class="admin-actions" v-if="usagePage.total > limit">
+                    <icon-button icon="ChevronLeftOutlined" label="Назад" :disabled="busy || !usageOffset" @click="listUses(usageOffset-limit)"></icon-button>
+                    <icon-button icon="ChevronRightOutlined" label="Далее" :disabled="busy || usageOffset+limit>=usagePage.total" @click="listUses(usageOffset+limit)"></icon-button>
+                </div>
+            </template>
+        </dialog>
         <dialog ref="editor" class="card chat-modal admin-editor" :aria-labelledby="editorTitle" @cancel.prevent="closeEditor" @close="resetEditor">
             <header><h2 :id="editorTitle">{{created ? 'Ссылка для регистрации' : 'Создать приглашение'}}</h2>
                 <icon-button icon="CloseOutlined" label="Закрыть" :disabled="busy" @click="closeEditor"></icon-button>

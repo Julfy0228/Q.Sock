@@ -37,6 +37,7 @@ public partial class ChatDbContext
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
         b.Entity<SpaceRoleEntity>().HasKey(role => new { role.SpaceId, role.Id });
+        b.Entity<SpaceRoleEntity>().HasIndex(role => new { role.SpaceId, role.MentionId }).IsUnique();
         b.Entity<SpaceRoleEntity>().HasOne<SpaceEntity>().WithMany()
             .HasForeignKey(role => role.SpaceId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<SpaceRoleAssignment>().HasKey(role => new { role.SpaceId, role.UserId, role.RoleId });

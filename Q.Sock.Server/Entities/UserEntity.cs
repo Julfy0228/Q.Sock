@@ -6,6 +6,7 @@ namespace Q.Sock.Server.Entities;
 public sealed class UserEntity : IdentityUser<Guid>
 {
     public DateTime? RegisteredAtUtc { get; set; } = DateTime.UtcNow;
+    public Guid? RegistrationInviteId { get; set; }
     public string? BannerColor { get; set; }
     public Guid? BannerImageVersion { get; set; }
     public Guid? AvatarVersion { get; set; }

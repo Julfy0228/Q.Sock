@@ -25,7 +25,7 @@ export default {
             if (profile.value?.registeredAtUtc)
                 return formatDate.format(new Date(profile.value.registeredAtUtc));
             const date = profile.value?.firstKnownDate;
-            return date ? `Не позднее ${formatDate.format(new Date(date + "T00:00:00"))}` : "Неизвестна";
+            return date ? formatDate.format(new Date(date + "T00:00:00")) : "Неизвестна";
         });
         Vue.watch(() => props.id, async (id, _, cleanup) => {
             let current = true;
@@ -76,9 +76,10 @@ export default {
     },
     template: `<section class="chat-peer-profile" :class="{ 'has-banner-image': bannerImage }"
         :style="{ '--banner': (editing ? banner : profile?.bannerColor) || autoColor || 'var(--surface)', '--banner-image': bannerImage ? 'url(' + bannerImage + ')' : null }"><template v-if="profile">
-        <avatar :id="id" :name="profile.displayName" :version="profile.avatarVersion" :presence="presence" :size="84" decorative></avatar>
+        <div class="profile-avatar-row"><avatar :id="id" :name="profile.displayName" :version="profile.avatarVersion" :presence="presence" :size="84" decorative></avatar>
+            <p v-if="profile.customStatus" class="profile-custom-status">{{ profile.customStatus }}</p>
+        </div>
         <strong>{{ profile.displayName }}</strong><span>@{{ profile.userName }}</span>
-        <p v-if="profile.customStatus" class="profile-custom-status">{{ profile.customStatus }}</p>
         <section v-if="profile.aboutMe"><h3>Обо мне</h3><p class="profile-about">{{ profile.aboutMe }}</p></section>
         <section v-if="!own"><h3>Общие чаты</h3><span v-if="!profile.commonChats.length">Пока нет</span>
             <button type="button" v-for="chat in profile.commonChats" :key="chat.id" class="chat-list-row" @click="$emit('chat', chat.id)">

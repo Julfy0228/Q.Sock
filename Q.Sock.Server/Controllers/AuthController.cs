@@ -53,6 +53,8 @@ public sealed partial class AuthController(
                         invite => invite.UsedCount + 1));
                 if (updated != 1)
                     return StatusCode(403, new { error = "Требуется действительное приглашение." });
+                user.RegistrationInviteId = await db.RegistrationInvites.Where(invite => invite.CodeHash == hash)
+                    .Select(invite => invite.Id).SingleAsync();
             }
             else if (mode != RegistrationMode.Open)
                 return StatusCode(403, new { error = "Регистрация отключена администратором." });

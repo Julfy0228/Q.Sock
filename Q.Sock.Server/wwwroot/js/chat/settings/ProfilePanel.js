@@ -8,7 +8,7 @@ export default {
     components: { ProfileCard, AppearanceEditor, SessionList, SelectField },
     setup() { return { emojiMode, setEmojiMode }; },
     props: { id: String, me: Object, page: String, presence: Object },
-    emits: ["update:page", "updated", "chat", "logout"],
+    emits: ["update:page", "updated", "chat", "logout", "help"],
     template: `<div>
         <profile-card v-if="!page || id !== me.id" :id="id" full :own="id === me.id" :presence="presence"
           @updated="$emit('updated', $event)" @chat="$emit('chat', $event)"></profile-card>
@@ -28,7 +28,7 @@ export default {
             <button type="button" class="btn" @click="$emit('update:page', 'sessions')">
               <material-icon name="DevicesOutlined" :size="18"></material-icon>Активные сеансы
             </button>
-            <help-button></help-button>
+            <button type="button" class="btn" @click="$emit('help')"><material-icon name="HelpOutlineOutlined" :size="18"></material-icon>Справка</button>
             <button type="button" class="btn" @click="$emit('logout')">
               <material-icon name="LogoutOutlined" :size="18"></material-icon>Выйти
             </button>

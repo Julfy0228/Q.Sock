@@ -13,6 +13,7 @@ async function send(page,text){
     await page.getByRole("textbox",{name:"Сообщение",exact:true}).fill(text);
     await page.getByRole("button",{name:"Отправить",exact:true}).click();
     await expect(message(page,text)).toBeVisible();
+    await expect(page.getByRole("textbox",{name:"Сообщение",exact:true})).toBeFocused();
 }
 
 async function messageGeometry(row) {
@@ -44,6 +45,16 @@ test("two browser sessions exchange, edit and receive media messages",async({pag
     await page.locator(".chat-user-results button").filter({hasText:"Chat test peer"}).click();
     await expect(page).toHaveURL(/\/chats\?id=[a-f0-9-]+/);
     const chatPath=new URL(page.url()).pathname+new URL(page.url()).search;
+    await expect(page).toHaveTitle("Чаты/Chat test peer");
+    await page.locator(".chat-conversation-row").filter({ hasText: "Chat test peer" }).click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Удалить чат" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "Удалить чат" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Фильтры поиска" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Фильтры поиска" })).not.toBeVisible();
+    await page.getByRole("button", { name: "Закрыть поиск сообщений" }).click();
 
     const other=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1280,height:800}});
     try{

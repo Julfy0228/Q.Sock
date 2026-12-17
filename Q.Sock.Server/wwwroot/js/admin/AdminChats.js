@@ -44,13 +44,13 @@ export default {
     },
     template: `<section class="admin-section" aria-label="Чаты">
         <form class="admin-search" @submit.prevent="find">
-            <input-shell icon="SearchOutlined"><input class="input" v-model="search" maxlength="100"
-                placeholder="Название или @логин" aria-label="Поиск чатов"></input-shell>
+            <search-box><input class="input" type="search" v-model="search" maxlength="100"
+                placeholder="Название или @логин" aria-label="Поиск чатов"></search-box>
             <button class="btn" :disabled="busy"><material-icon name="SearchOutlined" :size="18"></material-icon>Найти</button>
         </form>
         <p v-if="error && !target" class="feedback" data-kind="error" role="alert">{{ error }}</p>
         <div class="admin-table-scroll"><table class="admin-table">
-            <thead><tr><th>Название</th><th>Тип</th><th>Участники</th><th></th></tr></thead>
+            <thead><tr><th>Название</th><th>Тип</th><th>Участники</th><th>Действия</th></tr></thead>
             <tbody><tr v-for="chat in rows" :key="chat.id">
                 <td>{{ chat.name }}</td><td>{{ chat.type === 'direct' ? 'Личный' : 'Групповой' }}</td><td>{{ chat.members }}</td>
                 <td><icon-button icon="DeleteOutlineOutlined" label="Удалить чат" danger :disabled="busy" @click="confirmDelete(chat)"></icon-button></td>

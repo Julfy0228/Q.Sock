@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
@@ -13,7 +14,8 @@ public sealed partial class MessengerService(
     ChatDbContext db,
     AccessService access,
     IHubContext<ChatHub> hub,
-    UserPresence presence
+    UserPresence presence,
+    S3AttachmentStorage? objects = null
 ) : IPluginMessenger
 {
     Task IPluginMessenger.NotifySpaceMembershipChanged(Guid spaceId, Guid[] affectedUsers) =>
@@ -150,7 +152,7 @@ public sealed partial class MessengerService(
 
     internal async Task<ChatMessage[]> ReadMessages(Guid[] page, Guid userId)
     {
-        var messages = await db
+        var storedMessages = await db
             .Messages.AsNoTracking()
             .Where(x => page.Contains(x.Id) && x.DeletedAtUtc == null)
             .Join(
@@ -158,7 +160,7 @@ public sealed partial class MessengerService(
                 x => x.SenderId,
                 u => u.Id,
                 (x, u) =>
-                    new ChatMessage
+                    new { x.BodyVersion, Message = new ChatMessage
                     {
                         Id = x.Id,
                         ClientOperationId = x.SenderId == userId ? x.ClientOperationId : null,
@@ -175,9 +177,16 @@ public sealed partial class MessengerService(
                         Text = x.Text,
                         SentAtUtc = x.SentAt.UtcDateTime,
                         EditedAtUtc = x.EditedAtUtc,
-                    }
+                    } }
             )
             .ToArrayAsync();
+        if (objects?.Enabled == true)
+            await Parallel.ForEachAsync(storedMessages.Where(row => row.BodyVersion.HasValue),
+                new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (row, cancellation) =>
+                {
+                    row.Message.Text = await MessageBody(row.Message.Id, row.BodyVersion, row.Message.Text, cancellation);
+                });
+        var messages = storedMessages.Select(row => row.Message).ToArray();
         var files = await db
             .Attachments.AsNoTracking()
             .Where(x => x.MessageId != null && page.Contains(x.MessageId.Value))
@@ -228,6 +237,20 @@ public sealed partial class MessengerService(
             .ToArrayAsync();
         return targets.ToDictionary(item => (item.ChatId, item.Id),
             item => new MessageReplyInfo(item.Id, item.Name, item.Preview == "" ? "Вложение" : item.Preview));
+    }
+
+    private async Task<string> MessageBody(Guid id, Guid? version, string text, CancellationToken cancellation = default)
+    {
+        if (objects?.Enabled != true || version is not { } key) return text;
+        return await objects.ReadMessage(id, key, cancellation)
+            ?? throw new ApiException(503, "Текст сообщения отсутствует в объектном хранилище.");
+    }
+
+    internal async Task SetMessageBody(MessageEntity message, string text, CancellationToken cancellation = default)
+    {
+        message.BodyVersion = objects?.StoreMessageBodies == true && text.Length > 0
+            ? await objects.PutMessage(message.Id, text, cancellation) : null;
+        message.Text = text;
     }
 
     public async Task<Guid> Send(Guid chatId, Guid userId, SendMessageRequest r)
@@ -282,6 +305,7 @@ public sealed partial class MessengerService(
             ClientOperationId = r.ClientOperationId,
             ReplyToMessageId = r.ReplyToMessageId,
         };
+        await SetMessageBody(m, text);
         db.Messages.Add(m);
         foreach (var file in files)
             file.MessageId = m.Id;
@@ -327,9 +351,54 @@ public sealed partial class MessengerService(
             Attachments = attachments.Select(FileDto).ToArray(),
         };
         var preview = stored.Text.Length == 0 ? "Вложение" : stored.Text[..Math.Min(stored.Text.Length, 150)];
-        await NotifyChat(chatId, "message", new NewChatMessageInfo(
-            stored.Id, stored.SenderId, sender, chat.SpaceId, chat.Type == "direct" ? sender : chat.Name, preview, message));
+        var notification = new NewChatMessageInfo(
+            stored.Id, stored.SenderId, sender, chat.SpaceId, chat.Type == "direct" ? sender : chat.Name, preview, message);
+        var recipients = ChatMembers(chatId).Select(member => member.UserId);
+        if (chat.Type == "direct")
+        {
+            await NotifyChat(chatId, "message", notification);
+            return;
+        }
+
+        var mentions = MentionPattern.Matches(stored.Text).Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (mentions.Count == 0)
+        {
+            await NotifyChat(chatId, "message", notification);
+            return;
+        }
+
+        var mentionAll = mentions.Remove("all");
+        var names = mentions.Select(mention => mention.ToUpperInvariant()).ToArray();
+        var direct = db.Users.Where(user => user.NormalizedUserName != null && names.Contains(user.NormalizedUserName))
+            .Select(user => user.Id);
+        var roleMembers = recipients.Where(_ => false);
+        if (chat.SpaceId is { } spaceId)
+        {
+            var roles = await db.SpaceRoles.AsNoTracking().Where(role => role.SpaceId == spaceId).ToArrayAsync();
+            var ids = roles.Where(role => mentions.Contains("role-" + role.Id.ToString("N"))
+                    || (role.MentionId is not null && mentions.Contains(role.MentionId)))
+                .Select(role => role.Id).ToArray();
+            if (ids.Length > 0)
+                roleMembers = db.SpaceRoleAssignments.Where(role => role.SpaceId == spaceId && ids.Contains(role.RoleId))
+                    .Select(role => role.UserId);
+        }
+
+        await NotifySessions(recipients.Where(id => direct.Contains(id)), "Changed",
+            new { kind = "message", chatId, value = notification, mention = "direct" });
+        if (mentionAll)
+        {
+            await NotifySessions(recipients.Where(id => !direct.Contains(id)), "Changed",
+                new { kind = "message", chatId, value = notification, mention = "all" });
+            return;
+        }
+        await NotifySessions(recipients.Where(id => !direct.Contains(id) && roleMembers.Contains(id)), "Changed",
+            new { kind = "message", chatId, value = notification, mention = "role" });
+        await NotifySessions(recipients.Where(id => !direct.Contains(id) && !roleMembers.Contains(id)), "Changed",
+            new { kind = "message", chatId, value = notification });
     }
+
+    private static readonly Regex MentionPattern = new(@"(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)", RegexOptions.Compiled);
 
     public async Task<ChatMessage[]> Search(Guid userId, MessageSearch request) =>
         (await SearchMessages(userId, request, null, false)).Items;
@@ -435,10 +504,11 @@ public sealed partial class MessengerService(
             .Select(u => u.DisplayName == "" ? u.UserName : u.DisplayName).SingleAsync();
         var message = new MessageEntity
         {
-            Id = Guid.NewGuid(), ChatId = chatId, SenderId = userId, Text = source.Text,
+            Id = Guid.NewGuid(), ChatId = chatId, SenderId = userId, Text = await MessageBody(source.Id, source.BodyVersion, source.Text),
             SentAt = DateTimeOffset.UtcNow, ClientOperationId = operation,
             ForwardedFrom = source.ForwardedFrom ?? author,
         };
+        await SetMessageBody(message, message.Text);
         using var storageLease = await StorageMutationGate.Enter();
         var attachments = await db.Attachments.AsNoTracking().Where(a => a.MessageId == source.Id).ToArrayAsync();
         db.Messages.Add(message);

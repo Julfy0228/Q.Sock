@@ -69,8 +69,8 @@ export default {
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
         <p v-if="status" class="feedback" data-kind="success" role="status">{{status}}</p>
         <template v-if="!detail">
-            <input-shell icon="SearchOutlined"><input class="input" v-model="filter" placeholder="Поиск пространства" aria-label="Поиск пространства"></input-shell>
-            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th></th></tr></thead><tbody>
+            <search-box><input class="input" type="search" v-model="filter" placeholder="Поиск пространства" aria-label="Поиск пространства"></search-box>
+            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Действия</th></tr></thead><tbody>
                 <tr v-for="space in visibleSpaces" :key="space.id"><td>{{space.name}}</td><td><button class="btn" :disabled="busy" @click="open(space.id)"><material-icon name="FolderOpenOutlined" :size="18"></material-icon>Открыть</button></td></tr>
             </tbody></table><p v-if="!visibleSpaces.length&&!busy" class="admin-table-empty text-muted">Пространств нет</p></div>
         </template>
@@ -81,7 +81,7 @@ export default {
                 <form class="form" @submit.prevent="transfer"><label class="field">Владелец<span class="select-wrap"><select class="select" v-model="owner"><option v-for="m in detail.members" :key="m.userId" :value="m.userId" :disabled="m.isSuspended">{{m.displayName}} (@{{m.userName}})</option></select></span></label><button class="btn" :disabled="busy||owner===detail.ownerId"><material-icon name="SwapHorizOutlined" :size="18"></material-icon>Передать владение</button></form>
             </div>
             <div class="admin-heading"><h3>Роли ({{detail.roles.length}})</h3><button class="btn" :disabled="busy" @click="editRole(null)"><material-icon name="AddOutlined" :size="18"></material-icon>Создать роль</button></div>
-            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Приоритет</th><th>Права</th><th></th></tr></thead><tbody>
+            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Название</th><th>Приоритет</th><th>Права</th><th>Действия</th></tr></thead><tbody>
                 <tr v-for="role in detail.roles" :key="role.id"><td><strong :style="{color:role.color||undefined}">{{role.name}}</strong></td><td>{{role.position}}</td><td>{{role.canAdminister?'Управление пространством':'Обычная роль'}}<small v-if="role.separateSection">Отдельная группа участников</small></td><td><div class="admin-actions">
                     <icon-button icon="EditOutlined" label="Изменить роль" :disabled="busy" @click="editRole(role)"></icon-button>
                     <icon-button icon="DeleteOutlineOutlined" label="Удалить роль" danger :disabled="busy" @click="deleteRole(role)"></icon-button>
@@ -97,9 +97,9 @@ export default {
                 <div class="admin-actions"><button class="btn btn-primary" :disabled="busy"><material-icon name="SaveOutlined" :size="18"></material-icon>Сохранить</button><button type="button" class="btn" :disabled="busy" @click="roleDraft=null"><material-icon name="CloseOutlined" :size="18"></material-icon>Отмена</button></div>
             </form>
             <h3>Участники ({{detail.members.length}})</h3>
-            <form class="admin-search" @submit.prevent="findUsers"><input-shell icon="SearchOutlined"><input class="input" v-model.trim="search" maxlength="100" placeholder="Найти пользователя по имени или логину" aria-label="Имя или логин"></input-shell><button class="btn" :disabled="busy"><material-icon name="SearchOutlined" :size="18"></material-icon>Найти</button></form>
+            <form class="admin-search" @submit.prevent="findUsers"><search-box><input class="input" type="search" v-model.trim="search" maxlength="100" placeholder="Найти пользователя по имени или логину" aria-label="Имя или логин"></search-box><button class="btn" :disabled="busy"><material-icon name="SearchOutlined" :size="18"></material-icon>Найти</button></form>
             <form v-if="candidates.length" class="form" @submit.prevent="add"><label class="field">Пользователь<span class="select-wrap"><select class="select" required v-model="candidate"><option value="" disabled>Выберите пользователя</option><option v-for="u in candidates" :key="u.id" :value="u.id">{{u.displayName}} (@{{u.userName}})</option></select></span></label><label class="field">Роль<span class="select-wrap"><select class="select" v-model="memberRole"><option value="member">Участник</option><option value="moderator">Модератор</option></select></span></label><button class="btn" :disabled="busy||!candidate"><material-icon name="PersonAddOutlined" :size="18"></material-icon>Добавить</button></form>
-            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Пользователь</th><th>Роль</th><th>Дополнительные роли</th><th></th></tr></thead><tbody>
+            <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Пользователь</th><th>Роль</th><th>Дополнительные роли</th><th>Действия</th></tr></thead><tbody>
                 <tr v-for="m in detail.members" :key="m.userId"><td><strong>{{m.displayName}}</strong><small>@{{m.userName}}</small><small v-if="m.isSuspended">Заблокирован</small></td>
                 <td><span v-if="m.userId===detail.ownerId">{{roleLabel(m.role)}}</span><span v-else class="select-wrap"><select class="select" :aria-label="'Роль участника ' + m.displayName" :value="m.role" :disabled="busy||m.isSuspended" @change="changeMember(m,$event.target.value)"><option value="member">Участник</option><option value="moderator">Модератор</option></select></span></td>
                 <td><div v-if="detail.roles.length" class="admin-role-options">

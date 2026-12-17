@@ -16,10 +16,12 @@ export function setBrowserIcon(count = unreadCount) {
     const style = getComputedStyle(document.documentElement);
     const background = color(style, "--logo-bg", "#007ACC");
     const mark = color(style, "--logo-mark", "#FFFFFF");
-    const label = unreadCount > 99 ? "99+" : String(unreadCount);
+    const label = String(Math.min(999, Math.max(0, unreadCount)));
+    const height = 39;
+    const width = label.length === 1 ? height : label.length === 2 ? 64 : 89;
     const badge = unreadCount > 0
-        ? `<rect x="36" y="58" width="64" height="42" rx="13" fill="#C31434"/><text x="68" y="80"
-            fill="#FFFFFF" font-family="sans-serif" font-size="${label.length > 2 ? 26 : 34}" font-weight="700"
+        ? `<rect x="${100 - width}" y="61" width="${width}" height="${height}" rx="${height / 2}" fill="#C31434"/><text x="${100 - width / 2}" y="81"
+            fill="#FFFFFF" font-family="sans-serif" font-size="35" font-weight="700"
             text-anchor="middle" dominant-baseline="central">${label}</text>`
         : "";
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">

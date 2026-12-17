@@ -80,6 +80,7 @@ public sealed class SpaceRoleInfo
     public bool CanAdminister { get; set; }
     public bool SeparateSection { get; set; }
     public string Name { get; set; } = "";
+    public string? MentionId { get; set; }
     public string? Color { get; set; }
     public string? Section { get; set; }
     public int Position { get; set; }

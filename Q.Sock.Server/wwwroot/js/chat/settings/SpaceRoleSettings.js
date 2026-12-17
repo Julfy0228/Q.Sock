@@ -34,17 +34,17 @@ export default {
             error.value = "";
             deletePending.value = false;
             draft.value = role ? { ...role, color: role.color || defaultColor, colorsName: !!role.color } : {
-                id: emptyId, name: "", color: defaultColor, colorsName: false, separateSection: false, canAdminister: false
+                id: emptyId, name: "", mentionId: "", color: defaultColor, colorsName: false, separateSection: false, canAdminister: false
             };
         }
 
         function save() {
             return run(async () => {
-                const { id, name, color, colorsName, separateSection, canAdminister } = draft.value;
+                const { id, name, mentionId, color, colorsName, separateSection, canAdminister } = draft.value;
                 await api(route(), {
                     method: "POST",
                     data: {
-                        id, name: name.trim(), color: colorsName ? color : null, separateSection, canAdminister,
+                        id, name: name.trim(), mentionId: mentionId?.trim() || "", color: colorsName ? color : null, separateSection, canAdminister,
                         position: roles.value.find(role => role.id === id)?.position ?? Math.min(1000, (roles.value[0]?.position ?? 0) + 1)
                     }
                 });
@@ -98,6 +98,9 @@ export default {
         <form v-if="draft" class="form space-role-editor" :key="draft.id" @submit.prevent="save">
           <text-field v-model="draft.name" label="Название роли" placeholder="Например, Организаторы"
             icon="BadgeOutlined" maxlength="64" required></text-field>
+          <text-field v-model="draft.mentionId" label="ID упоминания" placeholder="Например, organizers"
+            icon="AlternateEmailOutlined" maxlength="32"></text-field>
+          <small v-if="draft.id !== emptyId" class="text-muted">Упоминание <code>@{{ draft.mentionId || 'role-' + draft.id.replaceAll('-', '') }}</code></small>
           <label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="draft.colorsName">Окрашивать имя участника</label>
           <color-picker v-if="draft.colorsName" v-model="draft.color" label="Цвет имени"></color-picker>
           <label class="checkbox-row"><input class="checkbox" type="checkbox" v-model="draft.separateSection">Показывать участников отдельно</label>

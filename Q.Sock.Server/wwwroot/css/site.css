@@ -88,6 +88,20 @@ h1, h2, h3, p {
     color: var(--on-accent);
 }
 
+.search-box { display: flex; align-items: center; flex: 1; min-width: 0; padding-inline: 0 var(--spacing-xs); border-radius: var(--radius-md); background: var(--surface); }
+.search-box input { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; }
+.search-box-icon { flex: none; color: var(--muted); }
+.help-header .help-mobile-back { display: none; }
+@media (max-width: 740px) {
+    .help-workspace .help-window:not(.help-article-open) .help-content:has(.help-article) { display: none; }
+    .help-workspace .help-article-open .help-nav { display: none; }
+    .help-workspace .help-article-open .help-mobile-back { display: inline-flex; }
+    .help-workspace .help-nav { flex-direction: column; overflow: auto; }
+    .help-workspace .help-nav .btn { width: 100%; white-space: normal; }
+}
+.chat-row-menu { position: fixed; z-index: 20; padding: var(--spacing-xs); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 8px 24px #0005; }
+.chat-row-menu .btn { color: var(--error); }
+
 /* Links */
 
 a {

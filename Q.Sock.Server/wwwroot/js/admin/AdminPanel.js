@@ -1,4 +1,5 @@
 import { api } from "../chat/chat-api.js";
+import { auditLabels } from "./audit-labels.js";
 import IconButton from "../components/IconButton.js";
 import SelectField from "../components/SelectField.js";
 import AdminCalls from "./AdminCalls.js";
@@ -65,14 +66,14 @@ export default {
             });
         }
 
-        function backup() {
-            if (!confirm("Резервная копия содержит конфиденциальные данные. Скачать базу?")) return;
+        function backup(archive = false) {
+            if (!confirm("Резервная копия содержит конфиденциальные данные. Скачать?")) return;
             return run(async () => {
-                const blob = await api("admin/backup", { method: "POST", blob: true });
+                const blob = await api(archive ? "admin/backup/archive" : "admin/backup", { method: "POST", blob: true });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement("a");
                 link.href = url;
-                link.download = "qsock-" + new Date().toISOString().slice(0, 10) + ".db";
+                link.download = "qsock-" + new Date().toISOString().slice(0, 10) + (archive ? ".zip" : ".db");
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             });
@@ -81,7 +82,7 @@ export default {
         Vue.onMounted(() => {
             if (["overview", "audit", "settings"].includes(props.section)) void load();
         });
-        return { busy, error, status, counts, audit, policy, load, save, backup, onlineUsers, onlineOffset, onlineTotal, onlineLimit, pageOnline,
+        return { busy, error, status, counts, audit, auditLabels, policy, load, save, backup, onlineUsers, onlineOffset, onlineTotal, onlineLimit, pageOnline,
             dateLabel: value => new Date(value).toLocaleString("ru-RU") };
     },
     template: `
@@ -123,9 +124,9 @@ export default {
             <section v-else-if="section === 'audit'" class="admin-section">
                 <div v-if="audit.length" class="admin-table-scroll">
                     <table class="admin-table">
-                        <thead><tr><th>Действие</th><th>Объект</th><th>Время</th></tr></thead>
+                        <thead><tr><th>Действие</th><th>Время</th></tr></thead>
                         <tbody><tr v-for="row in audit" :key="row.id">
-                            <td>{{ row.action }}</td><td>{{ row.target }}</td><td>{{ dateLabel(row.atUtc) }}</td>
+                            <td>{{ auditLabels[row.action] || 'Неизвестное действие' }}</td><td>{{ dateLabel(row.atUtc) }}</td>
                         </tr></tbody>
                     </table>
                 </div>
@@ -156,8 +157,11 @@ export default {
             </section>
             <section v-else-if="section === 'backup'" class="admin-section">
                 <p>Снимок базы SQLite. Вложения и конфигурация не входят в этот файл.</p>
-                <div><button class="btn" type="button" :disabled="busy" @click="backup">
+                <div><button class="btn" type="button" :disabled="busy" @click="backup()">
                     <material-icon name="DownloadOutlined" :size="18" aria-hidden="true"></material-icon>Скачать базу
+                </button>
+                <button class="btn" type="button" :disabled="busy" @click="backup(true)">
+                    <material-icon name="ArchiveOutlined" :size="18" aria-hidden="true"></material-icon>Скачать базу и вложения (ZIP)
                 </button></div>
             </section>
         </div>

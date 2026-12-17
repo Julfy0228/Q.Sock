@@ -8,7 +8,7 @@ namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/admin/storage")]
 public sealed class AdminStorageController(ChatDbContext db, AccessService access,
-    IWebHostEnvironment env, IConfiguration configuration) : ControllerBase
+    IWebHostEnvironment env, IConfiguration configuration, S3AttachmentStorage? objects = null) : ControllerBase
 {
     private Guid Me => User.UserId();
     private string Root => Path.GetFullPath(configuration["Storage:Directory"]
@@ -40,7 +40,7 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return new { total, bytes, drafts, byKind, diskFreeBytes, diskTotalBytes };
+        return new { total, bytes, drafts, byKind, diskFreeBytes, diskTotalBytes, s3Enabled = objects?.Enabled == true };
     }
 
     [HttpGet("attachments")]
@@ -58,11 +58,11 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
                 a.Id, a.Kind, a.Size, a.StorageKey, attached = a.MessageId != null
             }).ToArrayAsync();
         var root = Root;
-        var items = rows.Select(a => new
+        var items = await Task.WhenAll(rows.Select(async a => new
         {
             a.Id, a.Kind, a.Size, a.attached,
-            integrity = CheckFile(root, a.StorageKey, a.Size)
-        }).ToArray();
+            integrity = await CheckStorage(root, a.StorageKey, a.Size, HttpContext.RequestAborted),
+        }));
         return new { total, items };
     }
 
@@ -184,6 +184,18 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         return root.StartsWith(prefix, comparison)
             || string.Equals(Path.TrimEndingDirectorySeparator(root),
                 Path.TrimEndingDirectorySeparator(driveRoot), comparison);
+    }
+
+    private async Task<string> CheckStorage(string root, string key, long size, CancellationToken cancellation)
+    {
+        var local = CheckFile(root, key, size);
+        if (local != "missing" || objects?.Enabled != true) return local;
+        try
+        {
+            var remoteSize = await objects.AttachmentSize(key, cancellation);
+            return remoteSize is null ? "missing" : remoteSize == size ? "ok" : "size-mismatch";
+        }
+        catch (ApiException) { return "unavailable"; }
     }
 
     private static string CheckFile(string root, string key, long expectedSize)

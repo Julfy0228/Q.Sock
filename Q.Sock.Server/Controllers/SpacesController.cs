@@ -167,16 +167,30 @@ public sealed partial class SpacesController(
     [HttpDelete("spaces/{id:guid}/members/{userId:guid}")]
     public async Task<IActionResult> Remove(Guid id, Guid userId)
     {
-        var g = await access.ManageSpace(id, Me);
-        await access.EnsureSpaceMemberManagement(g, Me, userId);
+        if (userId == Me)
+        {
+            await access.User(Me);
+            if (await db.Spaces.AnyAsync(space => space.Id == id && space.OwnerId == Me))
+                throw new ApiException(403, "Владелец не может выйти из пространства.");
+        }
+        else
+        {
+            var space = await access.ManageSpace(id, Me);
+            await access.EnsureSpaceMemberManagement(space, Me, userId);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var m = await db.SpaceMembers.FindAsync(id, userId);
-        if (m != null)
-            m.Active = false;
-        var ids = await db.Chats.Where(x => x.SpaceId == id).Select(x => x.Id).ToArrayAsync();
+        if (m is not { Active: true })
+            return NoContent();
+
+        m.Active = false;
+        var ids = db.Chats.Where(x => x.SpaceId == id).Select(x => x.Id);
         await db
             .ChatParticipants.Where(x => ids.Contains(x.ChatId) && x.UserId == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Active, false));
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         await messenger.NotifySpaceMembershipChanged(id, userId);
         return NoContent();
     }

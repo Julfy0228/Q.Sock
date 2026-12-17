@@ -145,6 +145,7 @@ function createAuth({ loginRules, registrationRules }) {
         },
 
         syncRoute() {
+            document.title = isRegistrationRoute() ? "Регистрация" : "Вход";
             this.isRegister = isRegistrationRoute() && this.canRegister;
             if (this.isRegister && !this.nameTouched) this.displayName = this.login;
             resetPasswords(this);
@@ -211,5 +212,6 @@ const auth = createAuth({
     registrationRules: JSON.parse(registrationRules)
 });
 app.config.globalProperties.$auth = auth;
+document.title = isRegistrationRoute() ? "Регистрация" : "Вход";
 window.addEventListener("popstate", () => auth.syncRoute());
 void auth.initialize();

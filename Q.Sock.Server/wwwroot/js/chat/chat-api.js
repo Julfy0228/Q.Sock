@@ -45,7 +45,9 @@ export async function api(path, { method = "GET", data, blob, signal, redirect }
     if (response.status === 401) response = await send(accessToken !== key ? await token() : await refreshSession());
     if (!response.ok) {
         const error = await response.json().catch(() => null);
-        throw new Error(error?.error || Object.values(error?.errors ?? {}).flat().join(" ") || "Не удалось выполнить запрос.");
+        const failure = new Error(error?.error || Object.values(error?.errors ?? {}).flat().join(" ") || "Не удалось выполнить запрос.");
+        failure.status = response.status;
+        throw failure;
     }
     if (blob) return response.blob();
     if (response.status !== 204) return response.json();

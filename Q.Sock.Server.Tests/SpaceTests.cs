@@ -1,4 +1,8 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.SignalR;
+using Moq;
+using Q.Sock.Server.Hubs;
 using Q.Sock.Server.Controllers;
 using Q.Sock.Server.Entities;
 using Q.Sock.Shared.Models;
@@ -18,6 +22,72 @@ public sealed class SpaceTests : ServerFixture
         Assert.That((await Db.SpaceMembers.SingleAsync()).Role, Is.EqualTo("owner"));
         Fails(403, () => Spaces(outsider.Id).Members(id));
         Fails(403, () => Spaces(owner.Id).Remove(id, owner.Id));
+    }
+
+    [Test]
+    public async Task MemberCanLeaveOnlyTheirOwnMembershipAndCanBeInvitedAgain()
+    {
+        var owner = await AddUser("owner");
+        var member = await AddUser("member");
+        var other = await AddUser("other");
+        var creator = Spaces(owner.Id);
+        var id = CreatedId(await creator.Create(new NamedRequest { Name = "Команда" }));
+        await creator.Add(id, member.Id, new MemberUpdate());
+        await creator.Add(id, other.Id, new MemberUpdate());
+        var channel = await Db.Chats.SingleAsync();
+
+        var self = Spaces(member.Id);
+        Fails(403, () => self.Remove(id, other.Id));
+        await self.Remove(id, member.Id);
+        await self.Remove(id, member.Id);
+        Db.ChangeTracker.Clear();
+        Fails(403, () => Access.Chat(channel.Id, member.Id));
+        Assert.That(await self.Spaces(), Is.Empty);
+        Assert.That(await Access.Chat(channel.Id, other.Id), Is.Not.Null);
+        await creator.Add(id, member.Id, new MemberUpdate());
+        Assert.That(await Access.Chat(channel.Id, member.Id), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task NotificationsDistinguishDirectRoleAndEverybodyMentions()
+    {
+        var owner = await AddUser("owner");
+        var direct = await AddUser("direct");
+        var roleUser = await AddUser("roleuser");
+        var regular = await AddUser("regular");
+        var controller = Spaces(owner.Id);
+        var spaceId = CreatedId(await controller.Create(new NamedRequest { Name = "Команда" }));
+        foreach (var user in new[] { direct, roleUser, regular })
+            await controller.Add(spaceId, user.Id, new MemberUpdate());
+        var role = await controller.SaveRole(spaceId, new SpaceRoleInfo { Name = "Дежурные", MentionId = "Watch", Position = 1 });
+        Assert.That(role.MentionId, Is.EqualTo("watch"));
+        Fails(409, () => controller.SaveRole(spaceId, new SpaceRoleInfo { Name = "Другие", MentionId = "watch", Position = 2 }));
+        await controller.SetRoleAssignment(spaceId, role.Id, roleUser.Id, new(true));
+
+        var notifications = new Dictionary<string, string?>();
+        foreach (var user in new[] { direct, roleUser, regular })
+        {
+            var group = ChatHub.SessionGroup((await Tokens.CreateSessionAsync(user, "pc", "PC")).SessionId);
+            var proxy = new Mock<IClientProxy>();
+            proxy.Setup(item => item.SendCoreAsync("Changed", It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+                .Callback((string _, object?[] arguments, CancellationToken _) =>
+                {
+                    var json = JsonSerializer.SerializeToElement(arguments[0]);
+                    notifications[user.UserName!] = json.TryGetProperty("mention", out var mention) ? mention.GetString() : null;
+                }).Returns(Task.CompletedTask);
+            Clients.Setup(clients => clients.Groups(It.Is<IReadOnlyList<string>>(ids => ids.Count == 1 && ids.Contains(group))))
+                .Returns(proxy.Object);
+        }
+        var chat = await Db.Chats.SingleAsync();
+        await Messenger.Send(chat.Id, owner.Id, new SendMessageRequest { Text = "@direct, @watch", ClientOperationId = Guid.NewGuid() });
+        Assert.That(notifications["direct"], Is.EqualTo("direct"));
+        Assert.That(notifications["roleuser"], Is.EqualTo("role"));
+        Assert.That(notifications["regular"], Is.Null);
+        notifications.Clear();
+        await Messenger.Send(chat.Id, owner.Id, new SendMessageRequest { Text = "@all @direct", ClientOperationId = Guid.NewGuid() });
+        Assert.That(notifications["direct"], Is.EqualTo("direct"));
+        Client.Verify(proxy => proxy.SendCoreAsync("Changed", It.Is<object?[]>(arguments =>
+            arguments[0] != null && arguments[0]!.ToString()!.Contains("mention = all")), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [TestCase(false)]

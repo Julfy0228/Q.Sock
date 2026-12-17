@@ -16,7 +16,7 @@ public sealed class AdminUsersController(ChatDbContext db, AccessService access,
     private Guid Me => User.UserId();
 
     public sealed record UserRow(Guid Id, string? UserName, string DisplayName, UserRole Role,
-        bool IsSuspended, DateTime? RegisteredAtUtc);
+        bool IsSuspended, DateTime? RegisteredAtUtc, Guid? AvatarVersion);
     public sealed record OnlineUserRow(Guid Id, string? UserName, string DisplayName);
     public sealed record OnlineUsersPage(OnlineUserRow[] Items, int Total);
     public sealed record AccessChange([property: JsonRequired] UserRole Role, [property: JsonRequired] bool IsSuspended);
@@ -39,7 +39,7 @@ public sealed class AdminUsersController(ChatDbContext db, AccessService access,
         var total = await query.CountAsync();
         var rows = await query.OrderBy(user => user.NormalizedUserName).ThenBy(user => user.Id)
             .Skip(offset).Take(limit).Select(user => new UserRow(user.Id, user.UserName, user.DisplayName,
-                user.Role, user.IsSuspended, user.RegisteredAtUtc)).ToArrayAsync();
+                user.Role, user.IsSuspended, user.RegisteredAtUtc, user.AvatarVersion)).ToArrayAsync();
         return new { items = rows, total };
     }
 

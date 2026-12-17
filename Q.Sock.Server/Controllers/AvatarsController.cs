@@ -12,7 +12,7 @@ namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/avatars")]
 public sealed class AvatarsController(
-    ChatDbContext db, AccessService access, IHubContext<ChatHub> hub
+    ChatDbContext db, AccessService access, IHubContext<ChatHub> hub, S3AttachmentStorage? objects = null
 ) : ControllerBase
 {
     private const int MaximumSize = 1024 * 1024;
@@ -28,16 +28,18 @@ public sealed class AvatarsController(
         if (!await db.SpaceMembers.AnyAsync(member => member.SpaceId == id && member.UserId == me && member.Active))
             return NotFound();
         var image = await db.Spaces.AsNoTracking().Where(space => space.Id == id && space.AvatarVersion == version)
-            .Select(space => space.AvatarData).SingleOrDefaultAsync();
-        return image is null ? NotFound() : VersionedImage(image);
+            .Select(space => new { Data = space.AvatarData }).SingleOrDefaultAsync();
+        return image is null ? NotFound() : await StoredImage(image.Data, "space", id, version);
     }
 
     [HttpPost("space/{id:guid}"), RequestSizeLimit(MaximumSize + 8192)]
     public async Task<IActionResult> SetSpace(Guid id, IFormFile file, CancellationToken cancellation)
     {
         var space = await access.ManageSpace(id, User.UserId());
-        space.AvatarData = await ReadPng(file, AvatarDimension, AvatarDimension, cancellation);
-        space.AvatarVersion = Guid.NewGuid();
+        var data = await ReadPng(file, AvatarDimension, AvatarDimension, cancellation);
+        var version = Guid.NewGuid();
+        space.AvatarData = await StoreImage(data, "space", id, version, cancellation);
+        space.AvatarVersion = version;
         await db.SaveChangesAsync(cancellation);
         await NotifySpace(id);
         return Ok(new { space.AvatarVersion });
@@ -67,16 +69,18 @@ public sealed class AvatarsController(
         await access.User(User.UserId());
         var image = await db.Users.AsNoTracking()
             .Where(user => user.Id == id && !user.IsSuspended && user.AvatarVersion == version)
-            .Select(user => user.AvatarData).SingleOrDefaultAsync();
-        return image is null ? NotFound() : VersionedImage(image);
+            .Select(user => new { Data = user.AvatarData }).SingleOrDefaultAsync();
+        return image is null ? NotFound() : await StoredImage(image.Data, "user", id, version);
     }
 
     [HttpPost("me"), RequestSizeLimit(MaximumSize + 8192)]
     public async Task<IActionResult> Set(IFormFile file, CancellationToken cancellation)
     {
         var user = await access.User(User.UserId());
-        user.AvatarData = await ReadPng(file, AvatarDimension, AvatarDimension, cancellation);
-        user.AvatarVersion = Guid.NewGuid();
+        var data = await ReadPng(file, AvatarDimension, AvatarDimension, cancellation);
+        var version = Guid.NewGuid();
+        user.AvatarData = await StoreImage(data, "user", user.Id, version, cancellation);
+        user.AvatarVersion = version;
         await db.SaveChangesAsync(cancellation);
         await NotifyContacts(user.Id);
         return Ok(new { user.AvatarVersion });
@@ -86,11 +90,11 @@ public sealed class AvatarsController(
     public async Task<IActionResult> GetBanner(Guid id, Guid version)
     {
         await access.User(User.UserId());
-        var image = await db.UserProfileBanners.AsNoTracking()
-            .Where(banner => banner.UserId == id && db.Users.Any(user =>
-                user.Id == id && !user.IsSuspended && user.BannerImageVersion == version))
+        if (!await db.Users.AnyAsync(user => user.Id == id && !user.IsSuspended && user.BannerImageVersion == version))
+            return NotFound();
+        var image = await db.UserProfileBanners.AsNoTracking().Where(banner => banner.UserId == id)
             .Select(banner => banner.Data).SingleOrDefaultAsync();
-        return image is null ? NotFound() : VersionedImage(image);
+        return await StoredImage(image, "banner", id, version);
     }
 
     [HttpPost("me/banner"), RequestSizeLimit(MaximumSize + 8192)]
@@ -99,14 +103,20 @@ public sealed class AvatarsController(
         var data = await ReadPng(file, BannerWidth, BannerHeight, cancellation);
         var id = User.UserId();
         var version = Guid.NewGuid();
+        await access.User(id);
+        var localData = await StoreImage(data, "banner", id, version, cancellation);
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellation))
         {
             var user = await access.User(id);
             var banner = await db.UserProfileBanners.FindAsync([id], cancellation);
-            if (banner is null)
-                db.UserProfileBanners.Add(new UserProfileBannerEntity { UserId = id, Data = data });
+            if (localData is null)
+            {
+                if (banner is not null) db.UserProfileBanners.Remove(banner);
+            }
+            else if (banner is null)
+                db.UserProfileBanners.Add(new UserProfileBannerEntity { UserId = id, Data = localData });
             else
-                banner.Data = data;
+                banner.Data = localData;
             user.BannerImageVersion = version;
             user.ConcurrencyStamp = Guid.NewGuid().ToString();
             await db.SaveChangesAsync(cancellation);
@@ -131,6 +141,20 @@ public sealed class AvatarsController(
         }
         await NotifyContacts(id, "profile");
         return NoContent();
+    }
+
+    private async Task<byte[]?> StoreImage(byte[] data, string kind, Guid id, Guid version, CancellationToken cancellation)
+    {
+        if (objects?.Enabled != true) return data;
+        await objects.PutImage(kind, id, version, data, cancellation);
+        return null;
+    }
+
+    private async Task<IActionResult> StoredImage(byte[]? data, string kind, Guid id, Guid version)
+    {
+        if (data is null && objects?.Enabled == true)
+            data = await objects.ReadImage(kind, id, version, HttpContext.RequestAborted);
+        return data is null ? NotFound() : VersionedImage(data);
     }
 
     private IActionResult VersionedImage(byte[] image)

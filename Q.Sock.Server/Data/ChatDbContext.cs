@@ -38,6 +38,7 @@ public partial class ChatDbContext : IdentityDbContext<UserEntity, IdentityRole<
 
         modelBuilder.Entity<UserEntity>().Property(user => user.AboutMe)
             .HasMaxLength(ProfileUpdateRequest.AboutMeMaxLength).HasDefaultValue("");
+        modelBuilder.Entity<UserEntity>().HasIndex(user => user.RegistrationInviteId);
 
         modelBuilder.Entity<UserProfileBannerEntity>(entity =>
         {

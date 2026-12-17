@@ -90,6 +90,9 @@ public sealed class RegistrationInvitesTests : ServerFixture
         Assert.That(await Used(), Is.Zero);
         Assert.That((await Auth().Register(Request("alice",code.ToUpperInvariant()))).Result, Is.TypeOf<OkObjectResult>());
         Assert.That(await Used(), Is.EqualTo(1));
+        var registrations = JsonSerializer.SerializeToElement(await Invites(admin.Id).Users(id));
+        Assert.That(registrations.GetProperty("items")[0].GetProperty("UserName").GetString(), Is.EqualTo("alice"));
+        Assert.That(registrations.GetProperty("untracked").GetInt32(), Is.Zero);
         Assert.That(((ObjectResult)(await Auth().Register(Request("bob",code))).Result!).StatusCode, Is.EqualTo(403));
         Assert.That(await Db.Users.CountAsync(), Is.EqualTo(2));
         Assert.That(await Db.DeviceSessions.CountAsync(), Is.EqualTo(1));

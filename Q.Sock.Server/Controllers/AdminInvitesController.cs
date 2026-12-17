@@ -18,7 +18,7 @@ public sealed class AdminInvitesController(ChatDbContext db, AccessService acces
 
     public sealed record CreateInvite(string? Label, int MaxUses, int ValidHours);
     public sealed record InviteRow(Guid Id, string Label, Guid CreatedBy, DateTime CreatedAtUtc,
-        DateTime ExpiresAtUtc, DateTime? RevokedAtUtc, int MaxUses, int UsedCount);
+        DateTime ExpiresAtUtc, DateTime? RevokedAtUtc, int MaxUses, int UsedCount, string? CreatorLogin);
 
     [HttpGet]
     public async Task<object> List(int offset = 0, int limit = 50)
@@ -31,8 +31,23 @@ public sealed class AdminInvitesController(ChatDbContext db, AccessService acces
         var items = await query.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .Skip(offset).Take(limit)
             .Select(x => new InviteRow(x.Id,x.Label,x.CreatedBy,x.CreatedAtUtc,x.ExpiresAtUtc,
-                x.RevokedAtUtc,x.MaxUses,x.UsedCount)).ToArrayAsync();
+                x.RevokedAtUtc,x.MaxUses,x.UsedCount,
+                db.Users.Where(user => user.Id == x.CreatedBy).Select(user => user.UserName).FirstOrDefault())).ToArrayAsync();
         return new { total, items };
+    }
+
+    [HttpGet("{id:guid}/users")]
+    public async Task<object> Users(Guid id, int offset = 0, int limit = 50)
+    {
+        await access.Admin(Me);
+        if (offset < 0 || limit is < 1 or > 100) throw new ApiException(400, "Некорректная страница.");
+        var invite = await db.RegistrationInvites.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id)
+            ?? throw new ApiException(404, "Приглашение не найдено.");
+        var users = db.Users.AsNoTracking().Where(user => user.RegistrationInviteId == id);
+        var total = await users.CountAsync();
+        var items = await users.OrderBy(user => user.RegisteredAtUtc).ThenBy(user => user.Id).Skip(offset).Take(limit)
+            .Select(user => new { user.UserName, user.DisplayName, user.RegisteredAtUtc }).ToArrayAsync();
+        return new { total, items, untracked = Math.Max(0, invite.UsedCount - total) };
     }
 
     [HttpPost]
@@ -60,7 +75,7 @@ public sealed class AdminInvitesController(ChatDbContext db, AccessService acces
         await tx.CommitAsync();
         // The original secret is returned only at creation; it is never persisted.
         return new { invite = new InviteRow(invite.Id,invite.Label,invite.CreatedBy,
-            invite.CreatedAtUtc,invite.ExpiresAtUtc,invite.RevokedAtUtc,invite.MaxUses,invite.UsedCount), code };
+            invite.CreatedAtUtc,invite.ExpiresAtUtc,invite.RevokedAtUtc,invite.MaxUses,invite.UsedCount, null), code };
     }
 
     [HttpPost("{id:guid}/revoke")]

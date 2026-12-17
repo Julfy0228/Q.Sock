@@ -24,6 +24,7 @@ import AudioControls from "./call/AudioControls.js";
 import CallConnection from "./call/CallConnection.js";
 import { useCall } from "./call/useCall.js";
 import { useNotificationSounds } from "./useNotificationSounds.js";
+import NotificationSettings, { messageNotification } from "./settings/NotificationSettings.js";
 import ModuleOpenButtons from "./modules/ModuleOpenButtons.js";
 import ModuleControl from "./modules/ModuleControl.js";
 import ModuleScreen from "./modules/ModuleScreen.js";
@@ -52,7 +53,7 @@ const nameOf = user => user?.displayName || user?.name || user?.userName || "";
 const chatIcon = chat => ({ channel: "TagOutlined", room: "VolumeUpOutlined", group: "GroupOutlined", direct: "PersonOutlineOutlined" })[chat?.type];
 
 export default {
-    components: { AdminPanel, ChatAvatar, CallRecipients, IncomingCallDialog, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
+    components: { NotificationSettings, AdminPanel, ChatAvatar, CallRecipients, IncomingCallDialog, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
     setup() {
         const me = Vue.ref(null);
         const profileId = Vue.ref(null);
@@ -84,6 +85,20 @@ export default {
         function selectAdminSection(section) {
             adminSection.value = section;
             if (mobileLayout.value) mobileChat.value = true;
+        }
+
+        let helpReturn;
+        function openHelp() {
+            helpReturn = { page: sidebarPage.value, inChat: mobileChat.value };
+            dialog.value = "";
+            sidebarPage.value = "help";
+            right.value = "";
+            if (media.active) media.minimized = true;
+        }
+
+        function closeHelp() {
+            sidebarPage.value = helpReturn?.page ?? "chats";
+            mobileChat.value = helpReturn?.inChat ?? false;
         }
 
         function openCalls() {
@@ -175,7 +190,24 @@ export default {
         const jumpTo = Vue.ref(null);
         const hoverSpace = Vue.ref(null);
         const filterOpen = Vue.ref(false);
+        const filterDialog = Vue.ref(null);
+        Vue.watch(filterOpen, open => {
+            if (open && !filterDialog.value?.open) filterDialog.value?.showModal();
+            else if (!open && filterDialog.value?.open) filterDialog.value.close();
+        }, { flush: "post" });
         const search = Vue.reactive({ text: "", author: "", has: "", mention: "", after: "", before: "", scope: "chat", oldest: false });
+        const filterDraft = Vue.reactive({});
+        function openFilters() {
+            if (right.value !== "search") togglePanel("search");
+            const { text, ...fields } = search;
+            Object.assign(filterDraft, fields);
+            filterOpen.value = true;
+        }
+        function applyFilters() {
+            Object.assign(search, filterDraft);
+            filterOpen.value = false;
+            void doSearch();
+        }
         const results = Vue.ref([]);
         const searched = Vue.ref(false);
         const searching = Vue.ref(false);
@@ -221,11 +253,19 @@ export default {
             if (sidebarPage.value === "admin") return "Администрирование";
             if (sidebarPage.value === "calls") return "Звонки";
             if (sidebarPage.value === "profile") return "Профиль";
-            if (space.value) return [selected.value?.name, space.value.name].filter(Boolean).join(" · ");
-            return selected.value?.name || (sidebarPage.value === "spaces" ? "Пространства" : "Чаты");
+            if (sidebarPage.value === "help") return "Справка";
+            if (space.value) return [space.value.name, selected.value?.name].filter(Boolean).join("/");
+            return [sidebarPage.value === "spaces" ? "Пространства" : "Чаты", selected.value?.name].filter(Boolean).join("/");
         });
-        Vue.watch(tabName, name => { document.title = name + " · Q.Sock"; }, { immediate: true });
-        Vue.watch(() => chats.value.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0),
+        Vue.watch(tabName, name => { document.title = name; }, { immediate: true });
+        const unreadBySpace = Vue.computed(() => {
+            const totals = new Map();
+            for (const chat of chats.value)
+                totals.set(chat.spaceId ?? null, (totals.get(chat.spaceId ?? null) || 0) + (chat.unreadCount || 0));
+            return totals;
+        });
+        const unreadFor = id => unreadBySpace.value.get(id ?? null) || 0;
+        Vue.watch(() => Array.from(unreadBySpace.value.values()).reduce((sum, count) => sum + count, 0),
             setBrowserIcon, { immediate: true });
         const moduleContext = Vue.computed(() => ({ spaceId: spaceId.value, chatId: selected.value?.id }));
         const moduleUi = useModuleUi(moduleContext);
@@ -435,7 +475,8 @@ export default {
                     if (message && message.senderId !== me.value.id) {
                         const readingChat = event.chatId === thread.value?.id && mobileChat.value &&
                             !(showCall.value && right.value) && document.visibilityState === "visible" && document.hasFocus();
-                        if (!readingChat) void sounds.play("message");
+                        if (!readingChat && messageNotification(me.value.id, event.value.spaceId, event.chatId, event.mention))
+                            void sounds.play("message");
                     }
                     liveEvent.value = { ...event, connection: client };
                     scheduleRefresh();
@@ -629,7 +670,7 @@ export default {
         }
 
         async function spaceDeleted(id) {
-            if (dialog.value === "spaceSettings") dialog.value = "";
+            if (["spaceSettings", "spaceNotifications"].includes(dialog.value)) dialog.value = "";
             if (media.active?.chat.spaceId === id) await media.leave();
             if (spaceId.value === id) home();
             await refresh();
@@ -737,7 +778,7 @@ export default {
             if (right.value === "pins") void loadPins();
             if (right.value === "search") {
                 search.scope = thread.value ? "chat" : "space";
-                filterOpen.value = true;
+                filterOpen.value = false;
             }
         }
 
@@ -823,24 +864,25 @@ export default {
             } catch(e) {dialogError.value=e.message;} finally {saving.value=false;}
         }
 
-        return { adminSections, adminSection, selectAdminSection, openCalls, mobileTabs, mobileLayout, activeMobileTab, filteredSpaces, openMobileTab, mobileProfilePage,
+        return { adminSections, adminSection, selectAdminSection, openCalls, openHelp, closeHelp, mobileTabs, mobileLayout, activeMobileTab, filteredSpaces, openMobileTab, mobileProfilePage,
             leftCollapsed, leftPanelHide, leftPanelShow, toggleLeftPanel, callChatCollapsed, callChatHidden, toggleCallChat,
             moduleUi, moduleScreen, moduleTitle, moduleBusy, decorations, openModule, closeDialog, dialogRoot, updatedModule, navigateModule,
             pinsOnPhone, pinsScreen, pinsTrigger, closeMobilePins, minimizeCall, commitSearch, forward, settingsPage, openAdmin, logout, profileId, openProfile, openSharedChat, sections, channelList, deleteTarget, confirmDelete, openChannel, refreshChannels, me, chats, spaces, selected, space, spaceId, thread, media, showCall, mobileChat, sidebarPage, listSearch,
             listInput, listQuery, right, error, incoming, incomingChat, declineIncoming, liveEvent, presence, roomPresence, participantsIn, callProfiles, activeCalls, members, sidebarChats,
             channelGroups, dialog, draft, userQuery, people, dialogError, saving, forwarded, pins, jumpTo, hoverSpace,
-            search, filterOpen, refreshParticipants, results, searched, searching, searchMore, threadTypists, pinsMore, pinsLoading, loadPins,
-            nameOf, chatIcon, shortDate, timeLabel, pick, home, pickSpace, openListSearch, openDialog,
+            search, filterOpen, filterDialog, filterDraft, openFilters, applyFilters, refreshParticipants, results, searched, searching, searchMore, threadTypists, pinsMore, pinsLoading, loadPins,
+            nameOf, chatIcon, shortDate, timeLabel, pick, home, pickSpace, openListSearch, openDialog, unreadFor,
             newChat, choose, saveDialog, join, startCall, spaceDeleted, placeGroupCall, callDraft, resumeCall, togglePanel, doSearch, jump, forwardTo, scheduleRefresh };
     },
     template: `
-      <div v-if="me" class="chat-workspace" :class="{ 'chat-mobile-open': mobileChat, 'chat-has-side': right || showCall && thread && !callChatHidden, 'chat-sidebar-collapsed': leftCollapsed }">
+      <div v-if="me" class="chat-workspace" :class="{ 'chat-mobile-open': mobileChat, 'chat-has-side': sidebarPage !== 'help' && (right || showCall && thread && !callChatHidden), 'chat-sidebar-collapsed': leftCollapsed, 'chat-help-open': sidebarPage === 'help' }">
         <nav class="chat-rail" aria-label="Разделы">
           <button type="button" class="chat-logo" title="Чаты" aria-label="Чаты" :aria-pressed="!spaceId && sidebarPage === 'chats'" @click="home">
-            <qsock-logo :size="42"></qsock-logo></button>
+            <qsock-logo :size="42"></qsock-logo><small v-if="unreadFor(null)" class="chat-rail-count" :aria-label="'Непрочитанных: ' + unreadFor(null)">{{ Math.min(999, unreadFor(null)) }}</small></button>
           <div v-for="item in spaces" :key="item.id" class="chat-space-link" @mouseenter="hoverSpace = item.id" @mouseleave="hoverSpace = null">
             <button type="button" class="chat-space-btn" :aria-label="item.name" :aria-pressed="spaceId === item.id" @click="pickSpace(item)">
-              <avatar :id="item.id" :name="item.name" :version="item.avatarVersion" kind="space" :size="42"></avatar></button>
+              <avatar :id="item.id" :name="item.name" :version="item.avatarVersion" kind="space" :size="42"></avatar>
+              <small v-if="unreadFor(item.id)" class="chat-rail-count" :aria-label="'Непрочитанных: ' + unreadFor(item.id)">{{ Math.min(999, unreadFor(item.id)) }}</small></button>
             <div v-if="hoverSpace === item.id" class="chat-flyout space-peek" role="tooltip"><strong>{{ item.name }}</strong>
               <template v-for="room in chats.filter(c => c.spaceId === item.id && participantsIn(c.id).length)" :key="room.id">
                 <div class="space-peek-room"><material-icon name="VolumeUpOutlined" :size="16"></material-icon><small>{{ room.name }}</small><div class="space-peek-people"><avatar v-for="person in participantsIn(room.id)" :key="person.userId"
@@ -859,9 +901,9 @@ export default {
         <aside class="chat-sidebar"><panel-divider side="left" @collapse="toggleLeftPanel"></panel-divider>
           <header class="chat-side-head">
             <template v-if="listSearch && (sidebarPage === 'chats' || sidebarPage === 'spaces')">
-              <div class="chat-list-search"><material-icon name="SearchOutlined" :size="20"></material-icon>
+              <search-box>
                 <input ref="listInput" v-model="listQuery" type="search" class="input" placeholder="Поиск"
-                  :aria-label="sidebarPage === 'spaces' ? 'Поиск в списке пространств' : 'Поиск в списке чатов'" @keydown.esc="openListSearch"></div>
+                  :aria-label="sidebarPage === 'spaces' ? 'Поиск в списке пространств' : 'Поиск в списке чатов'" @keydown.esc="openListSearch"></search-box>
               <icon-button icon="CloseOutlined" label="Закрыть поиск" @click="openListSearch"></icon-button>
             </template>
             <template v-else>
@@ -876,6 +918,7 @@ export default {
               <icon-button v-if="sidebarPage === 'chats' || sidebarPage === 'spaces'" icon="SearchOutlined" label="Поиск по списку" @click="openListSearch"></icon-button>
               <icon-button v-if="sidebarPage === 'spaces'" icon="AddOutlined" label="Добавить пространство" @click="openDialog('space')"></icon-button>
               <icon-button v-if="!space && sidebarPage === 'chats'" icon="ChatBubbleOutlineOutlined" label="Новый чат" @click="newChat()"></icon-button>
+              <icon-button v-if="space && sidebarPage === 'chats'" icon="NotificationsOutlined" label="Уведомления пространства" @click="openDialog('spaceNotifications')"></icon-button>
               <icon-button v-if="space && (space.canManage || me.isAdmin) && sidebarPage === 'chats'" icon="ManageAccountsOutlined" label="Настройки пространства" @click="openDialog('spaceSettings')"></icon-button>
               <icon-button v-if="space?.canManage && sidebarPage === 'chats'" icon="CreateNewFolderOutlined" label="Создать раздел" data-create-section @click="channelList?.createSection()"></icon-button>
               <icon-button v-if="space?.canManage && sidebarPage === 'chats'" icon="AddOutlined" label="Создать канал" @click="openDialog('channel')"></icon-button>
@@ -886,7 +929,7 @@ export default {
               label="Скрыть боковую панель" @click="toggleLeftPanel"></icon-button>
           </header>
           <profile-panel v-if="sidebarPage === 'profile'" class="chat-mobile-profile" :id="me.id" :me="me"
-            :presence="presence[me.id]" v-model:page="mobileProfilePage" @updated="me=$event;scheduleRefresh()" @logout="logout">
+            :presence="presence[me.id]" v-model:page="mobileProfilePage" @updated="me=$event;scheduleRefresh()" @logout="logout" @help="openHelp">
             <template #actions>
               <button v-if="me.isAdmin" class="btn" type="button" @click="openAdmin">
                 <material-icon name="SecurityOutlined" :size="18" aria-hidden="true"></material-icon>Панель администратора
@@ -908,6 +951,7 @@ export default {
               <button v-for="item in filteredSpaces" :key="item.id" class="chat-list-row chat-mobile-space-row" type="button" @click="pickSpace(item)">
                 <avatar :id="item.id" :name="item.name" :version="item.avatarVersion" kind="space" :size="42"></avatar>
                 <span><b>{{ item.name }}</b></span>
+                <small v-if="unreadFor(item.id)" class="chat-rail-count" :aria-label="'Непрочитанных: ' + unreadFor(item.id)">{{ Math.min(999, unreadFor(item.id)) }}</small>
                 <material-icon name="ChevronRightOutlined" :size="19" aria-hidden="true"></material-icon>
               </button>
               <p v-if="!filteredSpaces.length" class="chat-empty">{{ listQuery ? 'Ничего не найдено' : 'Пространств пока нет' }}</p>
@@ -929,7 +973,7 @@ export default {
             </template>
             <template v-else>
               <chat-list-item v-for="chat in sidebarChats" :key="chat.id" :chat="chat"
-                :presence="presence[chat.directUserId]" :active="selected?.id === chat.id" @click="pick(chat)"></chat-list-item>
+                :presence="presence[chat.directUserId]" :active="selected?.id === chat.id" @click="pick(chat)" @delete="confirmDelete('chatDelete', $event)"></chat-list-item>
               <p v-if="!sidebarChats.length" class="chat-empty">{{ listQuery ? 'Ничего не найдено' : 'Список пока пуст' }}</p>
             </template>
           </div>
@@ -941,6 +985,7 @@ export default {
               <qsock-logo v-if="item.page === 'chats'" :size="44" full-bleed></qsock-logo>
               <avatar v-else-if="item.page === 'profile'" :id="me.id" :name="nameOf(me)" :version="me.avatarVersion" :size="44" decorative></avatar>
               <material-icon v-else :name="item.icon" :size="26"></material-icon>
+              <small v-if="item.page === 'chats' && unreadFor(null)" class="chat-rail-count">{{ Math.min(999, unreadFor(null)) }}</small>
             </span>
           </button>
         </nav>
@@ -961,7 +1006,8 @@ export default {
               <icon-button icon="SettingsOutlined" label="Профиль и настройки" @click="openProfile(me.id)"></icon-button>
             </div>
         </div>
-        <main v-if="sidebarPage === 'admin'" class="chat-main chat-admin-main">
+        <help-button v-if="sidebarPage === 'help'" inline @exit="closeHelp"></help-button>
+        <main v-else-if="sidebarPage === 'admin'" class="chat-main chat-admin-main">
           <template v-if="me.isAdmin">
             <header class="chat-main-head chat-admin-head">
               <icon-button class="chat-mobile-back" icon="ArrowBackOutlined" label="К разделам администрирования"
@@ -996,11 +1042,10 @@ export default {
               <icon-button v-if="showCall && thread && !mobileLayout" icon="ChatBubbleOutlineOutlined"
                 :label="callChatHidden ? 'Показать чат звонка' : 'Скрыть чат звонка'"
                 :active="!callChatHidden" @click="toggleCallChat"></icon-button>
+              <icon-button v-if="thread && !thread.directUserId" icon="NotificationsOutlined" label="Уведомления чата" @click="openDialog('chatNotifications')"></icon-button>
               <icon-button v-if="thread" ref="pinsTrigger" icon="PushPinOutlined" label="Закреплённые" :active="right === 'pins'" @click="togglePanel('pins')"></icon-button>
               <module-control v-if="!selected.spaceId" :ui="moduleUi" target="chat.new-group" icon="GroupAddOutlined" label="Новый групповой чат с участниками" @activate="newChat('group', true)" @open="openModule"></module-control>
               <module-control v-if="selected.canManage && selected.type !== 'direct'" :ui="moduleUi" target="chat.details" icon="EditOutlined" label="Настройки чата" @activate="openDialog('details', selected.type)" @open="openModule"></module-control>
-              <icon-button v-if="selected.type === 'direct' || selected.type === 'group' && selected.canManage"
-                icon="DeleteOutlineOutlined" label="Удалить чат" danger @click="confirmDelete('chatDelete', selected)"></icon-button>
               <module-open-buttons :screens="moduleUi.at('chat')" menu @open="openModule"></module-open-buttons>
               
               <icon-button v-if="thread && !selected.directUserId" icon="PeopleOutlineOutlined" label="Участники"
@@ -1008,10 +1053,12 @@ export default {
             </div>
             <icon-button class="compact-search" v-if="right !== 'search'" icon="SearchOutlined" label="Открыть поиск" @click="togglePanel('search'); $nextTick(() => $refs.messageQuery.focus())"></icon-button>
             <form class="chat-head-search" :class="{ 'search-open': right === 'search' }" @submit.prevent="commitSearch()">
+              <search-box action>
+              <template #before><icon-button icon="TuneOutlined" label="Фильтры" @click="openFilters"></icon-button></template>
               <button v-for="[key,title] in [['author','от'],['mention','@'],['has','тип'],['after','с'],['before','до']].filter(([key])=>search[key])" type="button" class="search-chip" :title="'Снять фильтр '+title" @click="search[key]='';doSearch()">{{title}}: {{search[key]}} ×</button>
-              <input v-model="search.text" type="search" :placeholder="'Искать в «' + (thread?.name || selected.name) + '»'" aria-label="Искать сообщения" ref="messageQuery" @focus="right === 'search' || togglePanel('search')" @keydown.esc="right=''; $event.target.blur()">
-              <button type="submit" class="chat-icon-btn" title="Поиск сообщений" aria-label="Поиск сообщений"><material-icon name="SearchOutlined" :size="21"></material-icon></button>
-              <icon-button v-if="right === 'search'" icon="CloseOutlined" label="Закрыть поиск сообщений" @click="right = ''"></icon-button>
+              <input class="input" v-model="search.text" type="search" :placeholder="'Искать в «' + (thread?.name || selected.name) + '»'" aria-label="Искать сообщения" ref="messageQuery" @focus="right === 'search' || togglePanel('search')" @keydown.esc="right=''; $event.target.blur()">
+              <template #after><icon-button v-if="right === 'search'" icon="CloseOutlined" label="Закрыть поиск сообщений" @click="right = ''"></icon-button></template>
+              </search-box>
             </form>
           </header>
           <p v-if="error" class="feedback chat-main-error" data-kind="error" role="alert">{{ error }}
@@ -1037,23 +1084,24 @@ export default {
             <h2 id="pinned-screen-title">Закреплённые сообщения</h2>
           </header>
           <div v-if="right === 'search'" class="chat-inspector-body">
-            <form class="chat-filter-form" @submit.prevent="doSearch()">
-              <div class="chat-search-row"><icon-button v-if="filterOpen" icon="SearchOutlined" label="Применить фильтры" @click="doSearch()"></icon-button><span v-if="searched" class="chat-result-count">{{results.length}}{{searchMore ? '+' : ''}} результатов</span><icon-button icon="SortOutlined" :label="search.oldest?'Сначала новые':'Сначала старые'" :active="search.oldest" @click="search.oldest=!search.oldest;doSearch()"></icon-button><icon-button icon="TuneOutlined" label="Фильтры" :active="filterOpen" @click="filterOpen = !filterOpen"></icon-button></div>
-              <button v-if="filterOpen" type="button" class="btn" @click="Object.assign(search,{author:'',mention:'',has:'',after:'',before:'',scope:'chat',oldest:false});doSearch()"><material-icon name="ClearAllOutlined" :size="18"></material-icon>Сбросить фильтры</button>
-              <div v-if="filterOpen" class="chat-filter-fields">
-                <text-field label="От пользователя" icon="PersonOutlineOutlined" v-model="search.author" placeholder="@логин"></text-field>
-                <text-field label="С упоминанием" icon="AlternateEmailOutlined" v-model="search.mention" placeholder="@логин"></text-field>
-                <select-field label="Содержит" v-model="search.has"><option value="">Любые данные</option>
+            <div class="chat-search-row"><span v-if="searched" class="chat-result-count">{{results.length}}{{searchMore ? '+' : ''}} результатов</span><icon-button icon="SortOutlined" :label="search.oldest?'Сначала новые':'Сначала старые'" :active="search.oldest" @click="search.oldest=!search.oldest;doSearch()"></icon-button></div>
+            <dialog ref="filterDialog" class="card chat-modal chat-filter-dialog" aria-label="Фильтры поиска" @close="filterOpen = false">
+              <header><h2>Фильтры</h2><icon-button icon="CloseOutlined" label="Закрыть фильтры" @click="filterOpen = false"></icon-button></header>
+              <form class="chat-filter-fields" @submit.prevent="applyFilters">
+                <text-field label="От пользователя" icon="PersonOutlineOutlined" v-model="filterDraft.author" placeholder="@логин"></text-field>
+                <text-field label="С упоминанием" icon="AlternateEmailOutlined" v-model="filterDraft.mention" placeholder="@логин"></text-field>
+                <select-field label="Содержит" v-model="filterDraft.has"><option value="">Любые данные</option>
                   <option value="link">Ссылку</option><option value="file">Вложение</option><option value="image">Фото</option>
                   <option value="voice">Голосовое сообщение</option><option value="music">Музыку</option><option value="pinned">Закреплённое сообщение</option></select-field>
-                <select-field label="Область поиска" v-model="search.scope">
+                <select-field label="Область поиска" v-model="filterDraft.scope">
                   <option v-if="thread" value="chat">Эта беседа</option><option value="all">Все беседы</option><option v-if="spaceId" value="space">Всё пространство</option></select-field>
-                <date-field label="Начиная с" v-model="search.after"></date-field>
-                <date-field label="До" v-model="search.before"></date-field>
-                <label class="checkbox-row"><input v-model="search.oldest" class="checkbox" type="checkbox">Сначала старые</label>
-              </div>
-              
-            </form>
+                <date-field label="Начиная с" v-model="filterDraft.after"></date-field>
+                <date-field label="До" v-model="filterDraft.before"></date-field>
+                <label class="checkbox-row"><input v-model="filterDraft.oldest" class="checkbox" type="checkbox">Сначала старые</label>
+                <button type="button" class="btn" @click="Object.assign(filterDraft,{author:'',mention:'',has:'',after:'',before:'',scope:thread?'chat':'space',oldest:false})"><material-icon name="ClearAllOutlined" :size="18"></material-icon>Сбросить фильтры</button>
+                <button type="submit" class="btn btn-primary"><material-icon name="CheckOutlined" :size="18"></material-icon>Применить фильтры</button>
+              </form>
+            </dialog>
             
             <div v-for="item in results" :key="item.id" class="chat-result chat-message" tabindex="0" role="link"
                 @click="jump(item)" @keydown.enter.self="jump(item)"><message-content :message="item" :presence="presence" :me="me" @reply-target="jump({ ...item, id:$event })" @photo-jump="jump({ chatId: $event.chatId, id: $event.messageId })"></message-content>
@@ -1076,7 +1124,7 @@ export default {
           @accept="join(incomingChat, incoming, $event)" @decline="declineIncoming"></incoming-call-dialog>
         <div v-if="dialog" class="chat-modal-backdrop" @click.self="closeDialog">
           <section ref="dialogRoot" tabindex="-1" v-resize-transition="dialog === 'new' ? draft.type : dialog" class="chat-modal card" :class="{ 'profile-window': dialog === 'profile', 'module-window': dialog === 'module' }" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-            <header :class="{ 'profile-controls': dialog === 'profile', 'profile-subpage-controls': dialog === 'profile' && settingsPage }"><h2 id="dialog-title" :class="{ 'sr-only': dialog === 'profile' }">{{ {module:moduleTitle, callRecipients:'Кому позвонить', spaceSettings:'Настройки пространства', profile:'Профиль', sectionDelete:'Удалить раздел', channelDelete:'Удалить канал', chatDelete:'Удалить чат', new:'Новый чат', space:'Добавить пространство', channel:'Создать канал', details:'Настройки чата', forward:'Переслать сообщение'}[dialog] }}</h2>
+            <header :class="{ 'profile-controls': dialog === 'profile', 'profile-subpage-controls': dialog === 'profile' && settingsPage }"><h2 id="dialog-title" :class="{ 'sr-only': dialog === 'profile' }">{{ {module:moduleTitle, callRecipients:'Кому позвонить', spaceSettings:'Настройки пространства', spaceNotifications:'Уведомления пространства', chatNotifications:'Уведомления чата', profile:'Профиль', sectionDelete:'Удалить раздел', channelDelete:'Удалить канал', chatDelete:'Удалить чат', new:'Новый чат', space:'Добавить пространство', channel:'Создать канал', details:'Настройки чата', forward:'Переслать сообщение'}[dialog] }}</h2>
               <icon-button v-if="dialog === 'profile' && settingsPage" class="profile-page-back" icon="ArrowBackOutlined" label="Назад"
                 @click="settingsPage = ''"></icon-button>
               <icon-button icon="CloseOutlined" label="Закрыть" :disabled="saving || moduleBusy" @click="closeDialog"></icon-button></header>
@@ -1085,10 +1133,14 @@ export default {
               @busy="moduleBusy = $event" @title="moduleTitle = $event" @updated="updatedModule"></module-screen>
             <call-recipients v-else-if="dialog === 'callRecipients'" :chat="callDraft.chat" :user-id="me.id"
               :camera="callDraft.camera" @start="placeGroupCall"></call-recipients>
+            <notification-settings v-else-if="(dialog === 'spaceNotifications' && space) || (dialog === 'chatNotifications' && thread)"
+              :space="space" :chat="dialog === 'chatNotifications' ? thread : null" :user-id="me.id"
+              :space-chats="chats.filter(chat => chat.spaceId === space?.id)"
+              @left="spaceDeleted"></notification-settings>
             <space-settings v-else-if="dialog==='spaceSettings' && space" :space="space" @updated="scheduleRefresh"
               @deleted="spaceDeleted"></space-settings>
             <profile-panel v-else-if="dialog === 'profile'" class="profile-window-body" :id="profileId" :me="me"
-              :presence="presence[profileId]" v-model:page="settingsPage" @updated="me=$event;scheduleRefresh()" @chat="openSharedChat" @logout="logout"></profile-panel>
+              :presence="presence[profileId]" v-model:page="settingsPage" @updated="me=$event;scheduleRefresh()" @chat="openSharedChat" @logout="logout" @help="openHelp"></profile-panel>
             <form v-else-if="dialog === 'sectionDelete' || dialog === 'channelDelete' || dialog === 'chatDelete'" class="form" @submit.prevent="saveDialog">
               <p v-if="dialog === 'sectionDelete'">Удалить раздел «{{ deleteTarget }}»? Каналы останутся в пространстве.</p>
               <p v-else-if="dialog === 'chatDelete'">Чат «{{ deleteTarget?.name }}» и его история будут удалены у всех участников.</p>
@@ -1116,7 +1168,7 @@ export default {
                   <option value="" disabled>Выберите канал обсуждения</option><option v-for="chat in chats.filter(item => item.spaceId === spaceId && item.type === 'channel')" :key="chat.id" :value="chat.id">{{ chat.name }}</option></select-field>
               </template>
               <template v-if="dialog === 'new'">
-                <text-field v-model="userQuery" :label="draft.type === 'direct' ? 'Собеседник' : 'Участники'" icon="SearchOutlined" placeholder="Имя или @логин"></text-field>
+                <label class="field">{{ draft.type === 'direct' ? 'Собеседник' : 'Участники' }}<search-box><input class="input" type="search" v-model="userQuery" placeholder="Имя или @логин"></search-box></label>
                 <div v-if="draft.type === 'group' && draft.users.length" class="chat-chip-list"><button v-for="person in draft.users" :key="person.id" type="button" class="chat-text-btn chat-chip" @click="draft.users = draft.users.filter(user => user.id !== person.id)">{{ nameOf(person) }} ×</button></div>
                 <div class="chat-user-results"><button v-for="person in people" :key="person.id" type="button" class="chat-list-row"
                   :aria-pressed="draft.users.some(user => user.id === person.id)" @click="choose(person)">
