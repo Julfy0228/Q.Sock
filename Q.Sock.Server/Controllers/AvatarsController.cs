@@ -37,6 +37,7 @@ public sealed class AvatarsController(
     {
         var space = await access.ManageSpace(id, User.UserId());
         var data = await ReadPng(file, AvatarDimension, AvatarDimension, cancellation);
+        using var lease = await StorageMutationGate.Enter(cancellation);
         var version = Guid.NewGuid();
         space.AvatarData = await StoreImage(data, "space", id, version, cancellation);
         space.AvatarVersion = version;
@@ -78,6 +79,7 @@ public sealed class AvatarsController(
     {
         var user = await access.User(User.UserId());
         var data = await ReadPng(file, AvatarDimension, AvatarDimension, cancellation);
+        using var lease = await StorageMutationGate.Enter(cancellation);
         var version = Guid.NewGuid();
         user.AvatarData = await StoreImage(data, "user", user.Id, version, cancellation);
         user.AvatarVersion = version;
@@ -101,6 +103,7 @@ public sealed class AvatarsController(
     public async Task<IActionResult> SetBanner(IFormFile file, CancellationToken cancellation)
     {
         var data = await ReadPng(file, BannerWidth, BannerHeight, cancellation);
+        using var lease = await StorageMutationGate.Enter(cancellation);
         var id = User.UserId();
         var version = Guid.NewGuid();
         await access.User(id);
@@ -145,7 +148,7 @@ public sealed class AvatarsController(
 
     private async Task<byte[]?> StoreImage(byte[] data, string kind, Guid id, Guid version, CancellationToken cancellation)
     {
-        if (objects?.Enabled != true) return data;
+        if (objects?.Enabled != true || !await objects.WritesRemote(db, cancellation)) return data;
         await objects.PutImage(kind, id, version, data, cancellation);
         return null;
     }

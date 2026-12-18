@@ -603,7 +603,7 @@ public sealed class MessengerController(
             throw new ApiException(403, "Можно редактировать свои сообщения.");
         if (r.Text.Trim().Length is < 1 or > 2000)
             throw new ApiException(400, "Текст: 1–2000 символов.");
-        await messenger.SetMessageBody(m, r.Text.Trim(), HttpContext.RequestAborted);
+        m.Text = r.Text.Trim();
         m.EditedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
         await messenger.NotifyChat(chatId, "message", new { changedIds = new[] { id } });
@@ -684,7 +684,7 @@ public sealed class MessengerController(
             await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 await file.CopyToAsync(output, HttpContext.RequestAborted);
             using var storageLease = await StorageMutationGate.Enter(HttpContext.RequestAborted);
-            if (objects?.Enabled == true)
+            if (objects?.Enabled == true && await objects.WritesRemote(db, HttpContext.RequestAborted))
             {
                 await using var input = System.IO.File.OpenRead(staged);
                 await objects.PutAttachment(key, input, HttpContext.RequestAborted);

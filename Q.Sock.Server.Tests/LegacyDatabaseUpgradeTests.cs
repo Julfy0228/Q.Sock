@@ -91,7 +91,10 @@ public sealed class LegacyDatabaseUpgradeTests
                 '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555555',
                 'photo-as-file.jpeg', 'image/jpeg', 'jpeg-file', 200, 'file');
             """);
+        await db.GetService<IMigrator>().MigrateAsync("20261215013000_MessageBodyObjects");
+        await Execute("UPDATE Messages SET BodyVersion = 'd83c9e6d-7701-450a-9884-c2e8a12afc22'");
         await db.Database.MigrateAsync();
+        Assert.That(await Count("SELECT COUNT(*) FROM pragma_table_info('Messages') WHERE name='BodyVersion'"), Is.Zero);
         var user = await db.Users.SingleAsync();
         var space = await db.Spaces.SingleAsync();
         var chat = await db.Chats.SingleAsync();

@@ -13,16 +13,21 @@ export default {
         let migrationRequest;
         function stopMigration() { migrationRequest?.abort(); }
         Vue.onBeforeUnmount(stopMigration);
-        function migrate() {
-            if (busy.value || !confirm("Перенести данные в S3? Сервер удалит локальные файлы и изображения только после проверки.")) return;
+        function migrate(local) {
+            const warning = local
+                ? "Сохранять новые файлы локально и скачать недостающие из S3? Копии в бакете останутся."
+                : "Сохранять новые файлы в S3 и перенести туда существующие? Локальные копии будут удалены после проверки.";
+            if (busy.value || !confirm(warning)) return;
             return run(async () => {
                 migrationRequest = new AbortController();
                 const { signal } = migrationRequest;
                 migrating.value = true;
                 migration.value = { migrated: 0, complete: false };
+                const query = new URLSearchParams({ local });
                 try {
                     while (!signal.aborted) {
-                        const batch = await api("admin/storage/s3/migrate", { method: "POST", signal });
+                        const batch = await api("admin/storage/s3/migrate?" + query, { method: "POST", signal });
+                        if (batch.after) query.set("after", batch.after);
                         migration.value.migrated += batch.migrated;
                         if (!batch.more) {
                             migration.value.complete = true;
@@ -35,6 +40,7 @@ export default {
                 } finally {
                     migrating.value = false;
                     migrationRequest = null;
+                    summary.value = await api("admin/storage/summary");
                 }
             });
         }
@@ -85,9 +91,17 @@ export default {
         <section v-if="summary" class="admin-section"><h3>По типам</h3><div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Тип</th><th>Количество</th><th>Объём</th></tr></thead><tbody><tr v-for="row in summary.byKind" :key="row.kind"><td>{{kinds[row.kind]??row.kind}}</td><td>{{row.count}}</td><td>{{formatBytes(row.bytes)}}</td></tr></tbody></table></div></section>
         <section class="admin-section"><h3>Бесхозные файлы</h3><p class="text-muted">Поиск файлов старше 24 часов, на которые нет ссылок в базе. Проверка не удаляет данные.</p><div class="admin-actions"><button class="btn" :disabled="busy" @click="scan"><material-icon name="SearchOutlined" :size="18"></material-icon>Проверить хранилище</button><button class="btn chat-danger" :disabled="busy||!orphans?.count" @click="cleanup"><material-icon name="DeleteOutlineOutlined" :size="18"></material-icon>Удалить до 100 бесхозных файлов</button></div><p v-if="cleanupResult" role="status">Удалено: {{cleanupResult.deleted}}. Освобождено: {{formatBytes(cleanupResult.bytes)}}. Пропущено: {{cleanupResult.skipped}}. Ошибок: {{cleanupResult.failed}}.</p><div v-if="orphans" class="admin-stats" role="status"><div><small>Кандидаты на очистку</small><strong>{{orphans.count}}</strong></div><div><small>Потенциально освободится</small><strong>{{formatBytes(orphans.bytes)}}</strong></div><div><small>Пропущено</small><strong>{{orphans.skipped}}</strong></div></div></section>
         <section v-if="summary?.s3Enabled" class="admin-section">
-            <button type="button" class="btn" :disabled="busy" @click="migrate">
-                <material-icon name="CloudUploadOutlined" :size="18" aria-hidden="true"></material-icon>Перенести данные в S3
+            <h3>Хранение файлов</h3>
+            <p class="text-muted">Новые файлы — {{ summary.s3Writes ? 'в S3' : 'на сервере' }}. Сообщения хранятся в SQLite.</p>
+            <p v-if="summary.backupHours" class="text-muted">Копирование SQLite в S3 каждые {{ summary.backupHours }} ч. Хранятся три копии.</p>
+            <div class="admin-actions">
+            <button type="button" class="btn" :disabled="busy" @click="migrate(false)">
+                <material-icon name="CloudUploadOutlined" :size="18" aria-hidden="true"></material-icon>Перенести файлы в S3
             </button>
+            <button type="button" class="btn" :disabled="busy" @click="migrate(true)">
+                <material-icon name="DownloadOutlined" :size="18" aria-hidden="true"></material-icon>Вернуть файлы на сервер
+            </button>
+            </div>
             <button v-if="migrating" type="button" class="btn" @click="stopMigration">
                 <material-icon name="StopOutlined" :size="18" aria-hidden="true"></material-icon>Остановить перенос
             </button>

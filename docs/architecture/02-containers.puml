@@ -16,11 +16,11 @@ System_Boundary(q, "Q.Sock") {
   Container(native, "Нативные клиенты", "F# · Avalonia", "Windows, Linux и Android.\nРендеринг UI из JSON")
   Container(server, "Сервер Q.Sock", "ASP.NET Core · SignalR", "Обрабатывает запросы и события.\nЗагружает серверные плагины из DLL")
   ContainerDb(db, "База данных", "SQLite · EF Core", "Аккаунты, права, история,\nиндекс поиска и ссылки на файлы")
-  ContainerDb(disk, "Локальные файлы", "Файловая система", "Вложения и резервные копии")
+  ContainerDb(disk, "Локальные файлы", "Файловая система", "Вложения")
 }
 System_Ext(lms, "Moodle", "local_qsock и mod_qsock")
 System_Ext(rtc, "LiveKit", "Медиасервер SFU")
-System_Ext(s3, "Хранилище S3", "Файлы или файлы\nи тексты сообщений")
+System_Ext(s3, "Хранилище S3", "Файлы и резервные\nкопии SQLite")
 Rel_D(web, server, "События и UI в JSON", "HTTPS · SignalR")
 Rel_D(native, server, "События и UI в JSON", "HTTPS · SignalR")
 Rel_L(lms, server, "Вход и синхронизация", "HTTPS")

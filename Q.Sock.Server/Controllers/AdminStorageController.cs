@@ -40,7 +40,9 @@ public sealed class AdminStorageController(ChatDbContext db, AccessService acces
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return new { total, bytes, drafts, byKind, diskFreeBytes, diskTotalBytes, s3Enabled = objects?.Enabled == true };
+        return new { total, bytes, drafts, byKind, diskFreeBytes, diskTotalBytes, s3Enabled = objects?.Enabled == true,
+            s3Writes = objects is not null && await objects.WritesRemote(db),
+            backupHours = configuration.GetValue<int>("Storage:S3:BackupIntervalHours") };
     }
 
     [HttpGet("attachments")]

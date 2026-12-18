@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
 using Q.Sock.Server.Controllers;
 using Q.Sock.Server.Entities;
 using Q.Sock.Server.Services;
@@ -35,22 +36,8 @@ public sealed class S3StorageTests : ServerFixture
         var local = Path.Combine(Configuration["Storage:Directory"]!, key);
         await File.WriteAllBytesAsync(local, bytes);
 
-        var remote = new Dictionary<string, byte[]>();
-        var client = new Mock<IAmazonS3>();
-        client.Setup(s3 => s3.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
-            .Returns(async (PutObjectRequest request, CancellationToken token) =>
-            {
-                using var copy = new MemoryStream();
-                await request.InputStream.CopyToAsync(copy, token);
-                remote[request.Key] = copy.ToArray();
-                return new PutObjectResponse();
-            });
-        client.Setup(s3 => s3.GetObjectAsync("test", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, string name, CancellationToken _) => new GetObjectResponse
-            {
-                ResponseStream = new MemoryStream(remote[name]), ContentLength = remote[name].Length,
-            });
-        using var objects = new S3AttachmentStorage(client.Object, "test", storeMessageBodies: true);
+        var (store, remote) = CreateStorage();
+        using var objects = store;
         var environment = Mock.Of<IWebHostEnvironment>();
         Fails(403, () => As(new AdminS3MigrationController(Db, Access, objects, environment, Configuration), member.Id)
             .Migrate(default));
@@ -61,17 +48,15 @@ public sealed class S3StorageTests : ServerFixture
         Assert.That((await Db.Users.SingleAsync(user => user.Id == admin.Id)).AvatarData, Is.Null);
 
         var stored = await Db.Messages.SingleAsync(row => row.Id == oldMessage);
-        Assert.That(stored.BodyVersion, Is.Not.Null);
-        var cloudMessenger = new MessengerService(Db, Access, Hub, Presence, objects);
-        var sent = await cloudMessenger.Send(chat.Id, admin.Id,
+        var messenger = Messenger;
+        var sent = await messenger.Send(chat.Id, admin.Id,
             new SendMessageRequest { Text = "Новое сообщение", ClientOperationId = Guid.NewGuid() });
-        var messages = await cloudMessenger.ReadMessages([oldMessage, sent], admin.Id);
+        var messages = await messenger.ReadMessages([oldMessage, sent], admin.Id);
         Assert.That(messages.Select(message => message.Text), Is.EqualTo(new[] { "Старое сообщение", "Новое сообщение" }));
-        var previousVersion = stored.BodyVersion;
-        await cloudMessenger.SetMessageBody(stored, "После правки");
+        stored.Text = "После правки";
         await Db.SaveChangesAsync();
-        Assert.That(stored.BodyVersion, Is.Not.EqualTo(previousVersion));
-        Assert.That((await cloudMessenger.ReadMessages([oldMessage], admin.Id)).Single().Text, Is.EqualTo("После правки"));
+        Assert.That(remote.Keys.Any(k => k.StartsWith("messages/")), Is.False);
+        Assert.That((await messenger.ReadMessages([oldMessage], admin.Id)).Single().Text, Is.EqualTo("После правки"));
 
         var backup = As(new PortableBackupController(Db, Access, environment, Configuration, objects), admin.Id);
         var result = (FileStreamResult)await backup.Download(default);
@@ -92,7 +77,7 @@ public sealed class S3StorageTests : ServerFixture
             await using var command = snapshot.CreateCommand();
             command.CommandText = "SELECT AvatarData FROM AspNetUsers WHERE AvatarData IS NOT NULL";
             Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(avatar));
-            command.CommandText = "SELECT COUNT(*) FROM Messages WHERE BodyVersion IS NOT NULL";
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Messages') WHERE name = 'BodyVersion'";
             Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(0L));
             command.CommandText = "SELECT COUNT(*) FROM Messages WHERE Text = 'После правки'";
             Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(1L));
@@ -102,5 +87,136 @@ public sealed class S3StorageTests : ServerFixture
             await result.FileStream.DisposeAsync();
             Directory.Delete(archiveRoot, recursive: true);
         }
+    }
+
+    private static (S3AttachmentStorage, Dictionary<string, byte[]>) CreateStorage(Func<byte[], byte[]>? onRead = null)
+    {
+        var remote = new Dictionary<string, byte[]>();
+        var client = new Mock<IAmazonS3>();
+        client.Setup(s3 => s3.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(async (PutObjectRequest request, CancellationToken token) =>
+            {
+                using var copy = new MemoryStream();
+                await request.InputStream.CopyToAsync(copy, token);
+                remote[request.Key] = copy.ToArray();
+                return new PutObjectResponse();
+            });
+        client.Setup(s3 => s3.GetObjectAsync("test", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string name, CancellationToken _) => new GetObjectResponse
+            {
+                ResponseStream = new MemoryStream(onRead?.Invoke(remote[name]) ?? remote[name]), ContentLength = remote[name].Length,
+            });
+        return (new S3AttachmentStorage(client.Object, "test"), remote);
+    }
+
+    [Test]
+    public async Task ReverseMigrationRestoresFilesAndImagesAndResumesAfterInvalidData()
+    {
+        var admin = await AddUser("admin", admin: true);
+        var member = await AddUser("member");
+        var chat = await AddChat(admin, "direct", member);
+        admin.AvatarVersion = Guid.NewGuid();
+        admin.BannerImageVersion = Guid.NewGuid();
+        var key = Guid.NewGuid().ToString("N");
+        Db.Attachments.Add(new AttachmentEntity { Id = Guid.NewGuid(), ChatId = chat.Id,
+            UploadedBy = admin.Id, Name = "a.bin", StorageKey = key, Size = 3 });
+        await Db.SaveChangesAsync();
+        var (store, remote) = CreateStorage();
+        using var objects = store;
+        var environment = Mock.Of<IWebHostEnvironment>();
+        AdminS3MigrationController Controller(Guid id) =>
+            As(new AdminS3MigrationController(Db, Access, objects, environment, Configuration), id);
+        Fails(403, () => Controller(member.Id).Migrate(default, true));
+        Assert.That(await objects.WritesRemote(Db), Is.True);
+        remote["attachments/" + key] = [1];
+        remote[$"images/user/{admin.Id:N}/{admin.AvatarVersion:N}"] = [7];
+        remote[$"images/banner/{admin.Id:N}/{admin.BannerImageVersion:N}"] = [8];
+        var path = Path.Combine(Configuration["Storage:Directory"]!, key);
+        Fails(409, () => Controller(admin.Id).Migrate(default, true));
+        Assert.That(File.Exists(path), Is.False);
+        Assert.That(await objects.WritesRemote(Db), Is.False);
+        remote["attachments/" + key] = [1, 2, 3];
+        await Controller(admin.Id).Migrate(default, true);
+        Db.ChangeTracker.Clear();
+        Assert.That(await File.ReadAllBytesAsync(path), Is.EqualTo(new byte[] { 1, 2, 3 }));
+        Assert.That((await Db.Users.SingleAsync(u => u.Id == admin.Id)).AvatarData, Is.EqualTo(new byte[] { 7 }));
+        Assert.That((await Db.UserProfileBanners.SingleAsync()).Data, Is.EqualTo(new byte[] { 8 }));
+        await Controller(admin.Id).Migrate(default, true, key);
+        Assert.That(remote.Count, Is.EqualTo(3));
+        await Controller(admin.Id).Migrate(default);
+        Assert.That(await objects.WritesRemote(Db), Is.True);
+        Assert.That(File.Exists(path), Is.False);
+    }
+
+    [Test]
+    public async Task ReturnToDiskPaginatesPastAlreadyLocalFiles()
+    {
+        var admin = await AddUser("admin", admin: true);
+        var chat = await AddChat(admin, "direct", await AddUser("member"));
+        var (store, remote) = CreateStorage();
+        using var objects = store;
+        var controller = As(new AdminS3MigrationController(Db, Access, objects,
+            Mock.Of<IWebHostEnvironment>(), Configuration), admin.Id);
+        var root = Configuration["Storage:Directory"]!;
+        for (var n = 1; n <= 11; n++)
+        {
+            var key = n.ToString("x32");
+            Db.Attachments.Add(new AttachmentEntity { Id = Guid.NewGuid(), ChatId = chat.Id,
+                UploadedBy = admin.Id, Name = "a.bin", StorageKey = key, Size = 1 });
+            if (n <= 10) await File.WriteAllBytesAsync(Path.Combine(root, key), [(byte)n]);
+            else remote["attachments/" + key] = [(byte)n];
+        }
+        await Db.SaveChangesAsync();
+        var first = JsonSerializer.SerializeToElement(await controller.Migrate(default, true));
+        Assert.That(first.GetProperty("more").GetBoolean(), Is.True);
+        Assert.That(first.GetProperty("migrated").GetInt32(), Is.Zero);
+        var last = JsonSerializer.SerializeToElement(await controller.Migrate(default, true, first.GetProperty("after").GetString()));
+        Assert.That(last.GetProperty("more").GetBoolean(), Is.False);
+        Assert.That(await File.ReadAllBytesAsync(Path.Combine(root, 11.ToString("x32"))), Is.EqualTo(new byte[] { 11 }));
+    }
+
+    [Test]
+    public async Task InvalidBackupDoesNotAdvanceRotation()
+    {
+        var corrupt = true;
+        var (store, remote) = CreateStorage(bytes => corrupt ? new byte[bytes.Length] : bytes);
+        using var objects = store;
+        var worker = new SqliteBackupWorker(Factory, objects, Configuration, NullLogger<SqliteBackupWorker>.Instance);
+        var now = DateTimeOffset.UtcNow;
+        Assert.ThrowsAsync<InvalidDataException>(() => worker.BackupIfDue(Db, now, TimeSpan.FromHours(1), default));
+        var original = remote["backups/chat-1.db"];
+        corrupt = false;
+        await AddUser("retry");
+        await worker.BackupIfDue(Db, now.AddMinutes(5), TimeSpan.FromHours(1), default);
+        Assert.That(remote.Count, Is.EqualTo(1));
+        Assert.That(remote["backups/chat-1.db"], Is.Not.EqualTo(original));
+    }
+
+    [Test]
+    public async Task ScheduledBackupsRotateThreeValidDatabasesAndRespectInterval()
+    {
+        var (store, remote) = CreateStorage();
+        using var objects = store;
+        var worker = new SqliteBackupWorker(Factory, objects, Configuration, NullLogger<SqliteBackupWorker>.Instance);
+        var start = DateTimeOffset.UtcNow;
+        async Task Run(int minutes) =>
+            await worker.BackupIfDue(Db, start.AddMinutes(minutes), TimeSpan.FromHours(1), default);
+        await Run(0);
+        await Run(59);
+        Assert.That(remote.Count, Is.EqualTo(1));
+        var first = remote["backups/chat-1.db"];
+        await Run(60);
+        await Run(120);
+        await AddUser("latest");
+        await Run(180);
+        Assert.That(remote.Count, Is.EqualTo(3));
+        Assert.That(remote["backups/chat-1.db"], Is.Not.EqualTo(first));
+        var path = Path.Combine(Configuration["Storage:Directory"]!, "snapshot.db");
+        await File.WriteAllBytesAsync(path, remote["backups/chat-1.db"]);
+        await using var snapshot = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        await snapshot.OpenAsync();
+        await using var command = snapshot.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM AspNetUsers WHERE UserName = 'latest'";
+        Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(1L));
     }
 }

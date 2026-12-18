@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Q.Sock.Server.Data;
+using Q.Sock.Server.Entities;
 using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Controllers;
@@ -12,7 +13,8 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
     IWebHostEnvironment environment, IConfiguration configuration) : ControllerBase
 {
     [HttpPost("migrate")]
-    public async Task<object> Migrate(CancellationToken cancellation)
+    public async Task<object> Migrate(CancellationToken cancellation, [FromQuery] bool local = false,
+        [FromQuery] string? after = null)
     {
         var me = User.UserId();
         await access.Admin(me);
@@ -21,8 +23,23 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
 
         using var gate = await StorageMutationGate.Enter(cancellation);
         var root = configuration["Storage:Directory"] ?? Path.Combine(environment.ContentRootPath, "storage");
-        var migrated = 0;
+        if (after is not null && (!local || !Guid.TryParseExact(after, "N", out _)))
+            throw new ApiException(400, "Неверная позиция переноса.");
+
+        // Route new uploads to the destination before processing the first batch.
+        if (await objects.WritesRemote(db, cancellation) == local)
+        {
+            var setting = await db.Settings.FindAsync([S3AttachmentStorage.LocalFilesKey], cancellation);
+            if (setting is null)
+                db.Settings.Add(setting = new SettingEntity { Id = S3AttachmentStorage.LocalFilesKey });
+            setting.Json = local ? "true" : "false";
+            access.Audit(me, "storage.destination", new { local });
+            await db.SaveChangesAsync(cancellation);
+        }
+
         const int batchSize = 10;
+        if (local) return await RestoreLocal(root, after, batchSize, me, cancellation);
+        var migrated = 0;
         if (Directory.Exists(root))
         {
             foreach (var file in new DirectoryInfo(root).EnumerateFiles())
@@ -53,29 +70,99 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
 
         if (migrated < batchSize)
             migrated += await MoveImages(batchSize - migrated, cancellation);
-        if (objects.StoreMessageBodies && migrated < batchSize)
-            migrated += await MoveMessages(batchSize - migrated, cancellation);
         access.Audit(me, "storage.s3.migrate", new { migrated });
         await db.SaveChangesAsync(CancellationToken.None);
         return new { migrated, more = migrated == batchSize };
     }
 
-    private async Task<int> MoveMessages(int limit, CancellationToken cancellation)
+    private async Task<object> RestoreLocal(string root, string? after, int limit, Guid me, CancellationToken cancellation)
     {
-        var messages = await db.Messages.AsNoTracking().Where(message => message.BodyVersion == null &&
-                message.DeletedAtUtc == null && !message.IsSystem && message.Text != "")
-            .OrderBy(message => message.Id).Take(limit)
-            .Select(message => new { message.Id, message.Text }).ToArrayAsync(cancellation);
-        foreach (var message in messages)
+        Directory.CreateDirectory(root);
+        var query = db.Attachments.AsNoTracking();
+        if (after is not null) query = query.Where(a => string.Compare(a.StorageKey, after) > 0);
+        var files = await query.GroupBy(a => a.StorageKey).OrderBy(g => g.Key)
+            .Select(g => new { Key = g.Key, Size = g.Min(a => a.Size), Largest = g.Max(a => a.Size) })
+            .Take(limit).ToArrayAsync(cancellation);
+        var migrated = 0;
+        foreach (var file in files)
         {
-            var version = await objects.PutMessage(message.Id, message.Text, cancellation);
-            if (await objects.ReadMessage(message.Id, version, cancellation) != message.Text)
-                throw new ApiException(503, "Проверка копии сообщения в S3 не прошла.");
-            await db.Messages.Where(row => row.Id == message.Id && row.BodyVersion == null &&
-                    row.DeletedAtUtc == null && row.Text == message.Text)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.BodyVersion, version), cancellation);
+            if (!Guid.TryParseExact(file.Key, "N", out _) || file.Size != file.Largest)
+                throw new ApiException(409, "Некорректная запись вложения.");
+            var target = new FileInfo(Path.Combine(root, file.Key));
+            if (target.Exists)
+            {
+                if (target.Length != file.Size || (target.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new ApiException(409, "Локальный файл не прошёл проверку.");
+                continue;
+            }
+
+            using var remote = await objects.OpenAttachment(file.Key, cancellation);
+            if (remote is null || remote.ContentLength != file.Size)
+                throw new ApiException(409, "Вложение отсутствует в S3 или его размер отличается.");
+            var temp = Path.Combine(root, $".restore-{Guid.NewGuid():N}");
+            try
+            {
+                await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                {
+                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    var buffer = new byte[65536];
+                    int count;
+                    while ((count = await remote.ResponseStream.ReadAsync(buffer, cancellation)) > 0)
+                    {
+                        hash.AppendData(buffer, 0, count);
+                        await output.WriteAsync(buffer.AsMemory(0, count), cancellation);
+                    }
+                    output.Flush(flushToDisk: true);
+                    output.Position = 0;
+                    var actual = await SHA256.HashDataAsync(output, cancellation);
+                    if (output.Length != file.Size || !actual.AsSpan().SequenceEqual(hash.GetHashAndReset()))
+                        throw new ApiException(503, "Локальная копия не прошла проверку.");
+                }
+                System.IO.File.Move(temp, target.FullName);
+                migrated++;
+            }
+            finally { System.IO.File.Delete(temp); }
         }
-        return messages.Length;
+        var moreFiles = files.Length == limit;
+        var images = moreFiles ? 0 : await RestoreImages(limit - files.Length, cancellation);
+        migrated += images;
+        if (migrated > 0) access.Audit(me, "storage.s3.restore", new { migrated });
+        await db.SaveChangesAsync(cancellation);
+        return new { migrated, more = moreFiles || images == limit - files.Length,
+            after = files.LastOrDefault()?.Key ?? after };
+    }
+
+    private async Task<int> RestoreImages(int limit, CancellationToken cancellation)
+    {
+        var users = db.Users.Where(u => u.AvatarVersion != null && u.AvatarData == null)
+            .Select(u => new { Kind = "user", u.Id, Version = u.AvatarVersion!.Value });
+        var spaces = db.Spaces.Where(s => s.AvatarVersion != null && s.AvatarData == null)
+            .Select(s => new { Kind = "space", s.Id, Version = s.AvatarVersion!.Value });
+        var banners = db.Users.Where(u => u.BannerImageVersion != null &&
+                !db.UserProfileBanners.Any(b => b.UserId == u.Id))
+            .Select(u => new { Kind = "banner", u.Id, Version = u.BannerImageVersion!.Value });
+        var images = await users.Concat(spaces).Concat(banners).Take(limit).ToArrayAsync(cancellation);
+        foreach (var image in images)
+        {
+            var data = await objects.ReadImage(image.Kind, image.Id, image.Version, cancellation);
+            if (data is not { Length: > 0 }) throw new ApiException(409, "В S3 отсутствует изображение профиля.");
+            switch (image.Kind)
+            {
+                case "user":
+                    await db.Users.Where(u => u.Id == image.Id && u.AvatarVersion == image.Version)
+                        .ExecuteUpdateAsync(set => set.SetProperty(u => u.AvatarData, data), cancellation);
+                    break;
+                case "space":
+                    await db.Spaces.Where(s => s.Id == image.Id && s.AvatarVersion == image.Version)
+                        .ExecuteUpdateAsync(set => set.SetProperty(s => s.AvatarData, data), cancellation);
+                    break;
+                default:
+                    await db.Database.ExecuteSqlInterpolatedAsync(
+                        $"INSERT INTO UserProfileBanners (UserId, Data) SELECT Id, {data} FROM AspNetUsers WHERE Id = {image.Id} AND BannerImageVersion = {image.Version} ON CONFLICT DO NOTHING", cancellation);
+                    break;
+            }
+        }
+        return images.Length;
     }
 
     private async Task<int> MoveImages(int limit, CancellationToken cancellation)

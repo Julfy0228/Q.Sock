@@ -25,18 +25,8 @@ public sealed class PortableBackupController(ChatDbContext db, AccessService acc
         {
             using (await StorageMutationGate.Enter(cancellation))
             {
-                await using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
-                {
-                    DataSource = snapshot, Pooling = false,
-                }.ToString());
-                await copy.OpenAsync(cancellation);
-                await db.Database.OpenConnectionAsync(cancellation);
-                try { ((SqliteConnection)db.Database.GetDbConnection()).BackupDatabase(copy); }
-                finally { await db.Database.CloseConnectionAsync(); }
-
+                await using var copy = await SqliteSnapshot.Create(db, snapshot, cancellation);
                 await using var command = copy.CreateCommand();
-                command.CommandText = "PRAGMA journal_mode=DELETE";
-                await command.ExecuteNonQueryAsync(cancellation);
                 await using var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write);
                 using var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
                 var root = configuration["Storage:Directory"] ?? Path.Combine(environment.ContentRootPath, "storage");
@@ -69,9 +59,6 @@ public sealed class PortableBackupController(ChatDbContext db, AccessService acc
                 }
                 if (objects?.Enabled == true)
                     await CopyRemoteImages(copy, objects, cancellation);
-                // The SQLite projection contains the text from the same transaction as its object pointer.
-                command.CommandText = "UPDATE Messages SET BodyVersion = NULL WHERE BodyVersion IS NOT NULL";
-                await command.ExecuteNonQueryAsync(cancellation);
                 await copy.CloseAsync();
                 await AddEntry(archive, "chat.db", snapshot, CompressionLevel.Fastest, cancellation);
                 await using var manifest = archive.CreateEntry("manifest.json").Open();

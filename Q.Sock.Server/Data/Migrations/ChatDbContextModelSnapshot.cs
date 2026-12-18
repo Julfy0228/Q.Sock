@@ -462,7 +462,6 @@ namespace Q.Sock.Server.Data.Migrations
                     b.HasIndex("SenderId", "ClientOperationId")
                         .IsUnique();
 
-                    b.Property<Guid?>("BodyVersion").HasColumnType("TEXT");
 
                     b.ToTable("Messages");
                 });

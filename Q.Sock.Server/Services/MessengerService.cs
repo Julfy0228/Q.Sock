@@ -14,8 +14,7 @@ public sealed partial class MessengerService(
     ChatDbContext db,
     AccessService access,
     IHubContext<ChatHub> hub,
-    UserPresence presence,
-    S3AttachmentStorage? objects = null
+    UserPresence presence
 ) : IPluginMessenger
 {
     Task IPluginMessenger.NotifySpaceMembershipChanged(Guid spaceId, Guid[] affectedUsers) =>
@@ -152,7 +151,7 @@ public sealed partial class MessengerService(
 
     internal async Task<ChatMessage[]> ReadMessages(Guid[] page, Guid userId)
     {
-        var storedMessages = await db
+        var messages = await db
             .Messages.AsNoTracking()
             .Where(x => page.Contains(x.Id) && x.DeletedAtUtc == null)
             .Join(
@@ -160,7 +159,7 @@ public sealed partial class MessengerService(
                 x => x.SenderId,
                 u => u.Id,
                 (x, u) =>
-                    new { x.BodyVersion, Message = new ChatMessage
+                    new ChatMessage
                     {
                         Id = x.Id,
                         ClientOperationId = x.SenderId == userId ? x.ClientOperationId : null,
@@ -177,16 +176,9 @@ public sealed partial class MessengerService(
                         Text = x.Text,
                         SentAtUtc = x.SentAt.UtcDateTime,
                         EditedAtUtc = x.EditedAtUtc,
-                    } }
+                    }
             )
             .ToArrayAsync();
-        if (objects?.Enabled == true)
-            await Parallel.ForEachAsync(storedMessages.Where(row => row.BodyVersion.HasValue),
-                new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (row, cancellation) =>
-                {
-                    row.Message.Text = await MessageBody(row.Message.Id, row.BodyVersion, row.Message.Text, cancellation);
-                });
-        var messages = storedMessages.Select(row => row.Message).ToArray();
         var files = await db
             .Attachments.AsNoTracking()
             .Where(x => x.MessageId != null && page.Contains(x.MessageId.Value))
@@ -237,20 +229,6 @@ public sealed partial class MessengerService(
             .ToArrayAsync();
         return targets.ToDictionary(item => (item.ChatId, item.Id),
             item => new MessageReplyInfo(item.Id, item.Name, item.Preview == "" ? "Вложение" : item.Preview));
-    }
-
-    private async Task<string> MessageBody(Guid id, Guid? version, string text, CancellationToken cancellation = default)
-    {
-        if (objects?.Enabled != true || version is not { } key) return text;
-        return await objects.ReadMessage(id, key, cancellation)
-            ?? throw new ApiException(503, "Текст сообщения отсутствует в объектном хранилище.");
-    }
-
-    internal async Task SetMessageBody(MessageEntity message, string text, CancellationToken cancellation = default)
-    {
-        message.BodyVersion = objects?.StoreMessageBodies == true && text.Length > 0
-            ? await objects.PutMessage(message.Id, text, cancellation) : null;
-        message.Text = text;
     }
 
     public async Task<Guid> Send(Guid chatId, Guid userId, SendMessageRequest r)
@@ -305,7 +283,6 @@ public sealed partial class MessengerService(
             ClientOperationId = r.ClientOperationId,
             ReplyToMessageId = r.ReplyToMessageId,
         };
-        await SetMessageBody(m, text);
         db.Messages.Add(m);
         foreach (var file in files)
             file.MessageId = m.Id;
@@ -504,11 +481,10 @@ public sealed partial class MessengerService(
             .Select(u => u.DisplayName == "" ? u.UserName : u.DisplayName).SingleAsync();
         var message = new MessageEntity
         {
-            Id = Guid.NewGuid(), ChatId = chatId, SenderId = userId, Text = await MessageBody(source.Id, source.BodyVersion, source.Text),
+            Id = Guid.NewGuid(), ChatId = chatId, SenderId = userId, Text = source.Text,
             SentAt = DateTimeOffset.UtcNow, ClientOperationId = operation,
             ForwardedFrom = source.ForwardedFrom ?? author,
         };
-        await SetMessageBody(message, message.Text);
         using var storageLease = await StorageMutationGate.Enter();
         var attachments = await db.Attachments.AsNoTracking().Where(a => a.MessageId == source.Id).ToArrayAsync();
         db.Messages.Add(message);

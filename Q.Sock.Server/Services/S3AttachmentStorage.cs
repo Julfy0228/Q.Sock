@@ -1,5 +1,6 @@
 using System.Net;
-using System.Text;
+using Q.Sock.Server.Data;
+using Microsoft.EntityFrameworkCore;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -17,7 +18,6 @@ public sealed class S3AttachmentStorage : IDisposable
     {
         bucket = configuration["Storage:S3:Bucket"];
         if (string.IsNullOrWhiteSpace(bucket)) return;
-        StoreMessageBodies = configuration.GetValue<bool>("Storage:S3:StoreMessageBodies");
 
         var region = configuration["Storage:S3:Region"] ?? "us-east-1";
         var endpoint = configuration["Storage:S3:Endpoint"];
@@ -34,35 +34,24 @@ public sealed class S3AttachmentStorage : IDisposable
         if (prefix.Length != 0) prefix += "/";
     }
 
-    internal S3AttachmentStorage(IAmazonS3 client, string bucket, bool storeMessageBodies = false)
+    internal S3AttachmentStorage(IAmazonS3 client, string bucket)
     {
         this.client = client;
         this.bucket = bucket;
-        StoreMessageBodies = storeMessageBodies;
     }
 
     public bool Enabled => client is not null;
-    public bool StoreMessageBodies { get; }
+    internal const string LocalFilesKey = "storage.localFiles";
 
-    public async Task<Guid> PutMessage(Guid id, string text, CancellationToken cancellation)
-    {
-        var version = Guid.NewGuid();
-        using var bytes = new MemoryStream(Encoding.UTF8.GetBytes(text), writable: false);
-        await Put(MessageKey(id, version), bytes, "text/plain; charset=utf-8", cancellation);
-        return version;
-    }
+    internal async Task<bool> WritesRemote(ChatDbContext db, CancellationToken cancellation = default) =>
+        Enabled && !await db.Settings.AsNoTracking().AnyAsync(row =>
+            row.Id == LocalFilesKey && row.Json == "true", cancellation);
 
-    public async Task<string?> ReadMessage(Guid id, Guid version, CancellationToken cancellation)
-    {
-        using var response = await Open(MessageKey(id, version), cancellation);
-        if (response is null) return null;
-        if (response.ContentLength < 0 || response.ContentLength > 8000)
-            throw new ApiException(503, "Некорректный размер сообщения в хранилище.");
-        using var reader = new StreamReader(response.ResponseStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
-        return await reader.ReadToEndAsync(cancellation);
-    }
+    internal Task PutBackup(int slot, Stream source, CancellationToken cancellation) =>
+        Put($"backups/chat-{slot}.db", source, "application/vnd.sqlite3", cancellation);
 
-    private static string MessageKey(Guid id, Guid version) => $"messages/{id:N}/{version:N}.txt";
+    internal Task<GetObjectResponse?> OpenBackup(int slot, CancellationToken cancellation) =>
+        Open($"backups/chat-{slot}.db", cancellation);
 
     public async Task PutAttachment(string key, Stream source, CancellationToken cancellation)
     {
@@ -81,6 +70,8 @@ public sealed class S3AttachmentStorage : IDisposable
         if (response is null) return null;
         using var result = new MemoryStream();
         await response.ResponseStream.CopyToAsync(result, cancellation);
+        if (result.Length != response.ContentLength)
+            throw new ApiException(503, "Изображение загружено не полностью.");
         return result.ToArray();
     }
 
