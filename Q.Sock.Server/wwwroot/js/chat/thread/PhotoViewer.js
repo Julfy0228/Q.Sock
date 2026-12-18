@@ -1,8 +1,10 @@
+import MediaViewer from "../media/MediaViewer.js";
 import { api } from "../chat-api.js";
 import { usePhotoSource } from "./usePhotoSource.js";
 import { usePhotoZoom } from "./usePhotoZoom.js";
 
 export default {
+    components: { MediaViewer },
     props: { modelValue: String, items: { type: Array, default: () => [] }, chatId: String },
     emits: ["update:modelValue", "remove", "jump"],
     setup(props, { emit }) {
@@ -99,8 +101,8 @@ export default {
             @pointerdown="zoom.down" @pointermove="zoom.move" @pointerup="zoom.end" @pointercancel="zoom.end"
             @lostpointercapture="zoom.end" @pointerleave="zoom.end" @click.self="zoom.backdropClicked() && close()">
             <div class="photo-viewer-frame" ref="zoomFrame">
-                <img v-if="source && !failed" :src="source" :alt="active?.name || 'Фото'" :style="photoTransform"
-                    draggable="false" @error="failed = true">
+                <media-viewer kind="image" v-if="source && !failed" :src="source" :title="active?.name || 'Фото'" :style="photoTransform"
+                    @error="failed = true"></media-viewer>
                 <p v-else role="status">{{ error || (failed ? 'Не удалось открыть фото.' : 'Загрузка фото…') }}</p>
                 <button v-if="canPrevious" type="button" class="photo-viewer-edge photo-viewer-previous"
                     :disabled="busy" aria-label="Предыдущее фото" @click="move(-1)">

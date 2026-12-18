@@ -77,6 +77,11 @@ public sealed class S3AttachmentStorage : IDisposable
 
     private static string ImageKey(string kind, Guid id, Guid version) => $"images/{kind}/{id:N}/{version:N}";
 
+    internal Task PutPluginFile(string key, Stream content, CancellationToken token) =>
+        Put(key, content, "application/octet-stream", token);
+
+    internal Task<GetObjectResponse?> OpenPluginFile(string key, CancellationToken token) => Open(key, token);
+
     private async Task Put(string key, Stream source, string contentType, CancellationToken cancellation)
     {
         try

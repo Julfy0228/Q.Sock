@@ -15,6 +15,7 @@ function classify(file, requested) {
     const extension = file.name.split(".").pop().toLowerCase();
     const generic = !file.type || file.type === "application/octet-stream";
     if (supportedImageTypes.has(file.type) || (generic && Object.hasOwn(imageTypes, extension))) return "image";
+    if (["video/mp4","video/webm"].includes(file.type)) return "video";
     if (file.type === "audio/mpeg" || (generic && extension === "mp3")) return "music";
     return "file";
 }

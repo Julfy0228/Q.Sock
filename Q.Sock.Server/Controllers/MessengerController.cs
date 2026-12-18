@@ -904,6 +904,7 @@ public sealed class MessengerController(
             return "image";
         if (requested == "image")
             throw new ApiException(400, "Этот формат изображения не поддерживается.");
+        if (mime is "video/mp4" or "video/webm") return "video";
         if (mime is "audio/mpeg" or "audio/mp3" || genericMime && extension == ".mp3")
             return "music";
         var knownAudio = mime.StartsWith("audio/") ||

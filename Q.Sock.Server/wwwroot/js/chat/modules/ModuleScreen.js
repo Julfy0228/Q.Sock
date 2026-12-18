@@ -1,3 +1,4 @@
+import ModuleMedia from "./ModuleMedia.js";
 import IconButton from "../../components/IconButton.js";
 import ModuleActionButtons from "./ModuleActionButtons.js";
 import ModuleAudience from "./ModuleAudience.js";
@@ -8,7 +9,7 @@ import { fieldVisible, isGuid, list, moduleActions, moduleApi, moduleFields, mod
 const dateTime = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 
 export default {
-    components: { IconButton, ModuleActionButtons, ModuleAudience, ModuleFormField },
+    components: { ModuleMedia, IconButton, ModuleActionButtons, ModuleAudience, ModuleFormField },
     props: { entry: Object, context: Object },
     emits: ["navigate", "updated", "busy", "title"],
     setup(props, { emit }) {
@@ -137,7 +138,10 @@ export default {
         <button v-if="!page && error" type="button" class="btn" @click="init">Повторить</button>
         <template v-if="page">
             <p v-if="page.description" class="text-muted">{{ page.description }}</p>
-            <template v-if="page.kind === 'list'">
+            <div v-if="page.kind==='media-gallery'" class="module-gallery">
+                <module-media v-for="item in list(page.items)" :key="item.url" :entry="entry" :context="context" :item="item"></module-media>
+            </div>
+            <template v-else-if="page.kind === 'list'">
                 <ul v-if="list(page.items).length" class="module-list">
                     <li v-for="(item, position) in list(page.items)" :key="position" class="module-list-item">
                         <strong>{{ item.title }}</strong>

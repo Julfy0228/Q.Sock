@@ -104,6 +104,7 @@ builder
     .AddSignInManager();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<IPluginDatabase, PluginDatabase>();
+builder.Services.AddScoped<IPluginFiles, PluginFiles>();
 builder.Services.AddScoped<IPluginAccess>(services => services.GetRequiredService<AccessService>());
 builder.Services.AddScoped<IPluginMessenger>(services => services.GetRequiredService<MessengerService>());
 builder.Services.AddScoped<IPluginCalls>(services => services.GetRequiredService<CallService>());

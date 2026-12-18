@@ -1,10 +1,11 @@
 import { api } from "../chat-api.js";
 import IconButton from "../../components/IconButton.js";
+import MediaViewer from "../media/MediaViewer.js";
 import VoicePlayer from "./VoicePlayer.js";
 import AttachmentFrame from "./AttachmentFrame.js";
 
 export default {
-    components: { IconButton, VoicePlayer, AttachmentFrame },
+    components: { IconButton, MediaViewer, VoicePlayer, AttachmentFrame },
     props: { file: Object },
     setup(props) {
         const url = Vue.ref(null);
@@ -73,21 +74,29 @@ export default {
             const format = new Intl.NumberFormat("ru", { maximumFractionDigits: 1 });
             return bytes < 1024 ? bytes + " Б" : bytes < 1048576 ? format.format(bytes / 1024) + " КБ" : format.format(bytes / 1048576) + " МБ";
         }
-        return { url, failed, playbackFailed, voiceBlob, download, mediaFailure, size };
+        const injected=Vue.inject("mediaLibrary",null);
+        const music=Vue.computed(()=>injected?.mediaEntries.value.find(e=>e.moduleId==="music"));
+        function addMusic(){
+            const lib=injected.library;
+            if (!lib.state.entry) lib.state.entry=music.value;
+            lib.edit("upload",{title:props.file.name.replace(/\.mp3$/i,""),artist:"Неизвестный исполнитель",url:url.value});
+        }
+        return { music, addMusic, url, failed, playbackFailed, voiceBlob, download, mediaFailure, size };
     },
-    template: `<attachment-frame class="chat-media-file" :class="{ 'chat-media-music': file.kind === 'music' && !failed }">
+    template: `<attachment-frame class="chat-media-file" :class="{ 'media-video': file.kind==='video' && !failed, 'chat-media-music': file.kind === 'music' && !failed }">
         <voice-player v-if="file.kind === 'voice' && !failed && !playbackFailed" :src="url" :blob="voiceBlob" @failed="mediaFailure"></voice-player>
+        <media-viewer v-else-if="file.kind==='video' && !failed" kind="video" :src="url || undefined" :title="file.name"></media-viewer>
         <template v-else>
             <material-icon class="chat-file-glyph" :name="file.kind === 'music' && !failed ? 'MusicNoteOutlined' : 'InsertDriveFileOutlined'" :size="23"></material-icon>
             <div class="chat-file-content">
                 <span :title="file.name">{{ file.name }}</span>
-                <audio v-if="file.kind === 'music' && !failed && !playbackFailed" :src="url || undefined" controls preload="metadata"
-                    :aria-label="file.name" @error="mediaFailure({ source: 'music', code: $event.target.error?.code, terminal: true })"></audio>
+                <media-viewer kind="audio" v-if="file.kind === 'music' && !failed && !playbackFailed" :src="url || undefined" controls preload="metadata"
+                    :aria-label="file.name" @error="mediaFailure({ source: 'music', code: $event.target.error?.code, terminal: true })"></media-viewer>
                 <small v-else-if="failed" class="chat-danger" role="status">Файл недоступен</small>
                 <small v-else-if="playbackFailed" class="chat-danger" role="status">Не удалось воспроизвести аудио</small>
                 <small v-else>{{ size(file.size) }}</small>
             </div>
         </template>
-        <template #actions><icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button></template>
+        <template #actions><icon-button v-if="file.kind==='music' && music && url" icon="PlaylistAddOutlined" label="В мою музыку" @click="addMusic"></icon-button><icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button></template>
     </attachment-frame>`
 };
