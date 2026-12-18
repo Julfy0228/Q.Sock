@@ -1,0 +1,33 @@
+@startuml
+!include <C4/C4_Container>
+title Q.Sock   /   02      Контейнеры
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam titleFontSize 20
+skinparam titleFontColor #163453
+skinparam backgroundColor #FFFFFF
+UpdateElementStyle("external_system", $bgColor="#53677D", $fontColor="#FFFFFF", $borderColor="#53677D")
+UpdateElementStyle("container", $bgColor="#1466A2", $fontColor="#FFFFFF", $borderColor="#1466A2")
+UpdateElementStyle("component", $bgColor="#D8EDFC", $fontColor="#102D4C", $borderColor="#79B1D7")
+skinparam nodesep 36
+skinparam ranksep 42
+System_Boundary(q, "Q.Sock") {
+  Container(web, "Веб-клиент", "Vue · JavaScript", "Чаты и администрирование.\nРендеринг UI из JSON")
+  Container(native, "Нативные клиенты", "F# · Avalonia", "Windows, Linux и Android.\nРендеринг UI из JSON")
+  Container(server, "Сервер Q.Sock", "ASP.NET Core · SignalR", "Обрабатывает запросы и события.\nЗагружает серверные плагины из DLL")
+  ContainerDb(db, "База данных", "SQLite · EF Core", "Аккаунты, права, история,\nиндекс поиска и ссылки на файлы")
+  ContainerDb(disk, "Локальные файлы", "Файловая система", "Вложения и резервные копии")
+}
+System_Ext(lms, "Moodle", "local_qsock и mod_qsock")
+System_Ext(rtc, "LiveKit", "Медиасервер SFU")
+System_Ext(s3, "Хранилище S3", "Файлы или файлы\nи тексты сообщений")
+Rel_D(web, server, "События и UI в JSON", "HTTPS · SignalR")
+Rel_D(native, server, "События и UI в JSON", "HTTPS · SignalR")
+Rel_L(lms, server, "Вход и синхронизация", "HTTPS")
+Rel_U(web, rtc, "Медиапотоки", "WebRTC")
+Rel_U(native, rtc, "Медиапотоки", "WebRTC")
+Rel_U(server, rtc, "Управляет комнатами", "HTTPS")
+Rel_D(server, db, "Читает и обновляет записи", "SQL")
+Rel_D(server, disk, "Читает и пишет файлы")
+Rel_D(server, s3, "Читает и пишет объекты", "S3 API · HTTPS")
+@enduml

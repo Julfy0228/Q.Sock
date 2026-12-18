@@ -1,0 +1,25 @@
+@startuml
+!include <C4/C4_Context>
+title Q.Sock   /   01      Контекст системы
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam titleFontSize 20
+skinparam titleFontColor #163453
+skinparam backgroundColor #FFFFFF
+UpdateElementStyle("external_system", $bgColor="#53677D", $fontColor="#FFFFFF", $borderColor="#53677D")
+UpdateElementStyle("container", $bgColor="#1466A2", $fontColor="#FFFFFF", $borderColor="#1466A2")
+UpdateElementStyle("component", $bgColor="#D8EDFC", $fontColor="#102D4C", $borderColor="#79B1D7")
+skinparam nodesep 42
+skinparam ranksep 46
+Person(user, "Пользователь", "Общается в личных чатах, группах\nи каналах пространств")
+Person(admin, "Администратор сервера", "Управляет экземпляром Q.Sock")
+System(q, "Q.Sock", "Мессенджер для переписки,\nобмена файлами и звонков")
+System_Ext(lms, "Moodle", "Курсы и учебные занятия\nпри включённой интеграции")
+System_Ext(rtc, "LiveKit", "Медиасервер звонков")
+System_Ext(s3, "Объектное хранилище", "Совместимый с S3 сервис\nпри удалённом хранении")
+Rel_D(user, q, "Пишет сообщения, звонит,\nделится экраном")
+Rel_D(admin, q, "Настраивает доступ, плагины\nи хранение данных")
+Rel_D(lms, q, "Передаёт состав курсов,\nоткрывает занятия")
+Rel_D(q, rtc, "Организует комнаты, передаёт\nзвук, видео и экран")
+Rel_D(q, s3, "Сохраняет и читает файлы,\nопционально тексты сообщений")
+@enduml

@@ -1,0 +1,55 @@
+@startuml
+!include <C4/C4_Component>
+title Q.Sock   /   03      Компоненты сервера
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam titleFontSize 20
+skinparam titleFontColor #163453
+skinparam backgroundColor #FFFFFF
+UpdateElementStyle("external_system", $bgColor="#53677D", $fontColor="#FFFFFF", $borderColor="#53677D")
+UpdateElementStyle("container", $bgColor="#1466A2", $fontColor="#FFFFFF", $borderColor="#1466A2")
+UpdateElementStyle("component", $bgColor="#D8EDFC", $fontColor="#102D4C", $borderColor="#79B1D7")
+skinparam nodesep 42
+skinparam ranksep 68
+<style>
+rectangle {
+ HorizontalAlignment left
+}
+</style>
+Container(client, "Клиенты Q.Sock", "Vue или F# · Avalonia", "Строят интерфейс из JSON\nлокальными компонентами")
+System_Ext(lms, "Moodle", "Курсы и занятия")
+Container_Boundary(server, "Сервер Q.Sock") {
+  Component(api, "HTTP API", "ASP.NET Core MVC", "Принимает запросы клиентов\nи возвращает данные")
+  Component(hub, "События и присутствие", "ChatHub · SignalR", "Рассылает уведомления\nи статусы участников")
+  Component(plugins, "Серверные плагины", "ServerPluginLoader · PluginRegistry", "Загружает DLL на сервере.\nВозвращает UI в JSON")
+  Component(auth, "Аккаунты и доступ", "Identity · AccessService", "Проверяет сеансы и права\nв чатах и пространствах")
+  Component(chat, "Переписка", "MessengerService", "Чаты, сообщения, упоминания,\nпоиск и вложения")
+  Component(calls, "Звонки", "CallService · LiveKitService", "Выдаёт токены комнат,\nуправляет участниками")
+  Component(admin, "Администрирование", "Admin API", "Управляет пользователями,\nнастройками и копиями")
+  Component(data, "Доступ к данным", "ChatDbContext · EF Core", "Записи и поисковый индекс")
+  Component(storage, "Хранение объектов", "Файловый ввод-вывод · S3 API", "Файлы и тексты сообщений")
+}
+ContainerDb(db, "База данных", "SQLite")
+ContainerDb(disk, "Локальные файлы", "Файловая система")
+System_Ext(s3, "Хранилище S3", "Опционально")
+System_Ext(rtc, "LiveKit", "Медиасервер SFU")
+Rel_D(client, api, "Данные и UI", "HTTPS · JSON")
+Rel_D(client, hub, "Подписка на события", "WebSocket")
+Rel_D(lms, api, "Курсы и занятия", "HTTPS")
+Rel_D(api, plugins, "Интеграции и UI", "JSON")
+Rel_D(api, auth, "Проверка прав")
+Rel_D(api, chat, "Переписка")
+Rel_D(api, calls, "Звонки")
+Rel_D(api, admin, "Управление")
+Rel_U(chat, hub, "Сообщения")
+Rel_U(calls, hub, "Состояние")
+Rel_D(auth, data, "Учётные записи")
+Rel_D(chat, data, "История")
+Rel_D(chat, storage, "Контент")
+Rel_D(admin, data, "Снимок БД")
+Rel_D(admin, storage, "Файлы для копии")
+Rel_D(data, db, "Чтение и запись", "SQL")
+Rel_D(storage, disk, "Чтение и запись")
+Rel_D(storage, s3, "Чтение и запись", "HTTPS")
+Rel_D(calls, rtc, "Управление комнатами", "HTTPS")
+@enduml
