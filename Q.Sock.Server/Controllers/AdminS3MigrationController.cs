@@ -101,14 +101,20 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
                 await using (var data = file.OpenRead())
                 {
                     var expectedHash = await SHA256.HashDataAsync(data, cancellation);
-                    data.Position = 0;
-                    await objects.PutAttachment(file.Name, data, cancellation);
+                    var uploaded = false;
                     // A successful PUT can precede visibility at the read gateway.
                     for (int attempt = 0; ; attempt++)
                     {
                         try
                         {
                             using var remote = await objects.OpenAttachment(file.Name, cancellation);
+                            if (remote is null && !uploaded)
+                            {
+                                data.Position = 0;
+                                await objects.PutAttachment(file.Name, data, cancellation);
+                                uploaded = true;
+                                continue;
+                            }
                             if (remote is null)
                                 throw new ApiException(503, $"После загрузки S3 не нашёл вложение {file.Name}. Локальная копия сохранена.");
                             var actual = await SHA256.HashDataAsync(remote.ResponseStream, cancellation);
@@ -116,12 +122,12 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
                                 throw new ApiException(503, $"Содержимое вложения {file.Name} в S3 отличается. Локальная копия сохранена.");
                             break;
                         }
-                        catch (Exception ex) when (ex is ApiException or IOException or HttpRequestException)
+                        catch (Exception ex) when (ex is ApiException or IOException or HttpRequestException or Amazon.Runtime.AmazonClientException)
                         {
-                            if (attempt >= 3)
+                            if (attempt >= 4)
                             {
                                 if (ex is ApiException && ex.Message.Contains(file.Name)) throw;
-                                throw new ApiException(503, $"Не удалось прочитать {file.Name} из S3 после записи. Проверьте права чтения. Локальная копия сохранена.");
+                                throw new ApiException(503, $"Не удалось прочитать {file.Name} в S3. Проверьте доступ и целостность объекта. Локальная копия сохранена.");
                             }
                             await Task.Delay(400 << attempt, cancellation);
                         }

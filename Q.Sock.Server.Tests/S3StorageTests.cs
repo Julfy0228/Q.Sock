@@ -17,6 +17,46 @@ namespace Q.Sock.Server.Tests;
 
 public sealed class S3StorageTests : ServerFixture
 {
+    private sealed class Gateway : Amazon.Runtime.HttpClientFactory
+    {
+        public override HttpClient CreateHttpClient(Amazon.Runtime.IClientConfig config) => new(new Handler());
+
+        private sealed class Handler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            {
+                var range = request.Headers.Range?.ToString();
+                var response = new HttpResponseMessage(range == "bytes=0-" ? System.Net.HttpStatusCode.PartialContent : System.Net.HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent([1, 2, 3])
+                };
+                response.Headers.ETag = new("\"" + new string('a', 32) + "\"");
+                if (range == "bytes=0-") response.Content.Headers.ContentRange = new(0, 2, 3);
+                return Task.FromResult(response);
+            }
+        }
+    }
+
+    [Test]
+    public async Task GatewayOpaqueETagDoesNotBreakSdkRead()
+    {
+        using var client = new AmazonS3Client("test", "test", new AmazonS3Config
+        {
+            ServiceURL = "https://example.invalid", ForcePathStyle = true, AuthenticationRegion = "us-east-1",
+            HttpClientFactory = new Gateway(), ResponseChecksumValidation = Amazon.Runtime.ResponseChecksumValidation.WHEN_REQUIRED
+        });
+        Assert.ThrowsAsync<Amazon.Runtime.AmazonClientException>(async () =>
+        {
+            using var original = await client.GetObjectAsync("test", "attachments/file", default);
+            await System.Security.Cryptography.SHA256.HashDataAsync(original.ResponseStream);
+        });
+        using var storage = new S3AttachmentStorage(client, "test", useFullRange: true);
+        using var result = await storage.OpenAttachment("file", default);
+        using var buffer = new MemoryStream();
+        await result!.ResponseStream.CopyToAsync(buffer);
+        Assert.That(buffer.ToArray(), Is.EqualTo(new byte[] { 1, 2, 3 }));
+    }
+
     [Test]
     public async Task MigrationVerifiesFilesAndPortableArchiveRestoresRemoteBytesAndAvatars()
     {
@@ -145,8 +185,10 @@ public sealed class S3StorageTests : ServerFixture
         Fails(503, () => Step());
         Assert.That(remote.Count, Is.EqualTo(2));
         Assert.That(keys.Count(k => File.Exists(Path.Combine(root, k))), Is.EqualTo(1));
+        var copies = remote.Values.ToArray();
         corrupt = false;
         Assert.That(await Step(), Is.EqualTo(1));
+        Assert.That(remote.Values.All(copies.Contains), Is.True);
         Assert.That(await Step(), Is.Zero);
     }
 
@@ -186,7 +228,9 @@ public sealed class S3StorageTests : ServerFixture
                 return new PutObjectResponse();
             });
         client.Setup(s3 => s3.GetObjectAsync("test", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, string name, CancellationToken _) => new GetObjectResponse
+            .ReturnsAsync((string _, string name, CancellationToken _) => !remote.ContainsKey(name)
+                ? throw new AmazonS3Exception("missing") { StatusCode = System.Net.HttpStatusCode.NotFound, ErrorCode = "NoSuchKey" }
+                : new GetObjectResponse
             {
                 ResponseStream = new MemoryStream(onRead?.Invoke(remote[name]) ?? remote[name]), ContentLength = remote[name].Length,
             });

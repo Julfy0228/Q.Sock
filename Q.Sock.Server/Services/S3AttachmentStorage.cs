@@ -13,6 +13,7 @@ public sealed class S3AttachmentStorage : IDisposable
 {
     private readonly IAmazonS3? client;
     private readonly string? bucket;
+    private readonly bool useFullRange;
     private readonly bool useChunkedEncoding = true;
     private readonly string prefix = "";
 
@@ -32,6 +33,7 @@ public sealed class S3AttachmentStorage : IDisposable
             config.RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED;
             config.ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED;
             useChunkedEncoding = false;
+            useFullRange = true;
         }
         var access = configuration["Storage:S3:AccessKey"];
         var secret = configuration["Storage:S3:SecretKey"];
@@ -43,8 +45,9 @@ public sealed class S3AttachmentStorage : IDisposable
         if (prefix.Length != 0) prefix += "/";
     }
 
-    internal S3AttachmentStorage(IAmazonS3 client, string bucket)
+    internal S3AttachmentStorage(IAmazonS3 client, string bucket, bool useFullRange = false)
     {
+        this.useFullRange = useFullRange;
         this.client = client;
         this.bucket = bucket;
     }
@@ -133,7 +136,17 @@ public sealed class S3AttachmentStorage : IDisposable
     private async Task<GetObjectResponse?> Open(string key, CancellationToken cancellation)
     {
         if (client is null) return null;
-        try { return await client.GetObjectAsync(bucket, prefix + key, cancellation); }
+        try
+        {
+            // HF Xet ETags need not be MD5. Request the entire range so the SDK
+            // doesn't treat an opaque object identifier as a content checksum.
+            if (useFullRange)
+                return await client.GetObjectAsync(new GetObjectRequest
+                {
+                    BucketName = bucket, Key = prefix + key, ByteRange = new ByteRange("bytes=0-")
+                }, cancellation);
+            return await client.GetObjectAsync(bucket, prefix + key, cancellation);
+        }
         catch (AmazonS3Exception failure) when (failure.StatusCode == HttpStatusCode.NotFound && failure.ErrorCode != "NoSuchBucket")
         { return null; }
         catch (AmazonServiceException) { throw Unavailable(); }
