@@ -148,10 +148,9 @@ export function useLibrary(me) {
             let source;
             playRequest=new AbortController();
             state.duration=track.duration||0;
-            if(track.importKey && /^[a-f0-9]{64}$/.test(track.importKey))
-                source=await library("/preview/"+track.importKey,{blob:true,signal:playRequest.signal});
-            else if (!track.url) {
-                const path=trackPath(track);
+            const preview = track.importKey && /^[a-f0-9]{64}$/.test(track.importKey);
+            if (preview || !track.url) {
+                const path = preview ? "/preview/"+track.importKey : trackPath(track);
                 try {
                     await library(path+"/play",{method:"POST",signal:playRequest.signal});
                     source=state.entry.dataUrl.replace(/\/library$/, "")+path;
