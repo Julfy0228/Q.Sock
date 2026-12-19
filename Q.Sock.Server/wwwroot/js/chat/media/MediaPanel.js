@@ -15,12 +15,12 @@ export default {
             <icon-button v-if="lib.selected?.public" icon="ShareOutlined" label="Поделиться плейлистом" @click="lib.edit('share')"></icon-button>
             <icon-button v-if="lib.selected?.subscription" icon="RefreshOutlined" label="Обновить подписку" @click="s.target=lib.selected;lib.subscription('','refresh')"></icon-button>
             <icon-button v-if="lib.selected?.subscription" icon="DeleteOutlineOutlined" label="Отписаться" @click="lib.edit('unsubscribe',lib.selected)"></icon-button>
-            <icon-button icon="CloudUploadOutlined" label="Загрузить MP3" @click="lib.edit('upload')"></icon-button>
+            <icon-button icon="CloudUploadOutlined" label="Загрузить аудио" @click="lib.edit('upload')"></icon-button>
         </header>
         <div class="media-scroll">
             <div v-if="s.current" class="media-now"><track-art :lib="lib" :item="s.current"></track-art>
-                <button class="media-play" @click="lib.toggle"><material-icon :name="s.playing?'PauseOutlined':'PlayArrowOutlined'" :size="30"></material-icon></button>
-                <div class="media-meta"><b>{{s.current.title}}</b><small>{{s.current.artist}} · {{clock(s.progress)}} / {{clock(s.duration)}}</small></div>
+                <button class="media-play" :aria-label="s.loadingAudio?'Отменить загрузку':s.playing?'Пауза':'Играть'" @click="lib.toggle"><material-icon :name="s.loadingAudio?'CloseOutlined':s.playing?'PauseOutlined':'PlayArrowOutlined'" :size="30"></material-icon></button>
+                <div class="media-meta"><b>{{s.current.title}}</b><small>{{s.current.artist}} · <span v-if="s.loadingAudio" role="status">Загрузка…</span><template v-else>{{clock(s.progress)}} / {{clock(s.duration)}}</template></small></div>
                 <icon-button icon="SkipNextOutlined" label="Следующая запись" @click="lib.step(1)"></icon-button>
                 <icon-button icon="ShuffleOutlined" label="Перемешать" :active="s.shuffle" @click="s.shuffle=!s.shuffle"></icon-button>
                 <icon-button icon="RepeatOutlined" label="Повтор" :active="s.repeat" @click="s.repeat=!s.repeat"></icon-button>
@@ -34,10 +34,14 @@ export default {
             <p class="text-muted" v-if="s.list==='library'">Поиск по серверу<template v-if="s.providers.length"> и {{s.providers.join(', ')}}. Сердечко сохраняет трек в общую библиотеку и в «Мою музыку».</template><span v-if="s.sources?.length"> и {{s.sources.join(', ')}}. При поиске запрос отправляется на эти сайты с устройства.</span></p>
             <p v-if="s.blocked.length" class="text-muted">Не ответили: {{s.blocked.join(', ')}}</p>
             <p v-if="s.error" role="alert" class="chat-danger">{{s.error}}</p>
+            <div class="admin-actions" v-if="s.error && s.failedTrack?.source==='YouTube'">
+                <button class="btn" type="button" @click="lib.alternatives"><material-icon name="SearchOutlined" :size="18"></material-icon>Найти другие версии</button>
+                <a class="btn" v-if="/^[A-Za-z0-9_-]{11}$/.test(s.failedTrack.videoId||'')" :href="'https://www.youtube.com/watch?v='+s.failedTrack.videoId" target="_blank" rel="noopener noreferrer"><material-icon name="PlayArrowOutlined" :size="18"></material-icon>Открыть на YouTube</a>
+            </div>
             <p v-if="s.info" role="status">{{s.info}}</p>
             <div v-for="t in lib.visible" :key="t.id" class="media-row" :style="{'--tint':/^#[a-f0-9]{6}$/i.test(t.color)&&t.importKey?t.color:'transparent'}" :class="{'is-playing':s.current?.id===t.id}">
                 <button class="media-pick" @click="s.current?.id===t.id?lib.toggle():lib.play(t)">
-                    <track-art :lib="lib" :item="t"></track-art><span class="media-play"><material-icon :name="s.playing&&s.current?.id===t.id?'PauseOutlined':'PlayArrowOutlined'" :size="23"></material-icon></span>
+                    <track-art :lib="lib" :item="t"></track-art><span class="media-play"><material-icon :name="s.loadingAudio&&s.current?.id===t.id?'CloseOutlined':s.playing&&s.current?.id===t.id?'PauseOutlined':'PlayArrowOutlined'" :size="23"></material-icon></span>
                     <span class="media-meta"><b>{{t.title}}</b><small>{{t.artist}}<template v-if="t.source"> · {{t.source}}</template></small></span>
                 </button>
                 <small class="media-duration">{{t.duration?clock(t.duration):"–:––"}}</small>

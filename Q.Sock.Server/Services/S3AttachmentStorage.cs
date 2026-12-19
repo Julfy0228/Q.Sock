@@ -12,6 +12,7 @@ public sealed class S3AttachmentStorage : IDisposable
 {
     private readonly IAmazonS3? client;
     private readonly string? bucket;
+    private readonly bool useChunkedEncoding = true;
     private readonly string prefix = "";
 
     public S3AttachmentStorage(IConfiguration configuration)
@@ -24,6 +25,13 @@ public sealed class S3AttachmentStorage : IDisposable
         var config = string.IsNullOrWhiteSpace(endpoint)
             ? new AmazonS3Config { RegionEndpoint = RegionEndpoint.GetBySystemName(region) }
             : new AmazonS3Config { ServiceURL = endpoint, AuthenticationRegion = region, ForcePathStyle = true };
+        if (Uri.TryCreate(endpoint, UriKind.Absolute, out var service) &&
+            (service.IdnHost == "s3.hf.co" || service.IdnHost.EndsWith(".s3.hf.co", StringComparison.Ordinal)))
+        {
+            config.RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED;
+            config.ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED;
+            useChunkedEncoding = false;
+        }
         var access = configuration["Storage:S3:AccessKey"];
         var secret = configuration["Storage:S3:SecretKey"];
         if (string.IsNullOrWhiteSpace(access) != string.IsNullOrWhiteSpace(secret))
@@ -89,7 +97,7 @@ public sealed class S3AttachmentStorage : IDisposable
             await client!.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = bucket, Key = prefix + key, InputStream = source,
-                ContentType = contentType, AutoCloseStream = false,
+                ContentType = contentType, AutoCloseStream = false, UseChunkEncoding = useChunkedEncoding,
             }, cancellation);
         }
         catch (AmazonServiceException) { throw Unavailable(); }

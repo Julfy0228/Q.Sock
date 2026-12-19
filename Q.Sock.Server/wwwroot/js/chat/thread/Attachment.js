@@ -79,7 +79,7 @@ export default {
         function addMusic(){
             const lib=injected.library;
             if (!lib.state.entry) lib.state.entry=music.value;
-            lib.edit("upload",{title:props.file.name.replace(/\.mp3$/i,""),artist:"Неизвестный исполнитель",url:url.value});
+            lib.edit("upload",{title:props.file.name.replace(/\.(mp3|m4a|webm|ogg|opus|aac|wav|flac)$/i,""),artist:"Неизвестный исполнитель",url:url.value});
         }
         return { music, addMusic, url, failed, playbackFailed, voiceBlob, download, mediaFailure, size };
     },

@@ -1,4 +1,5 @@
 export const auditLabels = Object.freeze({
+    "server.restart": "Перезапуск сервера",
     "user.create": "Создан аккаунт",
     "user.profile.update": "Изменён профиль аккаунта",
     "user.password.reset": "Сброшен пароль",

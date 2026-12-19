@@ -58,6 +58,27 @@ export default {
 
         const pageOnline = delta => run(() => loadOnline(onlineOffset.value + delta * onlineLimit));
 
+        function restart() {
+            if (!confirm("Перезапустить Q.Sock? Соединения временно прервутся. Несохранённые изменения могут потеряться.")) return;
+            return run(async () => {
+                const {instance, supported} = await api("admin/restart");
+                if (!supported) throw new Error("Перезапуск доступен для службы qsock.service с автоперезапуском.");
+                await api("admin/restart", {method:"POST", data:{instance}});
+                status.value="Перезапуск сервера…";
+                for (let attempt=0;attempt<30;attempt++) {
+                    await new Promise(resolve=>setTimeout(resolve,1500));
+                    try {
+                        const current=await api("admin/restart",{signal:AbortSignal.timeout(2500)});
+                        if (current.instance && current.instance!==instance) {
+                            location.reload();
+                            return;
+                        }
+                    } catch { /* The service is offline during restart. */ }
+                }
+                throw new Error("Сервер не подтвердил перезапуск. Проверьте состояние qsock.service.");
+            });
+        }
+
         function save() {
             const { registrationMode, maxUploadMb } = policy.value;
             return run(async () => {
@@ -82,7 +103,7 @@ export default {
         Vue.onMounted(() => {
             if (["overview", "audit", "settings"].includes(props.section)) void load();
         });
-        return { busy, error, status, counts, audit, auditLabels, policy, load, save, backup, onlineUsers, onlineOffset, onlineTotal, onlineLimit, pageOnline,
+        return { restart, busy, error, status, counts, audit, auditLabels, policy, load, save, backup, onlineUsers, onlineOffset, onlineTotal, onlineLimit, pageOnline,
             dateLabel: value => new Date(value).toLocaleString("ru-RU") };
     },
     template: `
@@ -154,6 +175,11 @@ export default {
                     </button>
                 </form>
                 <p v-else-if="busy" class="chat-empty" role="status">Загрузка…</p>
+                <div class="admin-actions">
+                    <button class="btn" type="button" :disabled="busy" @click="restart">
+                        <material-icon name="RefreshOutlined" :size="18"></material-icon>Перезапустить сервер
+                    </button>
+                </div>
             </section>
             <section v-else-if="section === 'backup'" class="admin-section">
                 <p>Снимок базы SQLite. Вложения и конфигурация не входят в этот файл.</p>

@@ -8,14 +8,14 @@ export default {
         function select(event){
             file.value=event.target.files?.[0];
             if (!file.value) return;
-            const parts=file.value.name.replace(/\.mp3$/i,"").split(/\s+[-—]\s+/);
+            const parts=file.value.name.replace(/\.(mp3|m4a|webm|ogg|opus|aac|wav|flac)$/i,"").split(/\s+[-—]\s+/);
             artist.value=parts.length>1?parts.shift():"Неизвестный исполнитель";
             title.value=parts.join(" — ");
         }
         function remove(){if(confirm("Удалить плейлист? Записи останутся в библиотеке.")) props.lib.playlist(title.value,isPublic.value,true);}
         return {s,title,artist,isPublic,file,select,link,remove};
     },
-    template:`<app-dialog :title="({upload:'Загрузить MP3',list:'Плейлист',add:'В плейлист',share:'Отправить в чат',subscription:'Подписка на плейлист',unsubscribe:'Отписаться?'})[s.dialog]" :busy="s.sending" @close="lib.edit('')">
+    template:`<app-dialog :title="({upload:'Загрузить аудио',list:'Плейлист',add:'В плейлист',share:'Отправить в чат',subscription:'Подписка на плейлист',unsubscribe:'Отписаться?'})[s.dialog]" :busy="s.sending" @close="lib.edit('')">
             <form v-if="s.dialog==='subscription'" @submit.prevent="lib.subscription(link)">
                 <input class="input" required type="url" v-model="link" placeholder="Ссылка на плейлист YouTube">
                 <button class="btn" :disabled="s.sending"><material-icon name="AddOutlined" :size="18"></material-icon>Подписаться</button>
@@ -24,7 +24,7 @@ export default {
             <p v-if="s.error" role="alert" class="chat-danger">{{s.error}}</p>
             <form v-if="s.dialog==='upload'||s.dialog==='list'" @submit.prevent="s.dialog==='list'?lib.playlist(title,isPublic,false,file):lib.upload(file,title,artist)">
                 <template v-if="s.dialog==='upload'">
-                    <file-picker :file="file" accept=".mp3,audio/mpeg" label="Выбрать MP3" @select="select"></file-picker>
+                    <file-picker :file="file" accept=".mp3,.m4a,.webm,.ogg,.opus,.aac,.wav,.flac" label="Выбрать аудио" @select="select"></file-picker>
                     <label>Исполнитель<input class="input" v-model.trim="artist" maxlength="120" placeholder="Исполнитель" required></label>
                 </template>
                 <file-picker v-if="s.dialog==='list'" :file="file" accept="image/png,image/jpeg,image/webp" label="Выбрать обложку" @select="file=$event.target.files[0]"></file-picker><label>Название<input class="input" v-model.trim="title" :maxlength="s.dialog==='list'?64:120" placeholder="Название" required></label>
