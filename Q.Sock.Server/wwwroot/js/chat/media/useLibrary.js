@@ -136,14 +136,68 @@ export function useLibrary(me) {
             await choose(remove?"library":id || result.id);
         });
     }
+    let retryTimer, previewPath, startedAt, waitingAt, firstPlay;
+    function reportPlayback(event) {
+        if (!state.current || !audio.hasAttribute("src")) return;
+        const now=performance.now();
+        const info={
+            event, source:state.current.source || "library", mode:audioUrl?"blob":"stream",
+            elapsedMs:Math.round(now-startedAt), waitingMs:waitingAt?Math.round(now-waitingAt):0,
+            position:audio.currentTime, readyState:audio.readyState, networkState:audio.networkState,
+            errorCode:audio.error?.code, buffered:Array.from({length:audio.buffered.length},
+                (_,i)=>[audio.buffered.start(i),audio.buffered.end(i)])
+        };
+        if (["error","stalled","retry","rejected"].includes(event)) console.warn("[Q.Sock] Music playback",info);
+        else console.info("[Q.Sock] Music playback",info);
+    }
+    audio.onstalled=()=>reportPlayback("stalled");
+    audio.onseeked=()=>reportPlayback("seeked");
+    function watchPreview() {
+        clearTimeout(retryTimer);
+        if (!previewPath || audio.paused) return;
+        const seq=revision, position=audio.currentTime;
+        retryTimer=setTimeout(()=>{
+            if (seq!==revision || audio.paused || audio.ended) return;
+            if (audio.currentTime>position+0.1) watchPreview();
+            else void recoverPreview();
+        },12000);
+    }
+    async function recoverPreview() {
+        if (!previewPath) return;
+        reportPlayback("retry");
+        const path=previewPath, seq=revision, position=audio.currentTime;
+        previewPath=null;
+        clearTimeout(retryTimer);
+        ++intent;
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        state.loadingAudio=true;
+        state.playing=false;
+        state.error="";
+        try {
+            const file=await library(path,{blob:true,signal:playRequest.signal});
+            if (seq!==revision) return;
+            audio.src=audioUrl=URL.createObjectURL(file);
+            if(position>0) audio.currentTime=position;
+            await resume();
+        } catch(e) {
+            if(seq!==revision)return;
+            state.loadingAudio=false;
+            state.failedTrack=state.current;
+            fail(e);
+        }
+    }
     function release() {
+        clearTimeout(retryTimer);
+        previewPath=null;
         ++intent;state.loadingAudio=false;playRequest?.abort(); audio.pause();audio.removeAttribute("src");audio.load();state.playing=false;
         if (audioUrl) URL.revokeObjectURL(audioUrl);
         audioUrl=null;state.progress=0;state.duration=0;
     }
     async function play(track,queue=visible.value,autoplay=true) {
         const seq=++revision;
-        release();state.failedTrack=null;state.current=track;state.loadingAudio=true;state.queue=queue.slice();state.error="";
+        release();startedAt=performance.now();waitingAt=0;firstPlay=true;state.failedTrack=null;state.current=track;state.loadingAudio=true;state.queue=queue.slice();state.error="";
         try {
             let source;
             playRequest=new AbortController();
@@ -165,6 +219,7 @@ export function useLibrary(me) {
             if (revision!==seq) return;
             if(source instanceof Blob && source.type.startsWith("audio/") && !audio.canPlayType(source.type))
                 throw new Error("Браузер не поддерживает "+source.type+". Выберите другую версию трека.");
+            if(preview && typeof source==='string') previewPath="/preview/"+track.importKey;
             audio.src=typeof source==='string'?source: (audioUrl=URL.createObjectURL(source));
             if (autoplay) await resume(); else state.loadingAudio=false;
             if (!track.importKey && !track.url && seq===revision && !audio.paused) void change("recent",track,true).catch(fail);
@@ -193,9 +248,11 @@ export function useLibrary(me) {
         const action=++intent;
         state.loadingAudio=true;
         state.error="";
-        try { await audio.play(); }
+        try { const started=audio.play(); watchPreview(); await started; }
         catch(e) {
             if(action!==intent)return;
+            reportPlayback("rejected");
+            if (previewPath && e.name!=="NotAllowedError" && e.name!=="AbortError") return recoverPreview();
             state.error=e.name==="NotAllowedError"?"Нажмите «Играть», чтобы включить звук.":"Не удалось начать воспроизведение. Повторите попытку.";
         } finally { if(action===intent)state.loadingAudio=false; }
     }
@@ -211,15 +268,22 @@ export function useLibrary(me) {
         state.playing=false;
         audio.pause();
     }
-    audio.onplaying=()=>{if(!audio.paused){state.playing=true;state.loadingAudio=false;}};
-    audio.onwaiting=()=>{if(!audio.paused)state.loadingAudio=true;};
+    audio.onplaying=()=>{if(!audio.paused){
+        if(firstPlay || waitingAt) reportPlayback("playing");
+        waitingAt=0;firstPlay=false;state.playing=true;state.loadingAudio=false;}};
+    audio.onwaiting=()=>{if(!audio.paused){
+        if(!waitingAt){waitingAt=performance.now();reportPlayback("waiting");watchPreview();}
+        state.loadingAudio=true;}};
     audio.onpause=()=>{if(audio.paused)state.playing=false;};
     audio.ontimeupdate=()=>state.progress=audio.currentTime;
     audio.ondurationchange=()=>{if(Number.isFinite(audio.duration)&&state.current){
         state.duration=audio.duration;state.current.duration=audio.duration;
     }};
     audio.onended=()=>{if (state.repeat) {audio.currentTime=0;toggle();} else step(1);};
-    audio.onerror=()=>{if (audio.error && audio.hasAttribute("src")) {state.loadingAudio=false;state.playing=false;state.error="Не удалось воспроизвести запись.";}};
+    audio.onerror=()=>{if (audio.error && audio.hasAttribute("src")) {
+        reportPlayback("error");
+        if (previewPath) { void recoverPreview(); return; }
+        state.loadingAudio=false;state.playing=false;state.error="Не удалось воспроизвести запись.";}};
     Vue.watch(()=>state.volume,v=>audio.volume=v);
     function share(chatId) {
         return run(async()=>{
