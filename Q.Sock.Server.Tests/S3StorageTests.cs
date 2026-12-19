@@ -90,6 +90,67 @@ public sealed class S3StorageTests : ServerFixture
     }
 
     [Test]
+    public async Task StreamingReadsOnlyHeaderAndRequestedBlockAndCachesBoth()
+    {
+        var client = new Mock<IAmazonS3>();
+        var requests = new List<(long,long)>();
+        client.Setup(s => s.GetObjectAsync(It.IsAny<GetObjectRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((GetObjectRequest request, CancellationToken _) => {
+                var range = request.ByteRange;
+                requests.Add((range.Start,range.End));
+                return new GetObjectResponse {
+                    HttpStatusCode = System.Net.HttpStatusCode.PartialContent,
+                    ResponseStream = new MemoryStream(new byte[range.End-range.Start+1])
+                };
+            });
+        using var store = new S3AttachmentStorage(client.Object,"bucket");
+        for (var pass=0;pass<2;pass++)
+        {
+            await using var stream = store.OpenSeekable("plugins/music/test", 5000000);
+            var buffer = new byte[256];
+            await stream.ReadExactlyAsync(buffer);
+            Assert.That(requests[0], Is.EqualTo((0L,65535L)));
+            stream.Seek(-256,SeekOrigin.End);
+            await stream.ReadExactlyAsync(buffer);
+            Assert.That(requests.Count, Is.EqualTo(2));
+            Assert.That(requests[1].Item1, Is.GreaterThan(4000000));
+            Assert.That(requests[1].Item2, Is.EqualTo(4999999));
+        }
+    }
+
+    [Test]
+    public async Task IncrementalMigrationKeepsUnverifiedFileAndResumes()
+    {
+        var admin = await AddUser("admin", admin: true);
+        var chat = await AddChat(admin, "direct", await AddUser("member"));
+        var root = Configuration["Storage:Directory"]!;
+        var keys = new[] { Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N") };
+        foreach (var key in keys)
+        {
+            Db.Attachments.Add(new AttachmentEntity { Id = Guid.NewGuid(), ChatId = chat.Id,
+                UploadedBy = admin.Id, Name = "test.txt", StorageKey = key, Size = 3 });
+            await File.WriteAllBytesAsync(Path.Combine(root, key), new byte[] { 1, 2, 3 });
+        }
+        await Db.SaveChangesAsync();
+        var corrupt = false;
+        int reads = 0;
+        var (store, remote) = CreateStorage(bytes => ++reads == 1 || corrupt ? new byte[bytes.Length] : bytes);
+        using var objects = store;
+        var controller = As(new AdminS3MigrationController(Db, Access, objects, Mock.Of<IWebHostEnvironment>(), Configuration), admin.Id);
+        async Task<int> Step() => JsonSerializer.SerializeToElement(await controller.Migrate(default, incremental: true))
+            .GetProperty("migrated").GetInt32();
+        Assert.That(await Step(), Is.EqualTo(1));
+        Assert.That(reads, Is.EqualTo(2));
+        corrupt = true;
+        Fails(503, () => Step());
+        Assert.That(remote.Count, Is.EqualTo(2));
+        Assert.That(keys.Count(k => File.Exists(Path.Combine(root, k))), Is.EqualTo(1));
+        corrupt = false;
+        Assert.That(await Step(), Is.EqualTo(1));
+        Assert.That(await Step(), Is.Zero);
+    }
+
+    [Test]
     public async Task PluginFileRoundTrip()
     {
         var (storage, remote) = CreateStorage();

@@ -157,6 +157,17 @@ builder
             },
             OnMessageReceived = context =>
             {
+                var http = context.HttpContext;
+                if (HttpMethods.IsGet(http.Request.Method) && !http.Request.Headers.ContainsKey("Authorization")
+                    && http.GetEndpoint()?.Metadata.GetMetadata<Q.Sock.Shared.Plugins.PluginMediaEndpoint>() != null
+                    && http.Request.Cookies.TryGetValue("qs-media", out var ticket))
+                {
+                    var protector = http.RequestServices.GetRequiredService<IDataProtectionProvider>()
+                        .CreateProtector("qs.media.v1", http.Request.Path.Value!).ToTimeLimitedDataProtector();
+                    try { context.Token = protector.Unprotect(ticket); }
+                    catch (CryptographicException) { context.Fail("Playback expired."); }
+                    return Task.CompletedTask;
+                }
                 var token = context.Request.Query["access_token"];
                 if (
                     !string.IsNullOrEmpty(token)

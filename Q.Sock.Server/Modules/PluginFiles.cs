@@ -41,6 +41,17 @@ internal sealed class PluginFiles(IConfiguration config, IWebHostEnvironment hos
         finally { File.Delete(temp); }
     }
 
+    public Task<Stream?> OpenRead(string module, string sha256, long size, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var key = Key(module, sha256);
+        var path = Local(key);
+        Stream stream = File.Exists(path)
+            ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 65536, true)
+            : s3.OpenSeekable(key, size);
+        return Task.FromResult<Stream?>(stream);
+    }
+
     public async Task CopyTo(string module, string sha256, Stream destination, CancellationToken token)
     {
         var key = Key(module, sha256);

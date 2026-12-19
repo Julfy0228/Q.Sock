@@ -150,7 +150,16 @@ export function useLibrary(me) {
             state.duration=track.duration||0;
             if(track.importKey && /^[a-f0-9]{64}$/.test(track.importKey))
                 source=await library("/preview/"+track.importKey,{blob:true,signal:playRequest.signal});
-            else if (!track.url) source=await library(trackPath(track),{blob:true,signal:playRequest.signal});
+            else if (!track.url) {
+                const path=trackPath(track);
+                try {
+                    await library(path+"/play",{method:"POST",signal:playRequest.signal});
+                    source=state.entry.dataUrl.replace(/\/library$/, "")+path;
+                } catch(e) {
+                    if(![404,405].includes(e.status))throw e;
+                    source=await library(path,{blob:true,signal:playRequest.signal});
+                }
+            }
             else if (document.documentElement.dataset.qsockMusic) {
                 try {source=await blob(track);} catch {source=track.url;}
             } else source=track.url;

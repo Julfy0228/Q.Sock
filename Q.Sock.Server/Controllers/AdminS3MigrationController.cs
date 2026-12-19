@@ -59,7 +59,7 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
 
     [HttpPost("migrate")]
     public async Task<object> Migrate(CancellationToken cancellation, [FromQuery] bool local = false,
-        [FromQuery] string? after = null)
+        [FromQuery] string? after = null, [FromQuery] bool incremental = false)
     {
         var me = User.UserId();
         await access.Admin(me);
@@ -82,7 +82,7 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
             await db.SaveChangesAsync(cancellation);
         }
 
-        const int batchSize = 10;
+        var batchSize = incremental ? 1 : 10;
         if (local) return await RestoreLocal(root, after, batchSize, me, cancellation);
         var migrated = 0;
         if (Directory.Exists(root))
@@ -103,10 +103,29 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
                     var expectedHash = await SHA256.HashDataAsync(data, cancellation);
                     data.Position = 0;
                     await objects.PutAttachment(file.Name, data, cancellation);
-                    using var remote = await objects.OpenAttachment(file.Name, cancellation);
-                    if (remote is null || remote.ContentLength != file.Length ||
-                        !(await SHA256.HashDataAsync(remote.ResponseStream, cancellation)).AsSpan().SequenceEqual(expectedHash))
-                        throw new ApiException(503, "Проверка копии вложения в S3 не прошла.");
+                    // A successful PUT can precede visibility at the read gateway.
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try
+                        {
+                            using var remote = await objects.OpenAttachment(file.Name, cancellation);
+                            if (remote is null)
+                                throw new ApiException(503, $"После загрузки S3 не нашёл вложение {file.Name}. Локальная копия сохранена.");
+                            var actual = await SHA256.HashDataAsync(remote.ResponseStream, cancellation);
+                            if (!actual.AsSpan().SequenceEqual(expectedHash))
+                                throw new ApiException(503, $"Содержимое вложения {file.Name} в S3 отличается. Локальная копия сохранена.");
+                            break;
+                        }
+                        catch (Exception ex) when (ex is ApiException or IOException or HttpRequestException)
+                        {
+                            if (attempt >= 3)
+                            {
+                                if (ex is ApiException && ex.Message.Contains(file.Name)) throw;
+                                throw new ApiException(503, $"Не удалось прочитать {file.Name} из S3 после записи. Проверьте права чтения. Локальная копия сохранена.");
+                            }
+                            await Task.Delay(400 << attempt, cancellation);
+                        }
+                    }
                 }
                 file.Delete();
                 if (++migrated == batchSize) break;

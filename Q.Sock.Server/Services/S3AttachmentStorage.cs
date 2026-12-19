@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using System.Net;
 using Q.Sock.Server.Data;
 using Microsoft.EntityFrameworkCore;
@@ -87,6 +88,29 @@ public sealed class S3AttachmentStorage : IDisposable
 
     internal Task PutPluginFile(string key, Stream content, CancellationToken token) =>
         Put(key, content, "application/octet-stream", token);
+
+    private readonly Microsoft.Extensions.Caching.Memory.MemoryCache chunks = new(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 64 * 1024 * 1024 });
+
+    internal Stream OpenSeekable(string key, long length)
+    {
+        if (client == null) throw Unavailable();
+        return new ObjectStream(length, async (start, count, ct) =>
+        {
+            var id = (key, length, start);
+            if (chunks.TryGetValue(id, out byte[]? cached) && cached != null) return cached;
+            using var response = await client.GetObjectAsync(new GetObjectRequest {
+                BucketName = bucket, Key = prefix + key, ByteRange = new ByteRange(start, start + count - 1)
+            }, ct);
+            if (response.HttpStatusCode != HttpStatusCode.PartialContent && start != 0)
+                throw Unavailable();
+            var data = new byte[count];
+            await response.ResponseStream.ReadExactlyAsync(data, ct);
+            chunks.Set(id, data, new Microsoft.Extensions.Caching.Memory.MemoryCacheEntryOptions {
+                Size = count, SlidingExpiration = TimeSpan.FromMinutes(10)
+            });
+            return data;
+        });
+    }
 
     internal Task<GetObjectResponse?> OpenPluginFile(string key, CancellationToken token) => Open(key, token);
 
@@ -200,5 +224,5 @@ public sealed class S3AttachmentStorage : IDisposable
 
     private static ApiException Unavailable() => new(503, "Объектное хранилище недоступно.");
 
-    public void Dispose() => client?.Dispose();
+    public void Dispose() { chunks.Dispose(); client?.Dispose(); }
 }

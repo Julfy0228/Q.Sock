@@ -22,8 +22,8 @@ export default {
                 migrationRequest = new AbortController();
                 const { signal } = migrationRequest;
                 migrating.value = true;
-                migration.value = { migrated: 0, complete: false };
-                const query = new URLSearchParams({ local });
+                migration.value = { migrated: 0, complete: false, failure: "" };
+                const query = new URLSearchParams({ local, incremental:true });
                 try {
                     while (!signal.aborted) {
                         const batch = await api("admin/storage/s3/migrate?" + query, { method: "POST", signal });
@@ -36,7 +36,10 @@ export default {
                         }
                     }
                 } catch (failure) {
-                    if (!signal.aborted) throw failure;
+                    if (!signal.aborted) {
+                        if (migration.value.complete) throw failure;
+                        migration.value.failure = failure.message || "Нет ответа от сервера.";
+                    }
                 } finally {
                     migrating.value = false;
                     migrationRequest = null;
@@ -119,7 +122,8 @@ export default {
             <button v-if="migrating" type="button" class="btn" @click="stopMigration">
                 <material-icon name="StopOutlined" :size="18" aria-hidden="true"></material-icon>Остановить перенос
             </button>
-            <p v-if="migration" role="status">Перенесено {{ migration.migrated }}. {{ migration.complete ? 'Перенос завершён.' : migrating ? 'Перенос продолжается.' : 'Перенос можно продолжить.' }}</p>
+            <p v-if="migration" role="status">Подтверждено за этот запуск: {{ migration.migrated }}. {{ migration.complete ? 'Перенос завершён.' : migrating ? 'Перенос продолжается.' : migration.failure ? 'Перенос прерван.' : 'Перенос остановлен.' }}</p>
+            <p v-if="migration?.failure" class="feedback" data-kind="error" role="alert">{{ migration.failure }} Для продолжения повторите перенос в том же направлении.</p>
         </section>
         <h3>Проверка вложений</h3><p class="text-muted">Проверяется наличие и размер файлов. Содержимое, имена и пути скрыты. Неотправленное вложение не считается бесхозным.</p>
         <form class="form" @submit.prevent="filter"><label class="field">Тип<span class="select-wrap"><select class="select" v-model="kind"><option value="">Все типы</option><option v-for="row in summary?.byKind??[]" :key="row.kind" :value="row.kind">{{kinds[row.kind]??row.kind}}</option></select></span></label><label class="field">Минимальный размер, МиБ<input-shell icon="AttachFileOutlined"><input class="input" type="number" min="0" max="1048576" step="0.1" placeholder="Например, 10" required v-model.number="minMb"></input-shell></label><button class="btn" :disabled="busy"><material-icon name="FilterListOutlined" :size="18"></material-icon>Применить фильтр</button></form>
