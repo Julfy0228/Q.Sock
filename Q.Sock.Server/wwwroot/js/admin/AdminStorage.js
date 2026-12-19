@@ -76,12 +76,26 @@ export default {
         function refresh(){return run(async()=>{summary.value=await api("admin/storage/summary");await loadRows();});}
         function filter(){return run(async()=>{offset.value=0;await loadRows();});}
         function page(delta){return run(async()=>{offset.value=Math.max(0,offset.value+delta*limit);await loadRows();});}
-        Vue.onMounted(refresh);
-        return {summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan,cleanup,cleanupResult,migrate,migration,migrating,stopMigration};
+        const storage=Vue.reactive({bucket:"",region:"us-east-1",endpoint:"",prefix:"qsock",accessKey:"",secretKey:""});
+        const feedback=Vue.ref("");
+        function configure(save){feedback.value="";return run(async()=>{
+            await api("admin/storage/s3/configure?save="+save,{method:"POST",data:storage});
+            feedback.value=save?"Сохранено. Перезапустите сервер, затем выберите направление переноса.":"Бакет доступен для чтения.";
+            if(save)storage.secretKey=storage.accessKey="";
+        });}
+        Vue.onMounted(()=>{refresh();api("admin/storage/s3/configuration").then(v=>Object.assign(storage,v)).catch(e=>error.value=e.message);});
+        return {storage,configure,feedback,summary,rows,total,offset,kind,minMb,busy,error,limit,labels,kinds,formatBytes,refresh,filter,page,orphans,scan,cleanup,cleanupResult,migrate,migration,migrating,stopMigration};
     },
     template:`<section class="admin-section">
         <div class="admin-heading"><button class="btn" type="button" :disabled="busy" @click="refresh"><material-icon name="RefreshOutlined" :size="18" aria-hidden="true"></material-icon>Обновить</button></div>
         <p v-if="error" class="feedback" data-kind="error" role="alert">{{error}}</p>
+        <details class="admin-section"><summary>Настроить хранилище S3</summary>
+            <form class="admin-form" @submit.prevent="configure(true)" autocomplete="off">
+             <label v-for="(label,k) in {bucket:'Бакет',endpoint:'HTTPS-адрес (для AWS можно оставить пустым)',region:'Регион',prefix:'Префикс',accessKey:'Ключ доступа',secretKey:'Секретный ключ'}" :key="k">{{label}}
+             <input class="input" v-model.trim="storage[k]" :type="k==='secretKey'?'password':'text'" :placeholder="label"></label>
+             <div class="admin-actions"><button type="button" class="btn" :disabled="busy" @click="configure(false)"><material-icon name="CheckOutlined" :size="18"></material-icon>Проверить</button>
+             <button class="btn" :disabled="busy"><material-icon name="SaveOutlined" :size="18"></material-icon>Сохранить</button></div>
+             <p role="status">{{feedback}}</p></form></details>
         <div v-if="summary" class="admin-stats">
             <div><small>Вложения</small><strong>{{summary.total}}</strong></div>
             <div><small>Объём по данным БД</small><strong>{{formatBytes(summary.bytes)}}</strong></div>

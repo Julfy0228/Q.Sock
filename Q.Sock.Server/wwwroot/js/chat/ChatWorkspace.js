@@ -255,8 +255,8 @@ export default {
         const selected = Vue.computed(() => chats.value.find(chat => chat.id === selection.value));
         const space = Vue.computed(() => spaces.value.find(item => item.id === spaceId.value));
         const tabName = Vue.computed(() => {
-            if (sidebarPage.value === "media") return library.state.entry.title;
-            if (sidebarPage.value === "admin") return "Администрирование";
+            if (sidebarPage.value === "media") return [library.state.entry.title,library.title].join("/");
+            if (sidebarPage.value === "admin") return "Администрирование/"+(adminSection.value.title||adminSection.value.label);
             if (sidebarPage.value === "calls") return "Звонки";
             if (sidebarPage.value === "profile") return "Профиль";
             if (sidebarPage.value === "help") return "Справка";

@@ -5,9 +5,9 @@ import { mergeTracks, searchSource } from "./sources.js";
 
 export function useLibrary(me) {
     const state = Vue.reactive({ entry:null, lists:[], list:"library", q:"", tracks:[], external:[], busy:false,
-        blocked:[], error:"", info:"", more:false, current:null, playing:false, progress:0, duration:0,
-        volume:0.65, shuffle:false, repeat:false, sync:null, queue:[], dialog:"", target:null, sending:false });
-    let request, revision=0, syncTimer, audioUrl, pollBusy=false;
+        blocked:[], providers:[], pending:[], importing:null, error:"", info:"", more:false, current:null, playing:false, progress:0, duration:0,
+        volume:0.65, shuffle:false, repeat:false, subscriptions:false, queue:[], dialog:"", target:null, sending:false });
+    let request, revision=0, audioUrl,playRequest;
     const audio = new Audio();
     audio.referrerPolicy='no-referrer';
     audio.volume=state.volume;
@@ -27,19 +27,31 @@ export function useLibrary(me) {
         const controller=request=new AbortController();
         const signal=controller.signal;
         state.busy=true; state.error=""; state.info="";
-        if (!append) {state.tracks=[]; state.external=[]; state.blocked=[]; state.more=false;}
+        if (!append) {state.tracks=[]; state.external=[]; state.blocked=[]; state.pending=[]; state.more=false;}
         const q=state.q.trim();
-        const params=new URLSearchParams({list:state.list,q,offset:state.tracks.length});
+        const params=new URLSearchParams({list:state.list,q,offset:state.tracks.length,split:1});
         try {
-            const {data,sources}=await library("/library?"+params,{signal});
+            const {data,sources,providers=[]}=await library("/library?"+params,{signal});
             if (signal.aborted) return;
+            state.subscriptions=!!data.subscriptions;
+            state.providers=providers.slice(0,9).map(p=>p.name);
             state.sources=sources.map(s=>s.name);state.lists=data.lists; state.tracks.push(...data.tracks); state.more=data.more;
             if (external && q.length>=2 && state.list==="library") {
-                await Promise.all(sources.slice(0,8).map(async source=>{
+                const tasks = [
+                    ...providers.slice(0,9).map(({name},i)=>({
+                        name, search:()=>library("/search/"+i+"?"+new URLSearchParams({q}),{signal})
+                    })),
+                    ...sources.slice(0,8).map(source=>({
+                        name:source.name, search:()=>searchSource(source,q,signal)
+                    }))
+                ];
+                state.pending=tasks.map(t=>t.name);
+                await Promise.all(tasks.map(async source=>{
                     try {
-                        const items=await searchSource(source,q,signal);
+                        const items=await source.search();
                         if (!signal.aborted) state.external.push(...items);
                     } catch { if (!signal.aborted) state.blocked.push(source.name); }
+                    finally { if (!signal.aborted) state.pending=state.pending.filter(name=>name!==source.name); }
                 }));
             }
         } catch(e) { if (!signal.aborted) fail(e); }
@@ -57,6 +69,19 @@ export function useLibrary(me) {
     }
     const change=(list,track,add)=>library("/lists/"+list+"/"+track.id,{method:"PUT",data:{add}});
     async function save(track,list="saved",add=true) {
+        if (track.importKey && list==="saved" && add) {
+            if (!/^[a-f0-9]{64}$/.test(track.importKey)) {state.error="Некорректный ключ записи.";return;}
+            await run(async()=>{
+                state.importing=track;
+                try {
+                    const stored=await library("/imports/"+track.importKey,{method:"POST"});
+                    // Keep the playing Audio instance and update the row shared with its queue.
+                    Object.assign(track,stored,{url:null,importKey:null,saved:1,source:null});
+                    state.info="Добавлено в «Мою музыку» и общую библиотеку";
+                } finally { state.importing=null; }
+            });
+            return;
+        }
         if (track.url) {edit("upload",track);return;}
         await run(async()=>{
             await change(list,track,add);
@@ -88,15 +113,26 @@ export function useLibrary(me) {
             await choose("saved");
         });
     }
-    function playlist(title,isPublic,remove=false) {
+    function subscription(url,action="add"){
+        return run(async()=>{
+            const id=state.target?.id;
+            const result=await library("/subscriptions"+(id?"/"+id:""),{method:action==="remove"?"DELETE":"POST",data:{url}});
+            await choose(action==="remove"?"library":result.id);
+        });
+    }
+    function playlist(title,isPublic,remove=false,file=null) {
         return run(async()=>{
             const id=state.target?.id;
             const result=await library("/lists"+(id?"/"+id:""),{method:remove?"DELETE":id?"PUT":"POST",data:{title,public:isPublic}});
+            if(file && !remove){
+                const form=new FormData();form.append("file",file);
+                await library("/lists/"+(id||result.id)+"/cover",{method:"POST",data:form});
+            }
             await choose(remove?"library":id || result.id);
         });
     }
     function release() {
-        audio.pause();audio.removeAttribute("src");
+        playRequest?.abort(); audio.pause();audio.removeAttribute("src");audio.load();state.playing=false;
         if (audioUrl) URL.revokeObjectURL(audioUrl);
         audioUrl=null;state.progress=0;state.duration=0;
     }
@@ -105,14 +141,18 @@ export function useLibrary(me) {
         release();state.current=track;state.queue=queue.slice();state.error="";
         try {
             let source;
-            if (!track.url) source=await blob(track);
+            playRequest=new AbortController();
+            state.duration=track.duration||0;
+            if(track.importKey && /^[a-f0-9]{64}$/.test(track.importKey))
+                source=await library("/preview/"+track.importKey,{blob:true,signal:playRequest.signal});
+            else if (!track.url) source=await library(trackPath(track),{blob:true,signal:playRequest.signal});
             else if (document.documentElement.dataset.qsockMusic) {
                 try {source=await blob(track);} catch {source=track.url;}
             } else source=track.url;
             if (revision!==seq) return;
             audio.src=typeof source==='string'?source: (audioUrl=URL.createObjectURL(source));
             if (autoplay) await audio.play();
-            if (!track.url && seq===revision) void change("recent",track,true).catch(fail);
+            if (!track.importKey && !track.url && seq===revision) void change("recent",track,true).catch(fail);
         } catch(e) { if (seq===revision) fail(e); }
     }
     function step(delta) {
@@ -126,42 +166,12 @@ export function useLibrary(me) {
     audio.onplay=()=>state.playing=true;
     audio.onpause=()=>state.playing=false;
     audio.ontimeupdate=()=>state.progress=audio.currentTime;
-    audio.ondurationchange=()=>state.duration=Number.isFinite(audio.duration)?audio.duration:0;
-    audio.onended=()=>{if (state.sync?.guest) return; if (state.repeat) {audio.currentTime=0;toggle();} else step(1);};
+    audio.ondurationchange=()=>{if(Number.isFinite(audio.duration)&&state.current){
+        state.duration=audio.duration;state.current.duration=audio.duration;
+    }};
+    audio.onended=()=>{if (state.repeat) {audio.currentTime=0;toggle();} else step(1);};
     audio.onerror=()=>{if (audio.hasAttribute("src")) state.error="Не удалось воспроизвести запись.";};
     Vue.watch(()=>state.volume,v=>audio.volume=v);
-    function stopSync(){
-        const session=state.sync;
-        state.sync=null;clearInterval(syncTimer);
-        if(session && !session.guest) void library("/sessions/"+session.id,{method:"DELETE"}).catch(fail);
-    }
-    function sync(id,guest) {
-        stopSync();
-        state.sync={id,guest};
-        const session=state.sync;
-        async function tick(){
-            if(pollBusy || state.sync!==session) return;
-            pollBusy=true;
-            try {
-                const path="/sessions/"+id;
-                if(!guest){
-                    if(!state.current || state.current.url) throw new Error("Выберите трек из библиотеки сервера.");
-                    await library(path,{method:"PUT",data:{hash:state.current.id,position:audio.currentTime,playing:!audio.paused}});
-                } else {
-                    const {track}=await library(path);
-                    if (state.sync!==session) return;
-                    if(!track) throw new Error("В этом чате сейчас нет ведущего.");
-                    if (state.current?.id!==track.id) await play(track,[track],false);
-                    if (state.sync!==session) return;
-                    if(Math.abs(audio.currentTime-track.position)>1.2) audio.currentTime=track.position;
-                    if(track.playing && audio.paused) await audio.play();
-                    if(!track.playing) audio.pause();
-                }
-            } catch(e) {if(state.sync===session){stopSync();fail(e);}}
-            finally {pollBusy=false;}
-        }
-        syncTimer=setInterval(tick,3000); void tick(); state.dialog="";
-    }
     function share(chatId) {
         return run(async()=>{
             const track=state.target;
@@ -184,8 +194,8 @@ export function useLibrary(me) {
             state.info="Статус обновлён";
         });
     }
-    function close(){revision++;stopSync();release();state.current=null;state.queue=[];}
+    function close(){revision++;release();state.current=null;state.queue=[];}
     Vue.onUnmounted(()=>{request?.abort();close();});
     return Vue.reactive({state,visible,selected,title,load,choose,open,edit,save,upload,playlist,share,play,toggle,step,
-        close,seek:value=>audio.currentTime=Number(value),sync,stopSync,status});
+        close,seek:value=>audio.currentTime=Number(value),subscription,status});
 }

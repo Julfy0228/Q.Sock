@@ -89,10 +89,33 @@ public sealed class S3StorageTests : ServerFixture
         }
     }
 
+    [Test]
+    public async Task PluginFileRoundTrip()
+    {
+        var (storage, remote) = CreateStorage();
+        using var store = storage;
+        var root = Configuration["Storage:Directory"]!;
+        var bytes = new byte[] { 3, 5, 7 };
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        var key = "plugins/sample/" + hash;
+        var file = Path.Combine(root, key);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllBytesAsync(file, bytes);
+        Assert.That(await store.MovePlugins(root, false, 5, default), Is.EqualTo(1));
+        Assert.That(remote[key], Is.EqualTo(bytes));
+        Assert.That(File.Exists(file), Is.False);
+        Assert.That(await store.MovePlugins(root, true, 5, default), Is.EqualTo(1));
+        Assert.That(await File.ReadAllBytesAsync(file), Is.EqualTo(bytes));
+    }
+
     private static (S3AttachmentStorage, Dictionary<string, byte[]>) CreateStorage(Func<byte[], byte[]>? onRead = null)
     {
         var remote = new Dictionary<string, byte[]>();
         var client = new Mock<IAmazonS3>();
+        client.Setup(s3 => s3.ListObjectsV2Async(It.IsAny<ListObjectsV2Request>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ListObjectsV2Request request, CancellationToken _) => new ListObjectsV2Response {
+                S3Objects = remote.Keys.Where(k => k.StartsWith(request.Prefix)).Select(k => new S3Object { Key = k }).ToList()
+            });
         client.Setup(s3 => s3.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
             .Returns(async (PutObjectRequest request, CancellationToken token) =>
             {

@@ -25,6 +25,8 @@ builder.Configuration.AddEnvironmentVariables().AddCommandLine(args);
 
 var stateDirectory = builder.Configuration["State:Directory"] ?? Path.Combine(builder.Environment.ContentRootPath, "state");
 Directory.CreateDirectory(stateDirectory);
+var s3ConfigPath=Path.Combine(stateDirectory,"storage-s3.json");
+if(File.Exists(s3ConfigPath)) builder.Configuration.AddJsonFile(Path.GetFullPath(s3ConfigPath),false,false);
 var pluginSettings = new PluginSettingsStore(stateDirectory, builder.Configuration);
 builder.Configuration.AddInMemoryCollection(pluginSettings.StartupOverrides());
 builder.Services.AddSingleton(pluginSettings);

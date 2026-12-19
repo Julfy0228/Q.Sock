@@ -120,6 +120,76 @@ public sealed class S3AttachmentStorage : IDisposable
         catch (AmazonServiceException) { throw Unavailable(); }
     }
 
+    internal async Task Probe(CancellationToken token)
+    {
+        if (client == null) throw new ApiException(400,"Укажите бакет.");
+        await client.ListObjectsV2Async(new ListObjectsV2Request { BucketName=bucket, Prefix=prefix, MaxKeys=1 },token);
+    }
+
+    internal async Task<int> MovePlugins(string root,bool local,int limit,CancellationToken token)
+    {
+        int count=0;
+        var dir=Path.Combine(root,"plugins");
+        bool valid(string key)=>System.Text.RegularExpressions.Regex.IsMatch(key,@"\Aplugins/[a-z][a-z0-9-]{0,62}/[a-f0-9]{64}\z");
+        async Task Verify(Stream data,string key)
+        {
+            var hash=Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(data,token));
+            if(!key.EndsWith("/"+hash,StringComparison.Ordinal)) throw new ApiException(409,"Неверная копия файла плагина.");
+        }
+        if(Directory.Exists(dir) && File.GetAttributes(dir).HasFlag(FileAttributes.ReparsePoint))
+            throw new ApiException(409,"Каталог плагинов не должен быть ссылкой.");
+        if(!local)
+        {
+            if(!Directory.Exists(dir)) return 0;
+            foreach(var file in Directory.EnumerateFiles(dir,"*",new EnumerationOptions{RecurseSubdirectories=true,MaxRecursionDepth=1,AttributesToSkip=FileAttributes.ReparsePoint}))
+            {
+                var key=Path.GetRelativePath(root,file).Replace('\\','/');
+                if(!valid(key)) continue;
+                await using(var stream=File.OpenRead(file))
+                {
+                    await Verify(stream,key);
+                    stream.Position=0;
+                    await PutPluginFile(key,stream,token);
+                    using var copy=await OpenPluginFile(key,token)??throw Unavailable();
+                    await Verify(copy.ResponseStream,key);
+                }
+                File.Delete(file);
+                if(++count>=limit) break;
+            }
+            return count;
+        }
+        if(!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+        string? cursor=null;
+        do
+        {
+            var batch=await client!.ListObjectsV2Async(new ListObjectsV2Request{
+                BucketName=bucket,Prefix=prefix+"plugins/",ContinuationToken=cursor},token);
+            foreach(var item in batch.S3Objects??[])
+            {
+                if(!item.Key.StartsWith(prefix,StringComparison.Ordinal))continue;
+                var key=item.Key[prefix.Length..];
+                if(!valid(key))continue;
+                var path=Path.Combine(root,key);
+                var folder=Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if(folder.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new ApiException(409,"Недопустимая ссылка.");
+                if(File.Exists(path)) continue;
+                using var remote=await OpenPluginFile(key,token)??throw Unavailable();
+                var tmp=path+"."+Guid.NewGuid().ToString("N");
+                try{
+                    await using(var output=File.Open(tmp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)){
+                        await remote.ResponseStream.CopyToAsync(output,token);
+                        output.Position=0;
+                        await Verify(output,key);
+                    }
+                    File.Move(tmp,path);
+                } finally {File.Delete(tmp);}
+                if(++count>=limit)return count;
+            }
+            cursor=batch.NextContinuationToken;
+        }while(cursor!=null);
+        return count;
+    }
+
     private static ApiException Unavailable() => new(503, "Объектное хранилище недоступно.");
 
     public void Dispose() => client?.Dispose();

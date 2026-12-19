@@ -23,7 +23,8 @@ internal sealed class PluginFiles(IConfiguration config, IWebHostEnvironment hos
             Convert.ToHexStringLower(await SHA256.HashDataAsync(content, token)) != sha256)
             throw new InvalidDataException("Invalid plugin data");
         content.Position = 0;
-        if (await s3.WritesRemote(db, token) && config.GetValue($"Modules:{module}:UseS3", true))
+        using var gate = await StorageMutationGate.Enter(token);
+        if (await s3.WritesRemote(db, token))
         {
             await s3.PutPluginFile(key, content, token);
             return;
