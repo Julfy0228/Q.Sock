@@ -1,3 +1,4 @@
+import UiOutlet from "../modules/UiOutlet.js";
 import { groupMessages } from "./message-groups.js";
 import ComposerInput from "./ComposerInput.js";
 import { useMessageTimeline } from "./useMessageTimeline.js";
@@ -19,7 +20,7 @@ const isTouch = event => event.pointerType === "touch" || event.pointerType === 
 const recordFormats = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
 
 export default {
-    components: { ComposerInput, MessageFormatMenu, MessageContent, EmojiPicker, IconButton, DraftAttachments, PhotoViewer },
+    components: { UiOutlet, ComposerInput, MessageFormatMenu, MessageContent, EmojiPicker, IconButton, DraftAttachments, PhotoViewer },
     props: { chat: Object, me: Object, focused: Boolean, liveEvent: Object, jumpTo: String, presence: Object, typists: Array },
     emits: ["forward", "updated"],
     setup(props, { emit }) {
@@ -581,6 +582,7 @@ export default {
                         @contextmenu.prevent="messageContextMenu($event, message)">
                         <message-content :message="message" :grouped="grouped" :presence="presence" :me="me" @reply-target="load({around:$event})" @photo-jump="load({around:$event.messageId})"></message-content>
                         <div v-if="!selection.length" class="chat-message-actions" :class="{ 'chat-actions-open': touchAction === message.id }">
+                            <ui-outlet name="context.message" :context="{messageId:message.id}"></ui-outlet>
                             <icon-button v-if="chat.canWrite && editable(message) && message.text" icon="EditOutlined" label="Редактировать" @click="beginEdit(message)"></icon-button>
 
                             <icon-button v-if="chat.canWrite" icon="MessageReply" label="Ответить" @click="beginReply(message)"></icon-button>
@@ -664,7 +666,8 @@ export default {
                                 placeholder="Сообщение" aria-label="Сообщение"
                                 @beforeinput="completeEmoji" @input="typing(); updateCaret()" @click="updateCaret" @keydown="keydown" @paste="paste"
                                 @contextmenu="formatting?.open($event)"></textarea>
-                            <div class="chat-compose-action"><icon-button icon="SentimentSatisfiedAltOutlined" label="Эмодзи" :active="emojiOpen"
+                            <ui-outlet name="chat.composer"></ui-outlet>
+                        <div class="chat-compose-action"><icon-button icon="SentimentSatisfiedAltOutlined" label="Эмодзи" :active="emojiOpen"
                                 @click="emojiOpen = !emojiOpen; attachOpen = false"></icon-button>
                                 <emoji-picker v-if="emojiOpen" @pick="insertEmoji"></emoji-picker></div>
                             <icon-button v-if="canSend || editing" icon="SendOutlined" :label="editing ? 'Сохранить сообщение' : 'Отправить'"

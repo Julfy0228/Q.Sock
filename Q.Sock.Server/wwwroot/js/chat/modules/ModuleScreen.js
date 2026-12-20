@@ -1,3 +1,4 @@
+import UiTree from "./UiTree.js";
 import ModuleMedia from "./ModuleMedia.js";
 import IconButton from "../../components/IconButton.js";
 import ModuleActionButtons from "./ModuleActionButtons.js";
@@ -9,7 +10,7 @@ import { fieldVisible, isGuid, list, moduleActions, moduleApi, moduleFields, mod
 const dateTime = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 
 export default {
-    components: { ModuleMedia, IconButton, ModuleActionButtons, ModuleAudience, ModuleFormField },
+    components: { UiTree, ModuleMedia, IconButton, ModuleActionButtons, ModuleAudience, ModuleFormField },
     props: { entry: Object, context: Object },
     emits: ["navigate", "updated", "busy", "title"],
     setup(props, { emit }) {
@@ -49,7 +50,13 @@ export default {
 
         async function load(url, initial) {
             const payload = await moduleApi(props.entry.moduleId, url, props.context, { signal: controller.signal });
-            return moduleScreenData(payload, initial);
+            const screen=moduleScreenData(payload, initial);
+            const content=({list:"Items",form:"Fields","media-gallery":"Gallery","call-audience":"Audience"})[screen.kind];
+            screen.ui ??= props.entry.regions?.["page."+screen.kind] || {type:"Column",children:[
+                {type:"Text",visible:"{data.description}",text:"{data.description}",style:"muted"},
+                {type:content},{type:"Actions"}
+            ]};
+            return screen;
         }
 
         async function init() {
@@ -119,6 +126,13 @@ export default {
             } finally { busy.value = false; }
         }
 
+        function dispatch(id){
+            const action=actions.value.find(a=>"action."+a.id===id);
+            if(action)void run(action);
+        }
+        function change(key,value){
+            if(fields.value.some(f=>f.id===key))values[key]=value;
+        }
         Vue.onMounted(init);
         Vue.onBeforeUnmount(() => controller.abort());
         function itemTime(item) {
@@ -127,7 +141,7 @@ export default {
             return dateTime.format(timestamp) + (item.durationMinutes > 0 ? ` · ${item.durationMinutes} мин` : "");
         }
 
-        return { list, itemTime, availableActions, canGoBack, values, fields, page, actions, audience, loading, busy,
+        return { dispatch, change, list, itemTime, availableActions, canGoBack, values, fields, page, actions, audience, loading, busy,
             error, status, form, primary, canSubmit, init, back, run };
     },
     template: `<div class="module-screen" :aria-busy="loading || busy">
@@ -137,11 +151,11 @@ export default {
         <p v-if="status" class="feedback" data-kind="success" role="status">{{ status }}</p>
         <button v-if="!page && error" type="button" class="btn" @click="init">Повторить</button>
         <template v-if="page">
-            <p v-if="page.description" class="text-muted">{{ page.description }}</p>
-            <div v-if="page.kind==='media-gallery'" class="module-gallery">
+            <ui-tree :node="page.ui" :scope="{data:page,values}" @dispatch="dispatch" @change="change">
+            <template #Gallery><div class="module-gallery">
                 <module-media v-for="item in list(page.items)" :key="item.url" :entry="entry" :context="context" :item="item"></module-media>
-            </div>
-            <template v-else-if="page.kind === 'list'">
+            </div></template>
+            <template #Items>
                 <ul v-if="list(page.items).length" class="module-list">
                     <li v-for="(item, position) in list(page.items)" :key="position" class="module-list-item">
                         <strong>{{ item.title }}</strong>
@@ -152,13 +166,14 @@ export default {
                 </ul>
                 <p v-else class="text-muted">Список пуст.</p>
             </template>
-            <form v-else-if="page.kind === 'form'" ref="form" class="form" @submit.prevent="run(primary)">
+            <template #Fields><form ref="form" class="form" @submit.prevent="run(primary)">
                 <module-form-field v-for="field in fields" :key="field.id" :field="field"
                     v-model="values[field.id]"></module-form-field>
-            </form>
-            <module-audience v-else-if="page.kind === 'call-audience'" :groups="page.groups"
-                @update="audience = $event"></module-audience>
-            <module-action-buttons :actions="actions" :busy="busy || !canSubmit" @run="run"></module-action-buttons>
+            </form></template>
+            <template #Audience><module-audience :groups="page.groups"
+                @update="audience = $event"></module-audience></template>
+            <template #Actions><module-action-buttons :actions="actions" :busy="busy || !canSubmit" @run="run"></module-action-buttons></template>
+            </ui-tree>
         </template>
     </div>`
 };

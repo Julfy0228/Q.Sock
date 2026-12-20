@@ -4,8 +4,10 @@ using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules;
 
-internal sealed class PluginFiles(IConfiguration config, IWebHostEnvironment host, S3AttachmentStorage s3, Q.Sock.Server.Data.ChatDbContext db) : IPluginFiles
+internal sealed class PluginFiles(AccessService access, IConfiguration config, IWebHostEnvironment host, S3AttachmentStorage s3, Q.Sock.Server.Data.ChatDbContext db) : IPluginFiles
 {
+    public async Task<int> MaxUploadMbAsync() => (await access.Policy()).MaxUploadMb;
+
     private static string Key(string module, string hash)
     {
         if (!Regex.IsMatch(module, @"\A[a-z][a-z0-9-]{0,62}\z") ||

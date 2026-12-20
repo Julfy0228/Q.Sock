@@ -45,3 +45,16 @@ test("admin slot accepts declared screens without inserting them in chat setting
     assert.deepEqual(composeSlot("settings",entries,patches),[]);
 });
 
+
+import { resolveUi, fieldKey } from "../Q.Sock.Server/wwwroot/js/chat/modules/ui-bindings.js";
+test("declarative regions preserve node trees and own bindings only",()=>{
+    const regions={"navigation.footer":{type:"Text",text:"{player.current.title}"}};
+    const [entry]=moduleEntries([{...manifest,screens:[{...screen,kind:"ui",regions}]}]);
+    const scope={player:{current:{title:"Track"}}};
+    assert.equal(resolveUi(entry.regions["navigation.footer"].text,scope),"Track");
+    assert.equal(resolveUi("{player.constructor}",scope),undefined);
+    assert.equal(resolveUi("{player.current.toString}",scope),undefined);
+    assert.equal(resolveUi("{player.current.title()}",scope),"{player.current.title()}");
+    assert.equal(fieldKey("{values.date}"),"date");
+    assert.equal(fieldKey("{player.title}"),undefined);
+});

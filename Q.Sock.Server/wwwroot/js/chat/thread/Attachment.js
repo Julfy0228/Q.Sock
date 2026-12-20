@@ -75,7 +75,7 @@ export default {
             return bytes < 1024 ? bytes + " Б" : bytes < 1048576 ? format.format(bytes / 1024) + " КБ" : format.format(bytes / 1048576) + " МБ";
         }
         const injected=Vue.inject("mediaLibrary",null);
-        const music=Vue.computed(()=>injected?.mediaEntries.value.find(e=>e.moduleId==="music"));
+        const music=Vue.computed(()=>injected?.mediaEntries.value.find(e=>e.regions?.["attachment.audio"]?.action==="collection.add"));
         function addMusic(){
             const lib=injected.library;
             if (!lib.state.entry) lib.state.entry=music.value;
@@ -97,6 +97,6 @@ export default {
                 <small v-else>{{ size(file.size) }}</small>
             </div>
         </template>
-        <template #actions><icon-button v-if="file.kind==='music' && music && url" icon="PlaylistAddOutlined" label="В мою музыку" @click="addMusic"></icon-button><icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button></template>
+        <template #actions><icon-button v-if="file.kind==='music' && music && url" :icon="music.regions['attachment.audio'].icon" :label="music.regions['attachment.audio'].label" @click="addMusic"></icon-button><icon-button icon="DownloadOutlined" label="Скачать" @click="download"></icon-button></template>
     </attachment-frame>`
 };

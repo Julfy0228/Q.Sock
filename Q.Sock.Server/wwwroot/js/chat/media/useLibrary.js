@@ -107,7 +107,6 @@ export function useLibrary(me) {
                 try {source=await blob(state.target);}
                 catch {throw new Error("Сайт не разрешил загрузку из браузера. Выберите локальный аудиофайл.");}
             }
-            if (source.size>24*1024*1024) throw new Error("Максимальный размер — 24 МБ.");
             data.append("file",source,"track."+extension(source.type));data.append("title",title);data.append("artist",artist);
             const preview=new Audio();
             preview.src=URL.createObjectURL(source);
@@ -359,6 +358,28 @@ export function useLibrary(me) {
     }
     function close(){revision++;release();state.failedTrack=null;state.current=null;state.queue=[];}
     Vue.onUnmounted(()=>{request?.abort();close();});
-    return Vue.reactive({account,alternatives,state,visible,selected,title,load,choose,open,edit,save,upload,playlist,share,play,toggle,step,
+    const time=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+    const scope=Vue.computed(()=>({player:{
+        shuffle:state.shuffle, repeat:state.repeat, volume:state.volume,
+        info:state.current?.artist+" · "+(state.loadingAudio?"Загрузка…":time(state.progress)+" / "+time(state.duration)),
+        current:state.current, progress:state.progress, duration:state.duration,
+        playIcon:state.loadingAudio?"CloseOutlined":state.playing?"PauseOutlined":"PlayArrowOutlined",
+        playLabel:state.loadingAudio?"Отменить загрузку":state.playing?"Пауза":"Играть",
+        subtitle:state.loadingAudio?"Загрузка…":state.current?.artist
+    }}));
+    function dispatch(id,value){
+        switch(id){
+            case "player.volume": if(Number.isFinite(value)) state.volume=Math.min(1,Math.max(0,value)); break;
+            case "player.shuffle": state.shuffle=!state.shuffle; break;
+            case "player.repeat": state.repeat=!state.repeat; break;
+            case "player.status": return status();
+            case "player.toggle": return toggle();
+            case "player.previous": return step(-1);
+            case "player.next": return step(1);
+            case "player.close": return close();
+            case "player.seek": if(Number.isFinite(value))audio.currentTime=Math.min(state.duration,Math.max(0,value)); break;
+        }
+    }
+    return Vue.reactive({scope,dispatch,account,alternatives,state,visible,selected,title,load,choose,open,edit,save,upload,playlist,share,play,toggle,step,
         close,seek:value=>audio.currentTime=Number(value),subscription,status});
 }

@@ -1340,7 +1340,7 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 
     .workspace-root ::deep .chat-sidebar { border-inline-end: 0; }
 
-    .workspace-root ::deep :is(.chat-rail, .chat-profile-dock, .chat-sidebar-bottom:not(.chat-mobile-call-dock):not(:has(.media-mini))),
+    .workspace-root ::deep :is(.chat-rail, .chat-profile-dock, .chat-sidebar-bottom:not(.chat-mobile-call-dock):not(:has(.ui-dock))),
     .workspace-root ::deep .chat-mobile-open .chat-mobile-nav {
         display: none;
     }

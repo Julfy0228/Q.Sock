@@ -1,3 +1,4 @@
+import UiOutlet from "../modules/UiOutlet.js";
 import { api } from "../chat-api.js";
 import IconButton from "../../components/IconButton.js";
 import { compareRoles } from "./role-order.js";
@@ -10,7 +11,7 @@ const permissionFields = [
 ];
 
 export default {
-    components: { IconButton },
+    components: { UiOutlet, IconButton },
     props: { person: Object, space: Object, chat: Object, me: Object, actor: Object, point: Object },
     emits: ["close", "changed"],
     setup(props, { emit }) {
@@ -152,6 +153,7 @@ export default {
           </label>
         </template>
         <template v-else>
+          <ui-outlet name="context.user" :context="{userId:person.userId}" @open="$emit('close')"></ui-outlet>
           <button type="button" class="chat-list-row" @click="showProfile">
             <material-icon name="PersonOutlineOutlined" :size="18"></material-icon>Профиль
           </button>

@@ -1,3 +1,4 @@
+import UiOutlet from "./modules/UiOutlet.js";
 import AdminPanel from "../admin/AdminPanel.js";
 import SpaceChannelList from "./layout/SpaceChannelList.js";
 import ChatListItem from "./layout/ChatListItem.js";
@@ -31,7 +32,7 @@ import { useLibrary } from "./media/useLibrary.js";
 import MediaPanel from "./media/MediaPanel.js";
 import MediaNav from "./media/MediaNav.js";
 import MediaDialog from "./media/MediaDialog.js";
-import MiniPlayer from "./media/MiniPlayer.js";
+import UiTree from "./modules/UiTree.js";
 import ModuleScreen from "./modules/ModuleScreen.js";
 import { memberDecorations, useModuleUi } from "./modules/useModuleUi.js";
 
@@ -58,7 +59,7 @@ const nameOf = user => user?.displayName || user?.name || user?.userName || "";
 const chatIcon = chat => ({ channel: "TagOutlined", room: "VolumeUpOutlined", group: "GroupOutlined", direct: "PersonOutlineOutlined" })[chat?.type];
 
 export default {
-    components: { MediaPanel, MediaNav, MediaDialog, MiniPlayer, NotificationSettings, AdminPanel, ChatAvatar, CallRecipients, IncomingCallDialog, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
+    components: { UiOutlet, MediaPanel, MediaNav, MediaDialog, UiTree, NotificationSettings, AdminPanel, ChatAvatar, CallRecipients, IncomingCallDialog, AudioControls, CallConnection, SpaceChannelList, ChatListItem, DateField, EmojiField, SpaceSettings, ParticipantPanel, ProfilePanel, TextField, SelectField, PanelDivider, MessageContent, Avatar, IconButton, MessageText, ChatThread, CallStage, ModuleOpenButtons, ModuleScreen, ModuleControl },
     setup() {
         const me = Vue.ref(null);
         const profileId = Vue.ref(null);
@@ -277,7 +278,7 @@ export default {
         const moduleUi = useModuleUi(moduleContext);
         const library = useLibrary(me);
         const sharedList = new URLSearchParams(location.search).get("playlist");
-        const mediaEntries = Vue.computed(()=>moduleUi.at("sidebar").filter(e=>e.kind==="media-library"));
+        const mediaEntries = Vue.computed(()=>moduleUi.at("sidebar").filter(e=>e.ui?.style==="workspace"));
         function showLibrary(entry=library.state.entry,list=null) {
             if (!entry) return;
             listSearch.value=false;
@@ -293,10 +294,14 @@ export default {
         }
         if (/^[a-f0-9]{32}$/.test(sharedList)) {
             const stop=Vue.watch(mediaEntries, entries=>{
-                const entry=entries.find(e=>e.moduleId==="music");
+                const entry=entries.find(e=>e.regions?.navigation?.type==="Collections");
                 if(entry){ stop(); showLibrary(entry,sharedList); }
             });
         }
+        Vue.provide("moduleHost",{
+            regions:moduleUi.regions,library,
+            open:(entry,extra)=>openModule(entry,{...moduleContext.value,...extra})
+        });
         Vue.provide("mediaLibrary", {library,mediaEntries});
         const moduleScreen = Vue.shallowRef(null);
         const moduleTitle = Vue.ref("");
@@ -315,7 +320,7 @@ export default {
             });
 
         function openModule(entry, context = moduleContext.value, camera = false) {
-            if (entry.kind==="media-library") return showLibrary(entry);
+            if (entry.ui?.style==="workspace") return showLibrary(entry);
             moduleScreen.value = { entry, context, camera, returnTo: dialog.value };
             moduleTitle.value = entry.title;
             openDialog("module");
@@ -922,10 +927,11 @@ export default {
           <icon-button icon="AddOutlined" label="Добавить пространство" @click="openDialog('space')"></icon-button>
           <module-control :ui="moduleUi" target="workspace.active-calls" icon="CallOutlined" label="Активные звонки" :active="sidebarPage === 'calls'"
             @activate="openCalls" @open="openModule"></module-control>
+          <ui-outlet name="sidebar"></ui-outlet>
           <module-open-buttons :screens="mediaEntries" @open="openModule"></module-open-buttons>
           <icon-button v-if="me.isAdmin" icon="SecurityOutlined" label="Панель администратора"
             :active="sidebarPage === 'admin'" :aria-pressed="sidebarPage === 'admin'" @click="openAdmin"></icon-button>
-          <module-open-buttons :screens="moduleUi.at('sidebar').filter(e=>e.kind!=='media-library')" @open="openModule"></module-open-buttons>
+          <module-open-buttons :screens="moduleUi.at('sidebar').filter(e=>e.ui?.style!=='workspace')" @open="openModule"></module-open-buttons>
           <icon-button v-if="leftCollapsed" ref="leftPanelShow" icon="KeyboardDoubleArrowRightOutlined"
             label="Показать боковую панель" @click="toggleLeftPanel"></icon-button>
         </nav>
@@ -953,6 +959,7 @@ export default {
               <icon-button v-if="space && (space.canManage || me.isAdmin) && sidebarPage === 'chats'" icon="ManageAccountsOutlined" label="Настройки пространства" @click="openDialog('spaceSettings')"></icon-button>
               <icon-button v-if="space?.canManage && sidebarPage === 'chats'" icon="CreateNewFolderOutlined" label="Создать раздел" data-create-section @click="channelList?.createSection()"></icon-button>
               <icon-button v-if="space?.canManage && sidebarPage === 'chats'" icon="AddOutlined" label="Создать канал" @click="openDialog('channel')"></icon-button>
+              <ui-outlet name="navigation.header"></ui-outlet>
               <module-open-buttons v-if="space && sidebarPage === 'chats'" :screens="moduleUi.at('space')" menu @open="openModule"></module-open-buttons>
               <module-open-buttons v-if="mobileLayout && !space && sidebarPage === 'chats'" :screens="moduleUi.at('sidebar')" menu @open="openModule"></module-open-buttons>
             </template>
@@ -968,7 +975,9 @@ export default {
             </template>
           </profile-panel>
           <div v-else class="chat-list">
-            <media-nav v-if="sidebarPage==='media'" :lib="library" @choose="library.choose($event);mobileChat=true"></media-nav>
+            <ui-tree v-if="sidebarPage==='media'" :node="library.state.entry.regions?.navigation" :scope="library.scope" @dispatch="library.dispatch">
+                <template #Collections><media-nav :lib="library" @choose="library.choose($event);mobileChat=true"></media-nav></template>
+            </ui-tree>
             <template v-else-if="sidebarPage === 'admin'">
               <nav v-if="me.isAdmin" class="chat-admin-nav" aria-label="Разделы администрирования">
                 <button v-for="item in adminSections" :key="item.id" type="button" class="chat-list-row"
@@ -1022,7 +1031,7 @@ export default {
           </button>
         </nav>
         <div class="chat-sidebar-bottom" :class="{ 'chat-mobile-call-dock': media.callChat }">
-            <mini-player v-if="library.state.current" :lib="library" @expand="showLibrary()"></mini-player>
+            <ui-outlet name="navigation.footer"></ui-outlet>
             <div v-if="media.callChat" class="chat-call-dock">
               <call-connection :media="media" @resume="resumeCall"></call-connection>
               <icon-button icon="CallEndOutlined" :label="media.active ? 'Отключиться' : 'Закрыть состояние звонка'" danger :disabled="media.connecting" @click="media.hangup()"></icon-button>
@@ -1039,7 +1048,9 @@ export default {
               <icon-button icon="SettingsOutlined" label="Профиль и настройки" @click="openProfile(me.id)"></icon-button>
             </div>
         </div>
-        <media-dialog v-if="library.state.dialog" :lib="library" :chats="chats"></media-dialog>
+        <ui-tree v-if="library.state.dialog" :node="library.state.entry?.regions?.dialog" :scope="library.scope">
+            <template #Dialog><media-dialog :lib="library" :chats="chats"></media-dialog></template>
+        </ui-tree>
         <media-panel v-if="sidebarPage==='media'" :lib="library" :mobile="mobileLayout" @back="mobileChat=false"></media-panel>
         <help-button v-else-if="sidebarPage === 'help'" inline @exit="closeHelp"></help-button>
         <main v-else-if="sidebarPage === 'admin'" class="chat-main chat-admin-main">
@@ -1081,6 +1092,7 @@ export default {
               <icon-button v-if="thread" ref="pinsTrigger" icon="PushPinOutlined" label="Закреплённые" :active="right === 'pins'" @click="togglePanel('pins')"></icon-button>
               <module-control v-if="!selected.spaceId" :ui="moduleUi" target="chat.new-group" icon="GroupAddOutlined" label="Новый групповой чат с участниками" @activate="newChat('group', true)" @open="openModule"></module-control>
               <module-control v-if="selected.canManage && selected.type !== 'direct'" :ui="moduleUi" target="chat.details" icon="EditOutlined" label="Настройки чата" @activate="openDialog('details', selected.type)" @open="openModule"></module-control>
+              <ui-outlet name="chat.header"></ui-outlet>
               <module-open-buttons :screens="moduleUi.at('chat')" menu @open="openModule"></module-open-buttons>
               
               <icon-button v-if="thread && !selected.directUserId" icon="PeopleOutlineOutlined" label="Участники"

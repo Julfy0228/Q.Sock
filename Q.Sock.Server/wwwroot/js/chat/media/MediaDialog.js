@@ -46,7 +46,7 @@ export default {
                 </template>
                 <file-picker v-if="s.dialog==='list'" :file="file" accept="image/png,image/jpeg,image/webp" label="Выбрать обложку" @select="file=$event.target.files[0]"></file-picker><label>Название<input class="input" v-model.trim="title" :maxlength="s.dialog==='list'?64:120" placeholder="Название" required></label>
                 <label v-if="s.dialog==='list'"><input type="checkbox" v-model="isPublic"> Открыть плейлист всем на сервере</label>
-                <label v-else><input type="checkbox" required> Могу поделиться этой записью со всеми на сервере. До 24 МБ.</label>
+                <label v-else><input type="checkbox" required> Могу поделиться этой записью со всеми на сервере.</label>
                 <button type="submit" class="btn" :disabled="s.sending||(s.dialog==='upload'&&!file&&!s.target)"><material-icon name="CheckOutlined" :size="18"></material-icon>Сохранить</button>
                 <button v-if="s.dialog==='list' && s.target" class="btn chat-danger" type="button" @click="remove"><material-icon name="DeleteOutlineOutlined" :size="18"></material-icon>Удалить плейлист</button>
             </form>

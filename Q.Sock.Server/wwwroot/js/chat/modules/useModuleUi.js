@@ -46,7 +46,16 @@ export function useModuleUi(context) {
 
     function control(target, defaults) { return composeControl(target, defaults, activePatches.value); }
 
-    return { at, load, callAudience, control };
+    const regions=Vue.computed(()=>{
+        const map=Object.create(null);
+        for(const entry of active.value){
+            for(const key of Object.keys(entry.regions||{})){
+                (map[key]??=[]).push(entry);
+            }
+        }
+        return map;
+    });
+    return { at, load, callAudience, control, regions };
 }
 
 export async function memberDecorations(entries, context, signal) {

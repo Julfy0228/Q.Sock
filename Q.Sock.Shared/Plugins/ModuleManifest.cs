@@ -10,7 +10,11 @@ public sealed record ModuleScreen(
     ModuleAction[] Actions,
     string Location = "sidebar",
     string? Icon = null,
-    string? AvailabilityUrl = null);
+    string? AvailabilityUrl = null)
+{
+    public UI.UiNode? Ui { get; init; }
+    public Dictionary<string, UI.UiNode>? Regions { get; init; }
+}
 
 public sealed record ModuleAction(
     string Id, string Label, string Method, string Url, string? Navigation = null, string? Icon = null);

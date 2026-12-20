@@ -3,7 +3,7 @@ import { api } from "../chat-api.js";
 const moduleIdPattern = /^[a-z][a-z0-9-]{0,62}$/;
 const guidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const locations = new Set(["sidebar", "settings", "admin", "space", "chat", "participants", "call-audience", "none"]);
-const kinds = new Set(["media-gallery", "media-library", "list", "form", "member-decorations", "call-audience"]);
+const kinds = new Set(["media-gallery", "ui", "list", "form", "member-decorations", "call-audience"]);
 const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const textField = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
 const fieldKinds = new Set(["text", "email", "date", "time", "datetime-local", "number", "select", "checkbox",
@@ -14,7 +14,7 @@ export const list = value => Array.isArray(value) ? value : [];
 
 export function moduleEndpoint(moduleId, template, context) {
     if (!moduleIdPattern.test(moduleId) || typeof template !== "string") return null;
-    const url = template.replace(/\{(spaceId|chatId)\}/g, (_, key) => isGuid(context?.[key]) ? context[key] : "{}");
+    const url = template.replace(/\{(spaceId|chatId|userId|messageId)\}/g, (_, key) => isGuid(context?.[key]) ? context[key] : "{}");
     const pathname = url.split("?")[0];
     if (!pathname.startsWith("/api/modules/" + moduleId + "/") || /[\\{}#\s]/.test(url)
         || /%(2e|2f|5c|25)/i.test(pathname) || !/^\/[A-Za-z0-9._~/%-]+$/.test(pathname)) return null;

@@ -1,13 +1,16 @@
+import UiTree from "../modules/UiTree.js";
 import IconButton from "../../components/IconButton.js";
 import TrackArt from "./TrackArt.js";
 import SearchBox from "../../components/SearchBox.js";
 export default {
-    components:{IconButton,SearchBox,TrackArt},props:{lib:Object,mobile:Boolean},emits:["back"],
+    components:{UiTree,IconButton,SearchBox,TrackArt},props:{lib:Object,mobile:Boolean},emits:["back"],
     setup(props) {
         const s=props.lib.state;
         return {s,clock:t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")};
     },
     template:`<main class="chat-main media-panel">
+        <ui-tree :node="s.entry.ui" :scope="lib.scope" @dispatch="lib.dispatch">
+            <template #Toolbar>
         <header class="chat-main-head">
             <icon-button v-if="mobile" icon="ArrowBackOutlined" label="Назад" @click="$emit('back')"></icon-button>
             <div class="chat-title"><h2>{{lib.title}}</h2></div>
@@ -18,20 +21,14 @@ export default {
             <icon-button v-if="s.connections?.length" icon="SettingsOutlined" label="Мои подключения" @click="lib.edit('accounts')"></icon-button>
             <icon-button icon="CloudUploadOutlined" label="Загрузить аудио" @click="lib.edit('upload')"></icon-button>
         </header>
-        <div class="media-scroll">
-            <div v-if="s.current" class="media-now"><track-art :lib="lib" :item="s.current"></track-art>
-                <button class="media-play" :aria-label="s.loadingAudio?'Отменить загрузку':s.playing?'Пауза':'Играть'" @click="lib.toggle"><material-icon :name="s.loadingAudio?'CloseOutlined':s.playing?'PauseOutlined':'PlayArrowOutlined'" :size="30"></material-icon></button>
-                <div class="media-meta"><b>{{s.current.title}}</b><small>{{s.current.artist}} · <span v-if="s.loadingAudio" role="status">Загрузка…</span><template v-else>{{clock(s.progress)}} / {{clock(s.duration)}}</template></small></div>
-                <icon-button icon="SkipNextOutlined" label="Следующая запись" @click="lib.step(1)"></icon-button>
-                <icon-button icon="ShuffleOutlined" label="Перемешать" :active="s.shuffle" @click="s.shuffle=!s.shuffle"></icon-button>
-                <icon-button icon="RepeatOutlined" label="Повтор" :active="s.repeat" @click="s.repeat=!s.repeat"></icon-button>
-                <icon-button icon="MusicNoteOutlined" label="Установить трек в статус" @click="lib.status"></icon-button>
-                <input type="range" aria-label="Громкость" v-model.number="s.volume" min="0" max="1" step=".01">
-                <input class="media-time" type="range" min="0" :max="s.duration||1" step=".1" :value="s.progress" aria-label="Перемотка" @input="lib.seek($event.target.value)">
-            </div>
+            </template>
+            <template #Artwork><track-art :lib="lib" :item="s.current"></track-art></template>
+            <template #Search>
             <form class="media-search" @submit.prevent="lib.load(false,true)">
                 <search-box action label="Найти запись"><input class="input" type="search" v-model="s.q" placeholder="Найти трек или исполнителя" maxlength="100" @search="!s.q && lib.load()"></search-box>
             </form>
+            </template>
+            <template #Results>
             <p class="text-muted" v-if="s.list==='library'">Поиск по серверу<template v-if="s.providers.length"> и {{s.providers.join(', ')}}. Сердечко сохраняет трек в общую библиотеку и в избранное.</template><span v-if="s.sources?.length"> и {{s.sources.join(', ')}}. При поиске запрос отправляется на эти сайты с устройства.</span></p>
             <p v-if="s.blocked.length" class="text-muted">Не ответили: {{s.blocked.join(', ')}}</p>
             <p v-if="s.error" role="alert" class="chat-danger">{{s.error}}</p>
@@ -55,6 +52,7 @@ export default {
             <p v-if="s.busy" role="status">{{s.pending.length?'Ищем в '+s.pending.join(', ')+'…':'Загрузка…'}}</p>
             <p v-else-if="!lib.visible.length && !s.error" class="text-muted">{{s.q?'Ничего не найдено':'Здесь пока нет записей'}}</p>
             <button v-if="s.more && !s.busy" class="btn" @click="lib.load(true)"><material-icon name="ExpandMoreOutlined" :size="18"></material-icon>Показать ещё</button>
-        </div>
+            </template>
+        </ui-tree>
     </main>`
 };

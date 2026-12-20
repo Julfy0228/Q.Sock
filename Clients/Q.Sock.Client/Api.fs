@@ -111,7 +111,6 @@ type Session(server:string) =
             while more do
                 let! count=src.ReadAsync(buffer.AsMemory(),ct)
                 more <- count>0
-                if dst.Position+int64 count>268435456L then failwith "Запись превышает 256 МБ"
                 if more then do! dst.WriteAsync(buffer.AsMemory(0,count),ct)
             if dst.Length=0L then failwith "Запись пуста"
             return file
