@@ -10,6 +10,7 @@
     <ProjectReference Include="../Q.Sock.Client/Q.Sock.Client.fsproj" />
     <PackageReference Include="Avalonia.Android" Version="11.3.12" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <Compile Include="AndroidAudio.fs" />
     <Compile Include="MainActivity.fs" />
   </ItemGroup>
 </Project>

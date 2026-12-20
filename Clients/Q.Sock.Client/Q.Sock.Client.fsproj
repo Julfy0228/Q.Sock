@@ -8,6 +8,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.12" />
     <Compile Include="Api.fs" />
     <Compile Include="Renderer.fs" />
+    <Compile Include="Audio.fs" />
     <Compile Include="App.fs" />
   </ItemGroup>
 </Project>

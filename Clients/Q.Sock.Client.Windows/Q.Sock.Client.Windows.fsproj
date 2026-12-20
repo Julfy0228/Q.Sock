@@ -7,6 +7,9 @@
     <ProjectReference Include="../Q.Sock.Client/Q.Sock.Client.fsproj" />
     <PackageReference Include="Avalonia.Win32" Version="11.3.12" />
     <PackageReference Include="Avalonia.Skia" Version="11.3.12" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <Compile Include="WindowsAudio.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 </Project>
