@@ -1,5 +1,5 @@
 export async function deviceFetch(url,audio,signal) {
-    if (document.documentElement.dataset.qsockMusic==="1") {
+    if (document.documentElement.dataset.qsockMedia==="1") {
         const id=crypto.randomUUID();
         const result=await new Promise((resolve,reject)=>{
             function cancel(){cleanup();reject(new Error("Источник не ответил."));}

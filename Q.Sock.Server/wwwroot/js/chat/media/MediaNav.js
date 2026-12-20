@@ -4,13 +4,13 @@ export default {
     setup(props){
         const groups=Vue.computed(()=>[
             {id:"library",title:"Все записи",icon:"LibraryMusicOutlined"},
-            {id:"saved",title:"Моя музыка",icon:"FavoriteBorderOutlined"},
+            {id:"saved",title:props.lib.state.savedTitle || "Избранное",icon:"FavoriteBorderOutlined"},
             {id:"recent",title:"Недавно слушали",icon:"HistoryOutlined"},
             ...props.lib.state.lists.filter(l=>!l.subscription)
         ]);
         return {groups};
     },
-    template:`<nav class="chat-admin-nav" aria-label="Музыкальная библиотека">
+    template:`<nav class="chat-admin-nav" aria-label="Медиатека">
         <button v-for="group in groups" :key="group.id" class="chat-list-row" :aria-current="group.id===lib.state.list?'page':null"
             @click="$emit('choose',group.id)">
             <track-art v-if="!group.icon" :item="group" :lib="lib"></track-art><material-icon v-else :name="group.icon || (group.public?'QueueMusicOutlined':'LockOutlined')" :size="20"></material-icon>

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="referrer" content="no-referrer">
-<title>Возврат из VK ID</title>
+<title>Возврат в Q.Sock</title>
 <body>Вернитесь в Q.Sock. Если вход не завершился, повторите его.
 <script>
 const query=new URLSearchParams(location.search);
 history.replaceState(null,"",location.pathname);
 if(window.opener){
-    window.opener.postMessage({type:"qs-vk",code:query.get("code"),state:query.get("state"),deviceId:query.get("device_id")},location.origin);
+    window.opener.postMessage({type:"qs-module-auth",code:query.get("code"),state:query.get("state"),deviceId:query.get("device_id")},location.origin);
     window.close();
 }
 </script></body></html>

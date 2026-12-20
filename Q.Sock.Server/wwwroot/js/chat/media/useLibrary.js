@@ -17,7 +17,7 @@ export function useLibrary(me) {
     const fail = e => { state.error=e.message || "Не удалось выполнить действие"; };
     const visible = Vue.computed(()=>state.external.length?mergeTracks(state.tracks,state.external):state.tracks);
     const selected = Vue.computed(()=>state.lists.find(item=>item.id===state.list));
-    const title = Vue.computed(()=>selected.value?.title || ({ library:"Все записи", saved:"Моя музыка", recent:"Недавно слушали" }[state.list] || "Плейлист"));
+    const title = Vue.computed(()=>selected.value?.title || ({ library:"Все записи", saved:state.savedTitle || "Избранное", recent:"Недавно слушали" }[state.list] || "Плейлист"));
     const blob = async track => {
         if (!track.url) return library(trackPath(track),{blob:true});
         return deviceFetch(track.url,true,AbortSignal.timeout(45000));
@@ -34,7 +34,10 @@ export function useLibrary(me) {
         try {
             const {data,sources,providers=[]}=await library("/library?"+params,{signal});
             if (signal.aborted) return;
-            state.accounts=state.entry.moduleId==="music" && state.entry.dataUrl==="/api/modules/music/library" ? data.accounts : null;
+            state.connections=Array.isArray(data.connections)?data.connections:[];
+            state.connectionHint=data.connectionHint;
+            state.savedTitle=data.savedTitle;
+            state.subscriptionHint=data.subscriptionHint;
             state.subscriptions=!!data.subscriptions;
             state.providers=providers.slice(0,9).map(p=>p.name);
             state.sources=sources.map(s=>s.name);state.lists=data.lists; state.tracks.push(...data.tracks); state.more=data.more;
@@ -48,7 +51,7 @@ export function useLibrary(me) {
                     }))
                 ];
                 if(alternativesOnly) {
-                    const index=tasks.findIndex(t=>t.name==="YouTube");
+                    const index=tasks.findIndex(t=>t.name===alternativesOnly);
                     if(index>=0)tasks.splice(index,1);
                 }
                 state.pending=tasks.map(t=>t.name);
@@ -56,7 +59,7 @@ export function useLibrary(me) {
                     try {
                         const items=await source.search();
                         if (!signal.aborted) state.external.push(...items);
-                    } catch(e) { if (!signal.aborted) { state.blocked.push(source.name); if(source.name==="VK") fail(e); } }
+                    } catch(e) { if (!signal.aborted) { state.blocked.push(source.name); if(state.connections.some(item=>item.id===source.name && item.connected)) fail(e); } }
                     finally { if (!signal.aborted) state.pending=state.pending.filter(name=>name!==source.name); }
                 }));
             }
@@ -83,7 +86,7 @@ export function useLibrary(me) {
                     const stored=await library("/imports/"+track.importKey,{method:"POST"});
                     // Keep the playing Audio instance and update the row shared with its queue.
                     Object.assign(track,stored,{url:null,importKey:null,saved:1,source:null});
-                    state.info="Добавлено в «Мою музыку» и общую библиотеку";
+                    state.info="Добавлено в избранное и общую библиотеку";
                 } catch(e) {state.failedTrack=track;throw e;} finally { state.importing=null; }
             });
             return;
@@ -148,8 +151,8 @@ export function useLibrary(me) {
             errorCode:audio.error?.code, buffered:Array.from({length:audio.buffered.length},
                 (_,i)=>[audio.buffered.start(i),audio.buffered.end(i)])
         };
-        if (["error","stalled","retry","rejected"].includes(event)) console.warn("[Q.Sock] Music playback",info);
-        else console.info("[Q.Sock] Music playback",info);
+        if (["error","stalled","retry","rejected"].includes(event)) console.warn("[Q.Sock] Media playback",info);
+        else console.info("[Q.Sock] Media playback",info);
     }
     audio.onstalled=()=>reportPlayback("stalled");
     audio.onseeked=()=>reportPlayback("seeked");
@@ -214,7 +217,7 @@ export function useLibrary(me) {
                     source=await library(path,{blob:true,signal:playRequest.signal});
                 }
             }
-            else if (document.documentElement.dataset.qsockMusic) {
+            else if (document.documentElement.dataset.qsockMedia) {
                 try {source=await blob(track);} catch {source=track.url;}
             } else source=track.url;
             if (revision!==seq) return;
@@ -236,7 +239,7 @@ export function useLibrary(me) {
         if(!track)return;
         state.list="library";
         state.q=track.title.slice(0,100);
-        return load(false,true, true);
+        return load(false,true, track.source);
     }
     function step(delta) {
         const q=state.queue;
@@ -309,38 +312,47 @@ export function useLibrary(me) {
             state.info="Статус обновлён";
         });
     }
-    function account(service,file,confirmed){
+    function account(item,file,confirmed){
         return run(async()=>{
-            if(!state.accounts || state.entry.moduleId!=="music" || state.entry.dataUrl!=="/api/modules/music/library") throw new Error("Откройте музыку заново.");
-            if(service==="connectVK"){
+            if(!state.connections.includes(item) || !/^[a-z0-9_-]+$/i.test(item.id)) throw new Error("Обновите список подключений.");
+            const endpoint="/accounts/"+item.id.toLowerCase();
+            const entry=state.entry;
+            if(item.connected) await library("/accounts/"+item.id,{method:"DELETE"});
+            else if(item.kind==="oauth"){
                 const popup=window.open("about:blank","_blank","popup,width=500,height=650");
-                if(!popup) throw new Error("Разрешите всплывающие окна для входа VK.");
+                if(!popup) throw new Error("Разрешите всплывающие окна для входа.");
                 try {
-                    const {url}=await library("/accounts/vk/start",{method:"POST"});
-                    if(new URL(url).origin!=="https://id.vk.com") throw new Error("Некорректный адрес VK ID.");
+                    const {url}=await library(endpoint+"/start",{method:"POST"});
+                    if(!url.startsWith("https://") || new URL(url).origin!==item.origin) throw new Error("Некорректный адрес провайдера.");
                     const data=await new Promise((resolve,reject)=>{
                         const deadline=Date.now()+300000;
                         function done(value){
                             clearInterval(timer);
                             window.removeEventListener("message",receive);
                             if(value?.code) resolve(value);
-                            else reject(new Error("Вход VK отменён или истекло время ожидания."));
+                            else reject(new Error("Вход отменён или истекло время ожидания."));
                         }
                         function receive(e){
-                            if(e.source===popup && e.origin===location.origin && e.data?.type==="qs-vk") done(e.data);
+                            if(e.source===popup && e.origin===location.origin && e.data?.type==="qs-module-auth") done(e.data);
                         }
                         const timer=setInterval(()=>{if(popup.closed || Date.now()>deadline) done();},500);
                         window.addEventListener("message",receive);
                         popup.location.replace(url);
                     });
-                    await library("/accounts/vk/finish",{method:"POST",data});
+                    if(entry!==state.entry) return;
+                    await library(endpoint+"/finish",{method:"POST",data});
                 } finally {popup.close();}
-            } else if(service==="connectYT"){
+            } else if(item.kind==="netscape"){
                 if(!confirmed || !file || file.size>65536) throw new Error("Выберите cookies.txt до 64 КБ и подтвердите риск.");
                 const cookies=(await file.text()).split(/\r?\n/).map(l=>l.replace(/^#HttpOnly_/,"")).filter(l=>l.trim()&&!l.startsWith("#"));
-                if(!cookies.length || cookies.some(l=>!/^\.?(?:[a-z0-9-]+\.)*youtube\.com\t/i.test(l))) throw new Error("Экспортируйте cookies только для youtube.com.");
-                await library("/accounts/youtube",{method:"POST",data:{cookies:cookies.join("\n"),confirmed}});
-            } else await library("/accounts/"+service,{method:"DELETE"});
+                const domain=item.domain.toLowerCase();
+                if(!cookies.length || cookies.some(line=>{
+                    const host=line.split("\t")[0].toLowerCase().replace(/^\./,"");
+                    return host!==domain && !host.endsWith("."+domain);
+                })) throw new Error("Экспортируйте cookies только для "+domain);
+                if(entry!==state.entry) return;
+                await library(endpoint,{method:"POST",data:{cookies:cookies.join("\n"),confirmed}});
+            }
             close();
             await choose("library");
         });
