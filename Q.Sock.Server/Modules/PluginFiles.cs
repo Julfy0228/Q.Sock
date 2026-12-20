@@ -4,7 +4,7 @@ using Q.Sock.Server.Services;
 
 namespace Q.Sock.Server.Modules;
 
-internal sealed class PluginFiles(AccessService access, IConfiguration config, IWebHostEnvironment host, S3AttachmentStorage s3, Q.Sock.Server.Data.ChatDbContext db) : IPluginFiles
+internal sealed class PluginFiles(AccessService access, IConfiguration config, IWebHostEnvironment host, FileStoragePool s3, Q.Sock.Server.Data.ChatDbContext db) : IPluginFiles
 {
     public async Task<int> MaxUploadMbAsync() => (await access.Policy()).MaxUploadMb;
 
@@ -26,11 +26,7 @@ internal sealed class PluginFiles(AccessService access, IConfiguration config, I
             throw new InvalidDataException("Invalid plugin data");
         content.Position = 0;
         using var gate = await StorageMutationGate.Enter(token);
-        if (await s3.WritesRemote(db, token))
-        {
-            await s3.PutPluginFile(key, content, token);
-            return;
-        }
+        if (await s3.TryUpload(db,key,content,"application/octet-stream",token)) return;
         var path = Local(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N");
@@ -43,15 +39,15 @@ internal sealed class PluginFiles(AccessService access, IConfiguration config, I
         finally { File.Delete(temp); }
     }
 
-    public Task<Stream?> OpenRead(string module, string sha256, long size, CancellationToken token)
+    public async Task<Stream?> OpenRead(string module, string sha256, long size, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var key = Key(module, sha256);
         var path = Local(key);
         Stream stream = File.Exists(path)
             ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 65536, true)
-            : s3.OpenSeekable(key, size);
-        return Task.FromResult<Stream?>(stream);
+            : await s3.OpenRange(key, size, token);
+        return stream;
     }
 
     public async Task CopyTo(string module, string sha256, Stream destination, CancellationToken token)

@@ -8,7 +8,7 @@ namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/admin/storage")]
 public sealed class AdminStorageController(ChatDbContext db, AccessService access,
-    IWebHostEnvironment env, IConfiguration configuration, S3AttachmentStorage? objects = null) : ControllerBase
+    IWebHostEnvironment env, IConfiguration configuration, FileStoragePool? objects = null) : ControllerBase
 {
     private Guid Me => User.UserId();
     private string Root => Path.GetFullPath(configuration["Storage:Directory"]

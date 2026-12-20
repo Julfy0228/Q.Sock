@@ -59,7 +59,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddSignalR(options => options.AddFilter<ActiveSessionHubFilter>());
 builder.Services.AddScoped<AccessService>();
-builder.Services.AddSingleton<S3AttachmentStorage>();
+builder.Services.AddSingleton<FileStoragePool>();
 builder.Services.AddHostedService<SqliteBackupWorker>();
 builder.Services.AddScoped<MessengerService>();
 builder.Services.AddScoped<CallService>();

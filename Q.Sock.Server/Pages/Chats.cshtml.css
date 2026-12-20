@@ -1660,3 +1660,30 @@ html.keyboard-input .workspace-root ::deep .call-tile-target:focus-visible {
 @media (max-width: 740px) {
     .workspace-root ::deep .admin-content { padding: var(--spacing-md); }
 }
+
+.workspace-root ::deep .store-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(230px,100%),1fr));
+    gap: var(--spacing-sm);
+}
+.workspace-root ::deep .store-card {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: var(--spacing-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+    font-variant-numeric: tabular-nums;
+}
+.workspace-root ::deep .store-card header { display:flex; align-items:center; width:100%; min-width:0; }
+.workspace-root ::deep .store-card header strong { flex:1; overflow-wrap:anywhere; }
+.workspace-root ::deep .store-gauge { position:relative; width:134px; color:var(--accent); }
+.workspace-root ::deep .store-gauge svg { display:block; width:100%; fill:none; stroke:var(--border); stroke-width:9; stroke-linecap:round; }
+.workspace-root ::deep .store-gauge path + path { stroke:currentColor; }
+.workspace-root ::deep .store-gauge.full { color:var(--danger, #ed6674); }
+.workspace-root ::deep .store-gauge strong { position:absolute; inset:12% 0 0; display:grid; place-items:center; font-size:23px; }
+.workspace-root ::deep .store-dialog input[type=range] { width:100%; accent-color:var(--accent); }
+.workspace-root ::deep .store-dialog input[readonly] { color:var(--muted); }
+.workspace-root ::deep .store-dialog label { display:grid; min-width:0; gap:5px; }

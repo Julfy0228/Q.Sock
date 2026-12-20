@@ -11,7 +11,7 @@ namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/admin/backup/archive")]
 public sealed class PortableBackupController(ChatDbContext db, AccessService access,
-    IWebHostEnvironment environment, IConfiguration configuration, S3AttachmentStorage? objects = null) : ControllerBase
+    IWebHostEnvironment environment, IConfiguration configuration, FileStoragePool? objects = null) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Download(CancellationToken cancellation)
@@ -80,7 +80,7 @@ public sealed class PortableBackupController(ChatDbContext db, AccessService acc
         }
     }
 
-    private static async Task CopyRemoteImages(SqliteConnection snapshot, S3AttachmentStorage objects, CancellationToken cancellation)
+    private static async Task CopyRemoteImages(SqliteConnection snapshot, FileStoragePool objects, CancellationToken cancellation)
     {
         var content = new List<(string Kind, string Id, string Version)>();
         await using var command = snapshot.CreateCommand();

@@ -21,7 +21,7 @@ public sealed class MessengerController(
     IWebHostEnvironment env,
     IConfiguration configuration,
     ILogger<MessengerController> logger,
-    S3AttachmentStorage? objects = null
+    FileStoragePool? objects = null
 ) : ControllerBase
 {
     private Guid Me => User.UserId();
@@ -684,12 +684,11 @@ public sealed class MessengerController(
             await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 await file.CopyToAsync(output, HttpContext.RequestAborted);
             using var storageLease = await StorageMutationGate.Enter(HttpContext.RequestAborted);
-            if (objects?.Enabled == true && await objects.WritesRemote(db, HttpContext.RequestAborted))
-            {
-                await using var input = System.IO.File.OpenRead(staged);
-                await objects.PutAttachment(key, input, HttpContext.RequestAborted);
-            }
-            else
+            bool remote;
+            await using (var input = System.IO.File.OpenRead(staged))
+                remote = objects != null && await objects.TryUpload(db, "attachments/" + key, input,
+                    "application/octet-stream", HttpContext.RequestAborted);
+            if (!remote)
                 System.IO.File.Move(staged, Path.Combine(dir, key));
             var entity = new AttachmentEntity
             {

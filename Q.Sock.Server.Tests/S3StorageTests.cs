@@ -50,7 +50,7 @@ public sealed class S3StorageTests : ServerFixture
             using var original = await client.GetObjectAsync("test", "attachments/file", default);
             await System.Security.Cryptography.SHA256.HashDataAsync(original.ResponseStream);
         });
-        using var storage = new S3AttachmentStorage(client, "test", useFullRange: true);
+        using var storage = new FileStoragePool(client, "test", useFullRange: true);
         using var result = await storage.OpenAttachment("file", default);
         using var buffer = new MemoryStream();
         await result!.ResponseStream.CopyToAsync(buffer);
@@ -143,7 +143,7 @@ public sealed class S3StorageTests : ServerFixture
                     ResponseStream = new MemoryStream(new byte[range.End-range.Start+1])
                 };
             });
-        using var store = new S3AttachmentStorage(client.Object,"bucket");
+        using var store = new FileStoragePool(client.Object,"bucket");
         for (var pass=0;pass<2;pass++)
         {
             await using var stream = store.OpenSeekable("plugins/music/test", 5000000);
@@ -211,7 +211,7 @@ public sealed class S3StorageTests : ServerFixture
         Assert.That(await File.ReadAllBytesAsync(file), Is.EqualTo(bytes));
     }
 
-    private static (S3AttachmentStorage, Dictionary<string, byte[]>) CreateStorage(Func<byte[], byte[]>? onRead = null)
+    private static (FileStoragePool, Dictionary<string, byte[]>) CreateStorage(Func<byte[], byte[]>? onRead = null)
     {
         var remote = new Dictionary<string, byte[]>();
         var client = new Mock<IAmazonS3>();
@@ -234,7 +234,7 @@ public sealed class S3StorageTests : ServerFixture
             {
                 ResponseStream = new MemoryStream(onRead?.Invoke(remote[name]) ?? remote[name]), ContentLength = remote[name].Length,
             });
-        return (new S3AttachmentStorage(client.Object, "test"), remote);
+        return (new FileStoragePool(client.Object, "test"), remote);
     }
 
     [Test]

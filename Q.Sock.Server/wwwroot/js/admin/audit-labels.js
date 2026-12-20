@@ -23,6 +23,8 @@ export const auditLabels = Object.freeze({
     "member.permissions": "Изменены права участника чата",
     "plugin.settings.request": "Изменены настройки плагина",
     "policy.update": "Изменены настройки сервера",
+    "storage.configure": "Настроено хранилище",
+    "storage.disconnect": "Отключено хранилище",
     "storage.destination": "Изменено место хранения файлов",
     "storage.s3.migrate": "Перенос файлов в S3",
     "storage.s3.restore": "Возврат файлов из S3",

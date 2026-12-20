@@ -12,7 +12,7 @@ namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/avatars")]
 public sealed class AvatarsController(
-    ChatDbContext db, AccessService access, IHubContext<ChatHub> hub, S3AttachmentStorage? objects = null
+    ChatDbContext db, AccessService access, IHubContext<ChatHub> hub, FileStoragePool? objects = null
 ) : ControllerBase
 {
     private const int MaximumSize = 1024 * 1024;
@@ -148,9 +148,10 @@ public sealed class AvatarsController(
 
     private async Task<byte[]?> StoreImage(byte[] data, string kind, Guid id, Guid version, CancellationToken cancellation)
     {
-        if (objects?.Enabled != true || !await objects.WritesRemote(db, cancellation)) return data;
-        await objects.PutImage(kind, id, version, data, cancellation);
-        return null;
+        if (objects == null) return data;
+        using var source = new MemoryStream(data,false);
+        return await objects.TryUpload(db,FileStoragePool.ImageKey(kind,id,version),source,"image/png",cancellation)
+            ? null : data;
     }
 
     private async Task<IActionResult> StoredImage(byte[]? data, string kind, Guid id, Guid version)

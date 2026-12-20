@@ -9,54 +9,9 @@ using Q.Sock.Server.Services;
 namespace Q.Sock.Server.Controllers;
 
 [ApiController, Authorize, Route("api/admin/storage/s3")]
-public sealed class AdminS3MigrationController(ChatDbContext db, AccessService access, S3AttachmentStorage objects,
+public sealed class AdminS3MigrationController(ChatDbContext db, AccessService access, FileStoragePool objects,
     IWebHostEnvironment environment, IConfiguration configuration) : ControllerBase
 {
-    public record Options(string Bucket,string Endpoint,string Region,string Prefix,string AccessKey,string SecretKey);
-
-    [HttpPost("configure")]
-    public async Task<object> Configure(Options input,[FromQuery] bool save,CancellationToken token)
-    {
-        var user=User.UserId();
-        await access.Admin(user);
-        if(string.IsNullOrWhiteSpace(input.Bucket)||string.IsNullOrWhiteSpace(input.Region)||
-            string.IsNullOrWhiteSpace(input.AccessKey)||string.IsNullOrWhiteSpace(input.SecretKey)||
-            (!string.IsNullOrEmpty(input.Endpoint)&&(!Uri.TryCreate(input.Endpoint,UriKind.Absolute,out var endpoint)
-                ||endpoint.Scheme!="https"||endpoint.UserInfo!=""||endpoint.IsLoopback)))
-            throw new ApiException(400,"Проверьте бакет, ключи, регион и HTTPS-адрес.");
-        if(objects.Enabled && (input.Bucket!=configuration["Storage:S3:Bucket"] ||
-            input.Endpoint!=(configuration["Storage:S3:Endpoint"]??"") ||
-            input.Prefix!=(configuration["Storage:S3:Prefix"]??"qsock")))
-            throw new ApiException(409,"Для смены бакета сначала верните данные локально и измените конфигурацию на сервере.");
-        var json=System.Text.Json.JsonSerializer.Serialize(new{Storage=new{S3=input}});
-        using var stream=new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
-        using var probe=new S3AttachmentStorage(new ConfigurationBuilder().AddJsonStream(stream).Build());
-        try { await probe.Probe(token); }
-        catch(Exception) when(!token.IsCancellationRequested){throw new ApiException(400,"Не удалось получить список объектов S3. Проверьте подключение и права.");}
-        if(save)
-        {
-            using var gate=await StorageMutationGate.Enter(token);
-            var path=Path.Combine(configuration["State:Directory"]??Path.Combine(environment.ContentRootPath,"state"),"storage-s3.json");
-            var temp=path+"."+Guid.NewGuid().ToString("N");
-            try{
-                await System.IO.File.WriteAllTextAsync(temp,json,token);
-                if(!OperatingSystem.IsWindows()) System.IO.File.SetUnixFileMode(temp,UnixFileMode.UserRead|UnixFileMode.UserWrite);
-                System.IO.File.Move(temp,path,true);
-            }finally{System.IO.File.Delete(temp);}
-            access.Audit(user,"storage.s3.configure",new{input.Bucket});
-            await db.SaveChangesAsync(token);
-        }
-        return new{saved=save};
-    }
-
-    [HttpGet("configuration")]
-    public async Task<object> Configuration()
-    {
-        await access.Admin(User.UserId());
-        var section=configuration.GetSection("Storage:S3");
-        return new {bucket=section["Bucket"]??"",endpoint=section["Endpoint"]??"",region=section["Region"]??"us-east-1",prefix=section["Prefix"]??"qsock"};
-    }
-
     [HttpPost("migrate")]
     public async Task<object> Migrate(CancellationToken cancellation, [FromQuery] bool local = false,
         [FromQuery] string? after = null, [FromQuery] bool incremental = false)
@@ -72,11 +27,11 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
             throw new ApiException(400, "Неверная позиция переноса.");
 
         // Route new uploads to the destination before processing the first batch.
-        if (await objects.WritesRemote(db, cancellation) == local)
+        if (!objects.Managed && await objects.WritesRemote(db, cancellation) == local)
         {
-            var setting = await db.Settings.FindAsync([S3AttachmentStorage.LocalFilesKey], cancellation);
+            var setting = await db.Settings.FindAsync([FileStoragePool.LocalFilesKey], cancellation);
             if (setting is null)
-                db.Settings.Add(setting = new SettingEntity { Id = S3AttachmentStorage.LocalFilesKey });
+                db.Settings.Add(setting = new SettingEntity { Id = FileStoragePool.LocalFilesKey });
             setting.Json = local ? "true" : "false";
             access.Audit(me, "storage.destination", new { local });
             await db.SaveChangesAsync(cancellation);
@@ -122,6 +77,7 @@ public sealed class AdminS3MigrationController(ChatDbContext db, AccessService a
                                 throw new ApiException(503, $"Содержимое вложения {file.Name} в S3 отличается. Локальная копия сохранена.");
                             break;
                         }
+                        catch (ApiException ex) when (ex.Status == 507) { throw; }
                         catch (Exception ex) when (ex is ApiException or IOException or HttpRequestException or Amazon.Runtime.AmazonClientException)
                         {
                             if (attempt >= 4)

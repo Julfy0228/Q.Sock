@@ -7,7 +7,7 @@ using Q.Sock.Server.Entities;
 
 namespace Q.Sock.Server.Services;
 
-internal sealed class SqliteBackupWorker(IDbContextFactory<ChatDbContext> factory, S3AttachmentStorage objects,
+internal sealed class SqliteBackupWorker(IDbContextFactory<ChatDbContext> factory, FileStoragePool objects,
     IConfiguration configuration, ILogger<SqliteBackupWorker> logger) : BackgroundService
 {
     private const string StateKey = "storage.sqliteBackup";
@@ -18,7 +18,7 @@ internal sealed class SqliteBackupWorker(IDbContextFactory<ChatDbContext> factor
     {
         var hours = configuration.GetValue<int>("Storage:S3:BackupIntervalHours");
         if (hours == 0) return;
-        if (!objects.Enabled || hours is < 1 or > 8760)
+        if (!objects.Nodes.Any(n=>n.Options.Id=="legacy") || hours is < 1 or > 8760)
         {
             logger.LogError("SQLite backup requires an S3 bucket and an interval of 1–8760 hours");
             return;
