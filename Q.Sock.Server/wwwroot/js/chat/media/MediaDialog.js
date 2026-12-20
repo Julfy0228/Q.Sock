@@ -13,9 +13,30 @@ export default {
             title.value=parts.join(" — ");
         }
         function remove(){if(confirm("Удалить плейлист? Записи останутся в библиотеке.")) props.lib.playlist(title.value,isPublic.value,true);}
-        return {s,title,artist,isPublic,file,select,link,remove};
+        return {confirmed:Vue.ref(false),s,title,artist,isPublic,file,select,link,remove};
     },
-    template:`<app-dialog :title="({upload:'Загрузить аудио',list:'Плейлист',add:'В плейлист',share:'Отправить в чат',subscription:'Подписка на плейлист',unsubscribe:'Отписаться?'})[s.dialog]" :busy="s.sending" @close="lib.edit('')">
+    template:`<app-dialog :title="({accounts:'Мои подключения',upload:'Загрузить аудио',list:'Плейлист',add:'В плейлист',share:'Отправить в чат',subscription:'Подписка на плейлист',unsubscribe:'Отписаться?'})[s.dialog]" :busy="s.sending" @close="lib.edit('')">
+            <section v-if="s.dialog==='accounts' && s.accounts">
+                <p>Подключения действуют до 8 часов или до перезапуска сервера.</p>
+                <h3>VK ID</h3>
+                <button v-if="s.accounts.vk" class="btn" :disabled="s.sending" @click="lib.account('VK')">Отключить VK</button>
+                <template v-else-if="s.accounts.vkConfigured">
+                    <p>Доступ к музыке зависит от разрешений приложения VK.</p>
+                    <button class="btn" :disabled="s.sending" @click="lib.account('connectVK')">Войти через VK ID</button>
+                </template>
+                <p v-else>Администратор ещё не настроил VK ID.</p>
+                <template v-if="s.accounts.youtubeEnabled">
+                    <h3>YouTube</h3>
+                    <button v-if="s.accounts.youtube" class="btn" :disabled="s.sending" @click="lib.account('YouTube')">Отключить YouTube</button>
+                    <form v-else @submit.prevent="lib.account('connectYT',file,confirmed)">
+                        <strong class="chat-danger">YouTube может временно или навсегда заблокировать аккаунт за использование yt-dlp.</strong>
+                        <p>Cookies дают серверу доступ к вашей сессии. Подключайтесь только на доверенном сервере. Выберите файл Netscape только для youtube.com, до 64 КБ.</p>
+                        <file-picker :file="file" accept=".txt" label="Выбрать cookies.txt" @select="file=$event.target.files[0]"></file-picker>
+                        <label><input type="checkbox" required v-model="confirmed"> Я понимаю риск и разрешаю передать сессию серверу</label>
+                        <button class="btn" :disabled="s.sending || !confirmed || !file">Подключить YouTube</button>
+                    </form>
+                </template>
+            </section>
             <form v-if="s.dialog==='subscription'" @submit.prevent="lib.subscription(link)">
                 <input class="input" required type="url" v-model="link" placeholder="Ссылка на плейлист YouTube">
                 <button class="btn" :disabled="s.sending"><material-icon name="AddOutlined" :size="18"></material-icon>Подписаться</button>

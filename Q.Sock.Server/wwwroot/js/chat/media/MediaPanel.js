@@ -15,6 +15,7 @@ export default {
             <icon-button v-if="lib.selected?.public" icon="ShareOutlined" label="Поделиться плейлистом" @click="lib.edit('share')"></icon-button>
             <icon-button v-if="lib.selected?.subscription" icon="RefreshOutlined" label="Обновить подписку" @click="s.target=lib.selected;lib.subscription('','refresh')"></icon-button>
             <icon-button v-if="lib.selected?.subscription" icon="DeleteOutlineOutlined" label="Отписаться" @click="lib.edit('unsubscribe',lib.selected)"></icon-button>
+            <icon-button v-if="s.accounts" icon="SettingsOutlined" label="Мои подключения" @click="lib.edit('accounts')"></icon-button>
             <icon-button icon="CloudUploadOutlined" label="Загрузить аудио" @click="lib.edit('upload')"></icon-button>
         </header>
         <div class="media-scroll">

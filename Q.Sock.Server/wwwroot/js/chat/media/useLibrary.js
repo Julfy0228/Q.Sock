@@ -34,6 +34,7 @@ export function useLibrary(me) {
         try {
             const {data,sources,providers=[]}=await library("/library?"+params,{signal});
             if (signal.aborted) return;
+            state.accounts=state.entry.moduleId==="music" && state.entry.dataUrl==="/api/modules/music/library" ? data.accounts : null;
             state.subscriptions=!!data.subscriptions;
             state.providers=providers.slice(0,9).map(p=>p.name);
             state.sources=sources.map(s=>s.name);state.lists=data.lists; state.tracks.push(...data.tracks); state.more=data.more;
@@ -55,7 +56,7 @@ export function useLibrary(me) {
                     try {
                         const items=await source.search();
                         if (!signal.aborted) state.external.push(...items);
-                    } catch { if (!signal.aborted) state.blocked.push(source.name); }
+                    } catch(e) { if (!signal.aborted) { state.blocked.push(source.name); if(source.name==="VK") fail(e); } }
                     finally { if (!signal.aborted) state.pending=state.pending.filter(name=>name!==source.name); }
                 }));
             }
@@ -308,8 +309,44 @@ export function useLibrary(me) {
             state.info="Статус обновлён";
         });
     }
+    function account(service,file,confirmed){
+        return run(async()=>{
+            if(!state.accounts || state.entry.moduleId!=="music" || state.entry.dataUrl!=="/api/modules/music/library") throw new Error("Откройте музыку заново.");
+            if(service==="connectVK"){
+                const popup=window.open("about:blank","_blank","popup,width=500,height=650");
+                if(!popup) throw new Error("Разрешите всплывающие окна для входа VK.");
+                try {
+                    const {url}=await library("/accounts/vk/start",{method:"POST"});
+                    if(new URL(url).origin!=="https://id.vk.com") throw new Error("Некорректный адрес VK ID.");
+                    const data=await new Promise((resolve,reject)=>{
+                        const deadline=Date.now()+300000;
+                        function done(value){
+                            clearInterval(timer);
+                            window.removeEventListener("message",receive);
+                            if(value?.code) resolve(value);
+                            else reject(new Error("Вход VK отменён или истекло время ожидания."));
+                        }
+                        function receive(e){
+                            if(e.source===popup && e.origin===location.origin && e.data?.type==="qs-vk") done(e.data);
+                        }
+                        const timer=setInterval(()=>{if(popup.closed || Date.now()>deadline) done();},500);
+                        window.addEventListener("message",receive);
+                        popup.location.replace(url);
+                    });
+                    await library("/accounts/vk/finish",{method:"POST",data});
+                } finally {popup.close();}
+            } else if(service==="connectYT"){
+                if(!confirmed || !file || file.size>65536) throw new Error("Выберите cookies.txt до 64 КБ и подтвердите риск.");
+                const cookies=(await file.text()).split(/\r?\n/).map(l=>l.replace(/^#HttpOnly_/,"")).filter(l=>l.trim()&&!l.startsWith("#"));
+                if(!cookies.length || cookies.some(l=>!/^\.?(?:[a-z0-9-]+\.)*youtube\.com\t/i.test(l))) throw new Error("Экспортируйте cookies только для youtube.com.");
+                await library("/accounts/youtube",{method:"POST",data:{cookies:cookies.join("\n"),confirmed}});
+            } else await library("/accounts/"+service,{method:"DELETE"});
+            close();
+            await choose("library");
+        });
+    }
     function close(){revision++;release();state.failedTrack=null;state.current=null;state.queue=[];}
     Vue.onUnmounted(()=>{request?.abort();close();});
-    return Vue.reactive({alternatives,state,visible,selected,title,load,choose,open,edit,save,upload,playlist,share,play,toggle,step,
+    return Vue.reactive({account,alternatives,state,visible,selected,title,load,choose,open,edit,save,upload,playlist,share,play,toggle,step,
         close,seek:value=>audio.currentTime=Number(value),subscription,status});
 }
