@@ -8,4 +8,11 @@
   <Project Path="Q.Sock.Server/Q.Sock.Server.csproj" />
   <Project Path="Q.Sock.Server.Tests/Q.Sock.Server.Tests.csproj" />
   <Project Path="Q.Sock.Shared/Q.Sock.Shared.csproj" />
+  <Folder Name="/Clients/">
+    <Project Path="Clients/Q.Sock.Client/Q.Sock.Client.fsproj" />
+    <Project Path="Clients/Q.Sock.Client.Windows/Q.Sock.Client.Windows.fsproj" />
+    <Project Path="Clients/Q.Sock.Client.Android/Q.Sock.Client.Android.fsproj">
+      <Build Project="false" />
+    </Project>
+  </Folder>
 </Solution>

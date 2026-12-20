@@ -1,0 +1,72 @@
+name: Android APK
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'Clients/Q.Sock.Client/**'
+      - 'Clients/Q.Sock.Client.Android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/next' && github.repository == 'Julfy0228/Q.Sock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Prepare Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$(dotnet --list-sdks | awk '$1 ~ /^10[.]0[.][0-9]+$/ {print $1}' | sort -V | tail -1)" > global.json
+          dotnet workload install android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Build APK
+        run: |
+          dotnet publish Clients/Q.Sock.Client.Android/Q.Sock.Client.Android.fsproj \
+            -f net10.0-android -c Release -o "$RUNNER_TEMP/build" \
+            -p:AndroidPackageFormats=apk -p:ApplicationVersion=${{ github.run_number }} \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:PublishTrimmed=false -p:RunAOTCompilation=false
+      - name: Sign and verify APK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.QSOCK_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.QSOCK_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_B64:?Missing signing key}" "${STORE_PASSWORD:?Missing signing password}"
+          key=$(mktemp "$RUNNER_TEMP/signing.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
+          unset KEYSTORE_B64
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="$RUNNER_TEMP/Q.Sock-Android.apk"
+          mapfile -t inputs < <(find "$RUNNER_TEMP/build" -maxdepth 1 -iname "*-signed.apk")
+          [[ ${#inputs[@]} == 1 ]]
+          "$tools/zipalign" -f -P 16 4 "${inputs[0]}" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:STORE_PASSWORD \
+            --key-pass env:STORE_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          unset STORE_PASSWORD
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Q.Sock-Android-${{ github.run_number }}
+          path: ${{ runner.temp }}/Q.Sock-Android.apk
+          if-no-files-found: error
+          compression-level: 0

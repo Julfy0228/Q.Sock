@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>top.qsock.client</ApplicationId>
+    <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
+    <AndroidManifest>AndroidManifest.xml</AndroidManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Q.Sock.Client/Q.Sock.Client.fsproj" />
+    <PackageReference Include="Avalonia.Android" Version="11.3.12" />
+    <Compile Include="MainActivity.fs" />
+  </ItemGroup>
+</Project>
